@@ -1,0 +1,591 @@
+{
+  "day": 30,
+  "week": 5,
+  "phase": 3,
+  "kind": "learn",
+  "title": "Background jobs with Celery",
+  "tagline": "Never make a user wait on work they don't need to watch.",
+  "summary_md": "Ingestion leaves the request/response cycle: the API enqueues a Celery task, a separate worker process does\nthe slow work, and the UI polls for progress. You learn Celery's moving parts, what a message queue really\nguarantees (and what it does not), and honest progress UIs with TanStack Query.\n**Ship:** `backend/stackscout/worker.py`, the `ingest_source` task, `POST /api/ingest` + `GET /api/tasks/{id}`,\na `worker` service in compose and a live progress bar.",
+  "minutes": {
+    "learn": 65,
+    "build": 90,
+    "assess": 20
+  },
+  "lessons": [
+    {
+      "id": "py",
+      "track": "python",
+      "title": "Celery basics",
+      "minutes": 25,
+      "why_md": "Every startup backend has work that is too slow, too flaky or too bursty for an HTTP request:\nscraping job boards, LLM calls, exports, emails. Celery with Redis is the most common Python answer\n(it is on your resume - interviewers will dig). Today the multi-source ingestion you wrote on day 22\nbecomes a task that survives timeouts, retries itself and reports progress.",
+      "body_md": "### 1. The moving parts\n```text\nFastAPI  --delay()-->  broker (Redis db 1, a list per queue)  -->  worker process(es)\n   ^                                                                  |\n   +------ GET /api/tasks/{id} <---- result backend (Redis db 2) <----+  state, progress, result\n```\n| Piece | Job | StackScout |\n|---|---|---|\n| Producer | serialises a message `{task name, args, id}` and pushes it | the API |\n| Broker | holds messages until a worker takes them | Redis `/1` |\n| Worker | imports your tasks, executes them, acknowledges messages | `celery ... worker` |\n| Result backend | stores state, progress meta and return values | Redis `/2` |\n\n### 2. The app\n```python\n# backend/stackscout/worker.py\nfrom celery import Celery\nfrom stackscout.config import get_settings     # your day-19 settings module\n\nsettings = get_settings()\ncelery_app = Celery(\n    \"stackscout\",\n    broker=settings.celery_broker_url,          # redis://localhost:6379/1\n    backend=settings.celery_result_backend,     # redis://localhost:6379/2\n    include=[\"stackscout.tasks.ingest\"],        # modules the worker imports\n)\ncelery_app.conf.update(\n    task_serializer=\"json\", result_serializer=\"json\", accept_content=[\"json\"],\n    timezone=\"UTC\", enable_utc=True,\n    task_track_started=True,        # report STARTED, not just PENDING\n    result_expires=24 * 3600,\n    task_acks_late=True, task_reject_on_worker_lost=True,   # see the stack lesson\n    worker_prefetch_multiplier=1,   # long tasks: take one at a time\n)\ncelery_app.set_default()\n```\n**Why `set_default()`:** `@shared_task` resolves the task against the *current* app, and the current\napp is thread-local. FastAPI runs `def` endpoints in a threadpool where no app is current, so without\nthis line `ingest_source.delay()` silently uses Celery's fallback app - whose default broker is\n`amqp://guest@localhost:5672` - and fails with \"connection refused\" although Redis is fine.\n\n### 3. Tasks\n```python\nimport httpx\nfrom celery import shared_task\n\n@shared_task(\n    bind=True,                               # gives you `self` (the task instance)\n    name=\"stackscout.ingest_source\",         # stable name, independent of module paths\n    autoretry_for=(httpx.TransportError,),   # network blips -> retry automatically\n    retry_backoff=True, retry_jitter=True,   # 1 s, 2 s, 4 s ... randomised\n    max_retries=3,\n)\ndef ingest_source(self, sources: list[str]) -> dict:\n    def report(done: int, total: int) -> None:\n        self.update_state(state=\"PROGRESS\", meta={\"done\": done, \"total\": total})\n    return run_ingest(sources, on_progress=report)     # plain, testable function\n```\n`ingest_source.delay([\"hn:latest\"])` is shorthand for `apply_async(args=[...])`; `apply_async` also\ntakes `countdown=`, `eta=`, `queue=`. Manual retry with a delay: `raise self.retry(exc=exc, countdown=30)`.\nArguments travel as JSON: pass ids and plain data, never ORM objects or open sessions.\n\n### 4. States\n| State | Meaning |\n|---|---|\n| `PENDING` | waiting **or unknown** - a typo'd id is also PENDING |\n| `STARTED` | a worker picked it up (only with `task_track_started=True`) |\n| `PROGRESS` | custom state you set with `update_state(meta=...)` |\n| `RETRY` / `FAILURE` / `SUCCESS` / `REVOKED` | as named; results expire after `result_expires` |\n\n```python\nfrom celery.result import AsyncResult\nres = AsyncResult(task_id, app=celery_app)\nres.state      # 'PROGRESS'\nres.info       # {'done': 40, 'total': 120} (meta) - or the exception on FAILURE\n```\n\n### 5. Run a worker on Windows\n```powershell\ndocker compose up -d redis\ncd C:\\Users\\you\\StackScout\\backend\n.venv\\Scripts\\Activate.ps1\ncelery -A stackscout.worker:celery_app worker --loglevel=INFO --pool=solo\n```\nCelery's default **prefork** pool does not work on Windows: use `--pool=solo` (one task at a time) or\n`--pool=threads --concurrency=4`. In the Linux container (compose) prefork is fine. Workers do not\nauto-reload: **restart the worker after every code change** or you are debugging yesterday's code.\n\n### 6. Test without a broker\n- Keep tasks thin; test `run_ingest(...)` as a normal function.\n- In `tests/conftest.py` set `CELERY_BROKER_URL=memory://` and `CELERY_RESULT_BACKEND=cache+memory://`\n  **before** importing the app, and a fixture that sets `task_always_eager=True`,\n  `task_eager_propagates=True`, `task_store_eager_result=True`.\n- Eager `.delay()` still round-trips arguments through the JSON serializer (a `set` argument raises\n  `EncodeError` in tests too); `.apply()` or calling the function directly skips that check.\n- Celery keeps one backend instance **per thread**: an eager result stored inside a TestClient request\n  is invisible to the next request. Test `GET /api/tasks/{id}` by monkeypatching `AsyncResult`.\n\n### Interview angle\n\"Why not FastAPI `BackgroundTasks`?\" They run inside the web process after the response: lost on\nrestart, no retries, no visibility, and they steal CPU from requests. Fine for a quick email; a\ntwo-minute ingestion needs a queue and separate workers you can scale and monitor.",
+      "key_points": [
+        "Producer -> broker -> worker -> result backend; Redis can be both broker and backend (different DBs)",
+        "`@shared_task(bind=True, name=...)` + `self.update_state(state='PROGRESS', meta=...)` for progress",
+        "PENDING means waiting OR unknown id; enable task_track_started to see STARTED",
+        "Call `celery_app.set_default()` so shared tasks resolve to your app in FastAPI's threadpool",
+        "Windows: `--pool=solo` (or threads); restart the worker after code changes",
+        "Pass JSON-friendly ids, not ORM objects; keep task bodies thin",
+        "Tests: memory:// + cache+memory://, task_always_eager, monkeypatch AsyncResult for status endpoints"
+      ],
+      "resources": [
+        {
+          "title": "Celery - First steps with Celery",
+          "url": "https://docs.celeryq.dev/en/stable/getting-started/first-steps-with-celery.html",
+          "kind": "docs"
+        },
+        {
+          "title": "Celery - Tasks (states, retries, update_state)",
+          "url": "https://docs.celeryq.dev/en/stable/userguide/tasks.html",
+          "kind": "docs"
+        },
+        {
+          "title": "Celery - Using Redis as broker and backend",
+          "url": "https://docs.celeryq.dev/en/stable/getting-started/backends-and-brokers/redis.html",
+          "kind": "docs"
+        },
+        {
+          "title": "Celery - Testing with Celery",
+          "url": "https://docs.celeryq.dev/en/stable/userguide/testing.html",
+          "kind": "docs"
+        }
+      ],
+      "videos": [
+        {
+          "title": "Intro to Celery (Python): Development and Productionizing",
+          "channel": "Nodematic Tutorials",
+          "url": "https://www.youtube.com/watch?v=CytOAWprs1c",
+          "watch": "Architecture, Redis as broker/backend, chaining and retries; the Kubernetes part is optional."
+        },
+        {
+          "title": "Professional Task Queues in Python with Celery, RabbitMQ & Redis",
+          "channel": "NeuralNine",
+          "url": "https://www.youtube.com/watch?v=0gtdUkEzzn4",
+          "watch": "The Redis setup and task-result parts; skip RabbitMQ unless curious."
+        }
+      ],
+      "practice_md": "Start Redis and a worker (`--pool=solo`). In a second terminal open `python` in the venv,\n`from stackscout.tasks.ingest import ingest_source`, call `r = ingest_source.delay([\"hn:latest\"])` and\nprint `r.state` every second until it is `SUCCESS`. Then print the state of `AsyncResult(\"nope\", app=celery_app)`."
+    },
+    {
+      "id": "react",
+      "track": "react",
+      "title": "Progress UI: polling",
+      "minutes": 20,
+      "why_md": "A 202 Accepted with a task id is only half a feature: the user needs to see that something is happening,\nhow far along it is, and when it is done or failed. Polling is the simplest reliable way to show that;\ntomorrow's error boundaries and day 34's SSE build on this exact panel.",
+      "body_md": "### 1. Poll with TanStack Query v5\n```ts\n// frontend/src/hooks/useTaskStatus.ts\nimport { useQuery } from \"@tanstack/react-query\";\nimport { apiFetch } from \"../api/client\";          // your day-15 fetch wrapper\nimport { isTerminal, type TaskStatus } from \"../lib/tasks\";\n\nexport function useTaskStatus(taskId: string | null) {\n  return useQuery({\n    queryKey: [\"task\", taskId],\n    queryFn: () => apiFetch<TaskStatus>(`/api/tasks/${taskId}`),\n    enabled: taskId !== null,\n    refetchInterval: (query) => (isTerminal(query.state.data?.state) ? false : 1000),\n  });\n}\n```\nIn v5 the `refetchInterval` callback receives the **query** (`query.state.data`), not `(data, query)`\nas in v4 - old tutorials will mislead you. Returning `false` stops the timer.\n`refetchIntervalInBackground` defaults to `false`, so polling pauses while the tab is hidden and resumes\non focus - usually what you want.\n\n### 2. Decide what \"done\" means in one place\n```ts\n// frontend/src/lib/tasks.ts\nexport type TaskState = \"PENDING\" | \"STARTED\" | \"PROGRESS\" | \"RETRY\" | \"SUCCESS\" | \"FAILURE\" | \"REVOKED\";\nconst TERMINAL: ReadonlySet<TaskState> = new Set<TaskState>([\"SUCCESS\", \"FAILURE\", \"REVOKED\"]);\nexport const isTerminal = (s: TaskState | undefined) => s !== undefined && TERMINAL.has(s);\n```\nForgetting `FAILURE` or `REVOKED` here is the classic \"it polls forever\" bug. Back off as the task\ndrags on - the callback can read `query.state.dataUpdateCount` (1 s for the first polls, then 2 s, 4 s,\ncapped), which keeps a hundred open dashboards from hammering your API.\n\n### 3. A progress bar that tells the truth\n```tsx\nconst pct = status?.progress ? progressPercent(status.progress) : undefined;\n<progress value={pct} max={100} aria-label=\"Ingestion progress\" className=\"w-full\" />\n<p aria-live=\"polite\">\n  {status?.state === \"PROGRESS\" ? `${status.progress?.done} / ${status.progress?.total} stored` : status?.state}\n</p>\n```\n- Native `<progress>` has the `progressbar` role built in. Without a `value` it renders\n  **indeterminate** - right for `PENDING`/`STARTED` when you do not know the total yet.\n- Show real counts (\"42 / 120 stored\"), never a fake timer-driven bar.\n- An `aria-live=\"polite\"` region announces state changes to screen readers without stealing focus.\n- Guard `total === 0` - `done / total` is `NaN`.\n\n### 4. When it finishes\n```ts\nconst qc = useQueryClient();\nuseEffect(() => {\n  if (status?.state === \"SUCCESS\") {\n    qc.invalidateQueries({ queryKey: [\"jobs\"] });\n    qc.invalidateQueries({ queryKey: [\"skills\"] });\n  }\n}, [status?.state, qc]);\n```\nThe new jobs appear without a reload; disable the \"Run ingestion\" button while a task is running.\n\n### 5. Cancel\n- `celery_app.control.revoke(task_id)` broadcasts the id to workers: a task that has **not started**\n  is skipped. A running task keeps running. Revoked ids live in worker memory (lost on restart unless\n  you pass `--statedb`).\n- `revoke(task_id, terminate=True)` kills the **process** running the task - only the prefork,\n  eventlet and gevent pools implement it (`--pool=solo` and threads cannot), and Celery's own docs call\n  it a last resort for admins, never something to call from code.\n- The production pattern is **cooperative**: the API sets a flag, the task checks it between batches.\n```python\n# API: POST /api/tasks/{task_id}/cancel\nr.set(f\"cancel:{task_id}\", \"1\", ex=3600)\n# task, between batches:\nif r.exists(f\"cancel:{self.request.id}\"):\n    return {\"cancelled\": True, \"stored\": stored}\n```\n\n### Interview angle\n\"How would you show progress for a long job?\" Polling with a backoff and a terminal-state check is\nsimple, cache-friendly and survives proxies; SSE (day 34) pushes updates instead. Say when you would\nswitch: many clients, sub-second freshness, or streaming tokens.",
+      "key_points": [
+        "v5: `refetchInterval: (query) => isTerminal(query.state.data?.state) ? false : 1000`",
+        "Define terminal states once - SUCCESS, FAILURE and REVOKED all stop polling",
+        "`enabled: taskId !== null` - no polling until there is something to poll",
+        "Native `<progress>` without value = indeterminate; add an aria-live status line",
+        "Invalidate dependent queries when the task succeeds",
+        "revoke skips queued tasks only; cooperative cancel flags stop running ones cleanly"
+      ],
+      "resources": [
+        {
+          "title": "TanStack Query - useQuery reference (refetchInterval)",
+          "url": "https://tanstack.com/query/latest/docs/framework/react/reference/useQuery",
+          "kind": "docs"
+        },
+        {
+          "title": "TanStack Query - Important Defaults (when and why queries refetch)",
+          "url": "https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults",
+          "kind": "docs"
+        },
+        {
+          "title": "MDN - <progress>: the Progress Indicator element",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress",
+          "kind": "docs"
+        },
+        {
+          "title": "Celery - Workers guide: revoking tasks",
+          "url": "https://docs.celeryq.dev/en/stable/userguide/workers.html#revoking-tasks",
+          "kind": "docs"
+        }
+      ],
+      "videos": [
+        {
+          "title": "Learn React Query In 50 Minutes",
+          "channel": "Web Dev Simplified",
+          "url": "https://www.youtube.com/watch?v=r8Dg0KVnfMA",
+          "watch": "Skim the useQuery options part as a refresher; polling is just one more option."
+        },
+        {
+          "title": "Polling an API using React Query - React Query tutorial part # 8",
+          "channel": "NadyTheCoder",
+          "url": "https://www.youtube.com/watch?v=Yt3aFl6-_no",
+          "watch": "Whole video - older API: in v5 the refetchInterval callback receives the query object."
+        }
+      ],
+      "practice_md": "Write `progressPercent({ done, total })` in `frontend/src/lib/tasks.ts` and a Vitest file next to it\nwith four cases: 42/120 -> 35, 0/0 -> 0, `null` -> 0, 130/120 -> 100 (clamped). Run `npx vitest run`."
+    },
+    {
+      "id": "stack",
+      "track": "stack",
+      "title": "Message queues",
+      "minutes": 20,
+      "why_md": "\"What happens if the worker crashes halfway through?\" is one of the first follow-ups on any\nCelery/Redis resume bullet. The honest answer depends on acknowledgement timing, visibility timeouts and\nwhether your tasks are idempotent - the vocabulary of every queue (Celery, SQS, RabbitMQ, Kafka).",
+      "body_md": "### Why a queue at all\n- **Decoupling** - the API answers in 20 ms; ingestion takes two minutes somewhere else.\n- **Buffering** - a burst of 500 exports waits in line instead of melting the web servers.\n- **Retries and scaling** - failed work is retried; consumers scale independently of the API.\n\n### Delivery guarantees\n| Guarantee | How it happens | Failure mode |\n|---|---|---|\n| At-most-once | ack **before** doing the work | crash mid-task = work lost |\n| At-least-once | ack **after** the work | crash after work, before ack = work done twice |\n| Exactly-once | not achievable end to end over a network | - |\n\nWhat teams build is *effectively-once*: **at-least-once delivery + idempotent consumers**. If running a\ntask twice has the same effect as running it once, duplicates stop mattering.\n\n### Acknowledgements in Celery\n- Default (\"early ack\"): the worker acks just **before** executing the task -> a crash mid-task loses it.\n- `task_acks_late=True`: ack **after** the task returns -> a crash means redelivery (at-least-once).\n- `task_reject_on_worker_lost=True`: if the child process is killed (OOM, `kill -9`), requeue the\n  message instead of acking it. Combined with a poison message this can loop - cap retries.\n- `worker_prefetch_multiplier=1`: a worker reserves one message at a time, so a long task does not hold\n  others hostage in its local buffer.\n\n### The visibility timeout (Redis and SQS)\nRedis has no native acks; kombu emulates them by moving reserved messages to an \"unacked\" structure. If\na message is not acked within `visibility_timeout` (**default 3600 s** for the Redis transport) it is\nrestored to the queue and delivered **again**. Two consequences that bite in production:\n1. A task that runs longer than an hour is started a second time while the first is still running.\n2. A task scheduled with `countdown`/`eta` more than an hour ahead is held unacked by a worker - and\n   gets redelivered, so it runs twice.\n```python\ncelery_app.conf.broker_transport_options = {\"visibility_timeout\": 4 * 3600}\n```\nRaise it above your longest task and longest ETA - and still make tasks idempotent.\n\n### Idempotency in practice\n```python\n# NOT idempotent: a redelivery inserts the same jobs again\nsession.add_all(Job(**j) for j in jobs)\n\n# idempotent: a natural key + \"do nothing on conflict\"\nstmt = insert(Job).values(rows).on_conflict_do_nothing(index_elements=[\"content_hash\"])\n```\nNatural keys (source + external id, a content hash - tomorrow's mission), upserts, unique constraints,\nand \"check state before acting\" (`if export.status == \"succeeded\": return`) make retries safe.\n\n### Dead letters and poison messages\nA message that fails every time (bad data, a bug) is a **poison message**. Retrying it forever wastes\nworkers and can block a queue. Mature brokers park it after N attempts: RabbitMQ routes rejected\nmessages to a **dead-letter exchange**; SQS has a **redrive policy** to a dead-letter queue. The Redis\nbroker has neither - you build it: cap `max_retries`, and on final failure record the task name, args\nand traceback (a `failed_tasks` table or the `task_failure` signal) and alert a human.\n\n### Interview angle\n\"Can Celery guarantee exactly-once?\" - No queue can over an unreliable network. Configure\nat-least-once (`acks_late`, sane visibility timeout), make every task idempotent, cap retries and\ndead-letter the rest. Then name one place where you implemented each piece.",
+      "key_points": [
+        "At-least-once + idempotent consumers = effectively-once; true exactly-once does not exist end to end",
+        "Celery acks on receipt by default; `task_acks_late=True` acks after success",
+        "`task_reject_on_worker_lost=True` requeues when the worker process dies",
+        "Redis visibility_timeout (default 1 h): longer tasks and far ETAs run twice",
+        "Idempotency via natural keys, unique constraints, upserts and state checks",
+        "Poison messages need max retries + a dead-letter place (DLX, SQS DLQ, or your own table)"
+      ],
+      "resources": [
+        {
+          "title": "Celery - Configuration: task_acks_late and friends",
+          "url": "https://docs.celeryq.dev/en/stable/userguide/configuration.html#task-acks-late",
+          "kind": "docs"
+        },
+        {
+          "title": "Celery - Optimizing (prefetch limits, reserve one task at a time)",
+          "url": "https://docs.celeryq.dev/en/stable/userguide/optimizing.html",
+          "kind": "docs"
+        },
+        {
+          "title": "RabbitMQ - Dead Letter Exchanges",
+          "url": "https://www.rabbitmq.com/docs/dlx",
+          "kind": "docs"
+        },
+        {
+          "title": "Amazon SQS - Dead-letter queues",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+          "kind": "docs"
+        }
+      ],
+      "videos": [
+        {
+          "title": "What is a Message Queue?",
+          "channel": "IBM Technology",
+          "url": "https://www.youtube.com/watch?v=xErwDaOc-Gs",
+          "watch": "Whole video - producer, queue, consumer vocabulary."
+        },
+        {
+          "title": "Handling Duplicate Messages (Idempotent Consumers)",
+          "channel": "CodeOpinion",
+          "url": "https://www.youtube.com/watch?v=xeBY8fCWfvU",
+          "watch": "Whole video - why at-least-once forces idempotency and the patterns that deliver it."
+        }
+      ],
+      "practice_md": "With a worker running (`--pool=solo`), start a long ingestion, then kill the worker window mid-task and\nstart it again. With `task_acks_late=True` the task is redelivered (after the visibility timeout on\nRedis - temporarily set `broker_transport_options={\"visibility_timeout\": 60}` to see it within a minute).\nDid any job get stored twice? Write down why or why not - tomorrow's mission fixes it for good."
+    }
+  ],
+  "mission": {
+    "title": "Ingestion as a Celery task",
+    "goal_md": "Move ingestion out of the HTTP request. `POST /api/ingest` enqueues `ingest_source`, a Celery worker runs\nit and reports progress, `GET /api/tasks/{task_id}` exposes the state, and an admin panel polls it into a\nlive progress bar. Locally the worker runs with `--pool=solo`; in compose it is its own service.",
+    "steps": [
+      {
+        "title": "Install Celery and add settings",
+        "detail_md": "```powershell\ncd C:\\Users\\you\\StackScout\\backend\n.venv\\Scripts\\Activate.ps1\npython -m pip install \"celery[redis]\"\n```\nAdd `celery` to your dependencies. In `Settings` add\n`celery_broker_url: str = \"redis://localhost:6379/1\"` and\n`celery_result_backend: str = \"redis://localhost:6379/2\"` (env `CELERY_BROKER_URL`,\n`CELERY_RESULT_BACKEND`). Separate DB numbers keep the cache (`/0`) flushable without touching queues."
+      },
+      {
+        "title": "Create backend/stackscout/worker.py",
+        "detail_md": "Define `celery_app = Celery(\"stackscout\", broker=..., backend=..., include=[\"stackscout.tasks.ingest\"])`,\napply the conf from the lesson (json serializers, `timezone=\"UTC\"`, `task_track_started=True`,\n`result_expires=86400`, `task_acks_late=True`, `task_reject_on_worker_lost=True`,\n`worker_prefetch_multiplier=1`) and finish with `celery_app.set_default()` - without it a sync FastAPI\nendpoint enqueues through Celery's fallback app and fails with \"connection refused\"."
+      },
+      {
+        "title": "Write the task package",
+        "detail_md": "Create `backend/stackscout/tasks/__init__.py` (empty) and `backend/stackscout/tasks/ingest.py`:\n```python\ndef parse_spec(spec: str) -> tuple[str, str]: ...        # \"greenhouse:vercel\" -> (\"greenhouse\", \"vercel\")\ndef run_ingest(sources: list[str], on_progress: Callable[[int, int], None] | None = None) -> dict: ...\n\n@shared_task(bind=True, name=\"stackscout.ingest_source\", autoretry_for=(httpx.TransportError,),\n             retry_backoff=True, retry_jitter=True, max_retries=3)\ndef ingest_source(self, sources: list[str]) -> dict: ...\n```\n`parse_spec` raises `ValueError` unless the spec matches `^(hn|greenhouse|lever|ashby):[a-z0-9-]+$`.\n`run_ingest` validates every spec, fetches with your day-22 async code (`asyncio.run(...)` - a Celery\ntask is synchronous), stores the records in batches (`batched()` from day 8) and calls\n`on_progress(done, total)` after each batch (once with `(0, total)` first). It returns\n`{\"sources\": len(sources), \"fetched\": n, \"stored\": m}`. The task only wires `self.update_state(state=\"PROGRESS\",\nmeta={\"done\": d, \"total\": t})` into `on_progress`."
+      },
+      {
+        "title": "Run a real worker",
+        "detail_md": "```powershell\ndocker compose up -d redis postgres\ncelery -A stackscout.worker:celery_app worker --loglevel=INFO --pool=solo\n```\n(`--pool=solo` because prefork does not run on Windows.) In another terminal:\n```powershell\npython -c \"from stackscout.tasks.ingest import ingest_source; r = ingest_source.delay(['hn:latest']); print(r.id)\"\n```\nThe worker log shows `Task stackscout.ingest_source[...] received` and later `succeeded`."
+      },
+      {
+        "title": "Add the API endpoints",
+        "detail_md": "New router `backend/stackscout/api/routers/tasks.py`, included in `main.py`:\n- `POST /api/ingest` - body `{\"sources\": [...]}` (1-20 specs, each matching the regex above, else 422),\n  protected by your day-24 admin dependency; returns **202** `{\"task_id\": ...}` from `ingest_source.delay(...)`.\n- `GET /api/tasks/{task_id}` - `AsyncResult(task_id, app=celery_app)` mapped to\n  `{\"task_id\", \"state\", \"progress\", \"result\", \"error\"}`: `progress` = `{\"done\",\"total\"}` only in `PROGRESS`,\n  `result` only on `SUCCESS`, `error` = `str(res.result)` on `FAILURE`; everything else `null`."
+      },
+      {
+        "title": "Test it - no broker needed",
+        "detail_md": "In `backend/tests/conftest.py` set `os.environ[\"CELERY_BROKER_URL\"] = \"memory://\"` and\n`os.environ[\"CELERY_RESULT_BACKEND\"] = \"cache+memory://\"` **before** anything imports `stackscout`, plus a\n`celery_eager` fixture (`task_always_eager`, `task_eager_propagates`, `task_store_eager_result` = True, reset\nafterwards). `backend/tests/test_ingest_tasks.py` must cover:\n1. `parse_spec` happy path and `ValueError`;\n2. `run_ingest` with fake fetch/store functions (monkeypatch) - returns counts, `on_progress` starts at `(0, total)` and ends at `(total, total)`;\n3. `ingest_source.delay(...)` under `celery_eager` returns the summary;\n4. `POST /api/ingest` -> 202 + task id (monkeypatch `ingest_source.delay`; override the admin dependency) and 422 for `\"ftp:x\"`;\n5. `GET /api/tasks/{id}` for PENDING, PROGRESS, SUCCESS and FAILURE by monkeypatching `AsyncResult` in the router module.\n```powershell\npython -m pytest -q tests/test_ingest_tasks.py\n```"
+      },
+      {
+        "title": "Add the worker to compose",
+        "detail_md": "Give the worker the same build/image, volumes and env as `api` (a YAML anchor such as\n`x-backend: &backend` keeps them in sync - merges are shallow, so a service-level `environment:` replaces\nthe anchor's whole map) plus `CELERY_BROKER_URL: redis://redis:6379/1` and\n`CELERY_RESULT_BACKEND: redis://redis:6379/2`:\n```yaml\n  worker:\n    <<: *backend\n    command: celery -A stackscout.worker:celery_app worker --loglevel=INFO --concurrency=2\n    depends_on:\n      redis: { condition: service_healthy }\n      postgres: { condition: service_healthy }\n```\nNo `--pool=solo` here: the container is Linux, prefork works."
+      },
+      {
+        "title": "Build the progress panel",
+        "detail_md": "- `frontend/src/lib/tasks.ts`: `TaskState`, `TaskStatus` types, `isTerminal(state)` (SUCCESS, FAILURE,\n  REVOKED) and `progressPercent(progress)` (0 for null or total <= 0, rounded, clamped to 100) +\n  `frontend/src/lib/tasks.test.ts` (Vitest).\n- `frontend/src/hooks/useTaskStatus.ts`: `useTaskStatus(taskId: string | null)` with\n  `enabled: taskId !== null` and a `refetchInterval` **function** that returns `false` on terminal states.\n- `frontend/src/components/IngestPanel.tsx` on an admin route: a \"Run ingestion\" button (`useMutation`\n  -> POST), disabled while running; a `<progress>` (indeterminate until `progress` arrives); an\n  `aria-live` status line; on SUCCESS invalidate the jobs and skills queries; on FAILURE show the error."
+      },
+      {
+        "title": "End to end, then commit",
+        "detail_md": "Run API + worker (`--pool=solo`) + `npm run dev`, click \"Run ingestion\" and watch the bar reach 100%.\n```bash\ncd C:/Users/you/StackScout\ngit add -A\ngit commit -m \"feat(worker): celery ingestion task + task status API + progress panel (day 30)\"\ngit push\n```"
+      }
+    ],
+    "contracts_md": "**Config:** `Settings.celery_broker_url` (env `CELERY_BROKER_URL`, default `redis://localhost:6379/1`) and\n`Settings.celery_result_backend` (env `CELERY_RESULT_BACKEND`, default `redis://localhost:6379/2`).\n\n**`backend/stackscout/worker.py`** defines `celery_app = Celery(\"stackscout\", broker=settings.celery_broker_url,\nbackend=settings.celery_result_backend, include=[\"stackscout.tasks.ingest\"])` with JSON serializers,\n`timezone=\"UTC\"`, `task_track_started=True`, `result_expires=86400`, `task_acks_late=True`,\n`task_reject_on_worker_lost=True`, `worker_prefetch_multiplier=1`, and calls `celery_app.set_default()`.\nWorker command: `celery -A stackscout.worker:celery_app worker --loglevel=INFO` (+ `--pool=solo` on Windows).\n\n**`backend/stackscout/tasks/ingest.py`** (package `backend/stackscout/tasks/`)\n- `parse_spec(spec: str) -> tuple[str, str]` - spec `\"<kind>:<slug>\"` matching `^(hn|greenhouse|lever|ashby):[a-z0-9-]+$`, else `ValueError`.\n- `run_ingest(sources: list[str], on_progress: Callable[[int, int], None] | None = None) -> dict` - returns\n  `{\"sources\": int, \"fetched\": int, \"stored\": int}`; calls `on_progress(0, total)` first and\n  `on_progress(done, total)` after each stored batch.\n- `ingest_source(self, sources: list[str]) -> dict` - `@shared_task(bind=True, name=\"stackscout.ingest_source\",\n  autoretry_for=(httpx.TransportError,), retry_backoff=True, retry_jitter=True, max_retries=3)`; reports\n  `update_state(state=\"PROGRESS\", meta={\"done\": int, \"total\": int})`; returns the `run_ingest` summary.\n\n**API**\n- `POST /api/ingest` (admin only) body `{\"sources\": [spec, ...]}` (1-20 valid specs, else 422) -> **202** `{\"task_id\": str}`.\n- `GET /api/tasks/{task_id}` -> `{\"task_id\": str, \"state\": str, \"progress\": {\"done\": int, \"total\": int} | null,\n  \"result\": object | null, \"error\": str | null}` (progress only in PROGRESS, result only on SUCCESS,\n  error = `str(exception)` on FAILURE). Unknown ids report `PENDING`.\n\n**compose.yaml:** a `worker` service running the worker command with the api's image/env plus\n`CELERY_BROKER_URL=redis://redis:6379/1` and `CELERY_RESULT_BACKEND=redis://redis:6379/2`.\n\n**Frontend:** `frontend/src/lib/tasks.ts` exports `isTerminal(state)` and `progressPercent(progress)`\n(tested in `frontend/src/lib/tasks.test.ts`); `frontend/src/hooks/useTaskStatus.ts` exports\n`useTaskStatus(taskId: string | null)`; `frontend/src/components/IngestPanel.tsx` renders the button,\n`<progress>` and status text.\n\n**Tests:** `backend/tests/test_ingest_tasks.py` (eager Celery, no broker or worker required).",
+    "checks": [
+      {
+        "id": "files",
+        "type": "files",
+        "label": "Worker, task package, tests and frontend files exist",
+        "required": true,
+        "paths": [
+          "backend/stackscout/worker.py",
+          "backend/stackscout/tasks/__init__.py",
+          "backend/stackscout/tasks/ingest.py",
+          "backend/tests/test_ingest_tasks.py",
+          "frontend/src/lib/tasks.ts",
+          "frontend/src/lib/tasks.test.ts",
+          "frontend/src/hooks/useTaskStatus.ts",
+          "frontend/src/components/IngestPanel.tsx"
+        ]
+      },
+      {
+        "id": "celery-app",
+        "type": "grep",
+        "label": "worker.py defines celery_app = Celery(...)",
+        "required": true,
+        "path": "backend/stackscout/worker.py",
+        "pattern": "celery_app\\s*=\\s*Celery\\("
+      },
+      {
+        "id": "task-name",
+        "type": "grep",
+        "label": "ingest_source is registered as stackscout.ingest_source",
+        "required": true,
+        "path": "backend/stackscout/tasks/ingest.py",
+        "pattern": "name=[\"']stackscout\\.ingest_source[\"']"
+      },
+      {
+        "id": "compose-worker",
+        "type": "grep",
+        "label": "compose.yaml defines a worker service",
+        "required": true,
+        "path": "compose.yaml",
+        "pattern": "^\\s+worker:\\s*$"
+      },
+      {
+        "id": "refetch-fn",
+        "type": "grep",
+        "label": "useTaskStatus polls with a refetchInterval function",
+        "required": true,
+        "path": "frontend/src/hooks/useTaskStatus.ts",
+        "pattern": "refetchInterval:\\s*\\("
+      },
+      {
+        "id": "tests",
+        "type": "command",
+        "label": "Your Celery/task API tests pass (eager, no broker)",
+        "required": true,
+        "cmd": "python -m pytest -q tests/test_ingest_tasks.py",
+        "cwd": "backend"
+      },
+      {
+        "id": "vitest",
+        "type": "command",
+        "label": "Frontend tests pass",
+        "required": true,
+        "cmd": "npx vitest run",
+        "cwd": "frontend"
+      },
+      {
+        "id": "mentor",
+        "type": "mentor",
+        "label": "Mentor review: Celery task, status API and progress UI",
+        "required": true,
+        "criteria": [
+          "worker.py builds celery_app from settings (broker and result backend on separate Redis DBs), sets json serializers, task_track_started, task_acks_late, task_reject_on_worker_lost, worker_prefetch_multiplier=1, and calls celery_app.set_default().",
+          "The task body is thin: ingest_source only wires update_state(PROGRESS, {done, total}) into run_ingest, which holds the logic, reuses the day-22 fetch code via asyncio.run and passes only JSON-serialisable values.",
+          "POST /api/ingest validates specs (422 on bad ones), is admin-only and returns 202 with task_id; GET /api/tasks/{task_id} maps PENDING/PROGRESS/SUCCESS/FAILURE exactly as in the contract.",
+          "Tests run without Redis or a worker: memory:// and cache+memory:// set before import, eager fixture for the task, AsyncResult monkeypatched for the status endpoint states.",
+          "The frontend stops polling on SUCCESS, FAILURE and REVOKED via a refetchInterval function, shows an indeterminate <progress> until counts arrive, and invalidates the jobs/skills queries on success."
+        ]
+      },
+      {
+        "id": "worker-run",
+        "type": "manual",
+        "label": "A real worker (Windows: --pool=solo, or the compose worker) processed an ingestion started from the UI and the progress bar reached 100%",
+        "required": true
+      },
+      {
+        "id": "commit",
+        "type": "git",
+        "rule": "commit_today",
+        "label": "Committed today",
+        "required": true
+      },
+      {
+        "id": "push",
+        "type": "git",
+        "rule": "pushed",
+        "label": "Pushed to GitHub",
+        "required": true
+      }
+    ],
+    "stretch": [
+      "Cooperative cancel: POST /api/tasks/{task_id}/cancel sets cancel:<id> in Redis (1 h TTL); run_ingest checks it between batches and returns {\"cancelled\": true}.",
+      "Back off polling: 1 s for the first 10 polls, then double every 10 polls up to 10 s (use query.state.dataUpdateCount).",
+      "Run Flower (`pip install flower`, `celery -A stackscout.worker:celery_app flower`) and watch tasks in its dashboard.",
+      "Record the task id, sources and summary of each run in an ingest_runs table for an admin history view."
+    ],
+    "commit_message": "feat(worker): celery ingestion task + task status API + progress panel (day 30)",
+    "demo_md": "```text\n> curl -s -X POST localhost:8000/api/ingest -H \"Authorization: Bearer $TOKEN\" -H \"content-type: application/json\" -d '{\"sources\":[\"hn:latest\"]}'\n{\"task_id\":\"9f0c3c3e-6a51-4d8e-9d0b-3a1f7c2b8e11\"}\n> curl -s localhost:8000/api/tasks/9f0c3c3e-6a51-4d8e-9d0b-3a1f7c2b8e11\n{\"task_id\":\"9f0c...\",\"state\":\"PROGRESS\",\"progress\":{\"done\":150,\"total\":412},\"result\":null,\"error\":null}\n```\nWorker window: `Task stackscout.ingest_source[9f0c...] succeeded in 41.2s: {'sources': 1, 'fetched': 412, 'stored': 412}`.\nThe admin panel's bar fills, then the jobs list refreshes by itself."
+  },
+  "assessment": {
+    "rounds": [
+      {
+        "level": "easy",
+        "ask": 4,
+        "pass": 0.75,
+        "questions": [
+          {
+            "id": "d30-e1",
+            "type": "mcq",
+            "topic": "python",
+            "prompt_md": "In a Celery setup, what is the **broker** responsible for?",
+            "options": [
+              "Storing task return values",
+              "Delivering task messages from producers to workers",
+              "Executing the task code",
+              "Rendering the progress bar"
+            ],
+            "answer": 1,
+            "explain_md": "The broker (Redis lists here) holds and delivers messages. The *result backend* stores states and return values, and the *worker* runs the code. Mixing up broker and backend is a common interview slip."
+          },
+          {
+            "id": "d30-e2",
+            "type": "mcq",
+            "topic": "python",
+            "prompt_md": "`AsyncResult('no-such-id', app=celery_app).state` returns...",
+            "options": [
+              "UNKNOWN",
+              "FAILURE",
+              "PENDING",
+              "It raises KeyError"
+            ],
+            "answer": 2,
+            "explain_md": "Celery cannot tell 'not started yet' from 'never existed' - both are `PENDING`. That is why typo'd ids poll forever unless you add timeouts or keep your own record of created tasks."
+          },
+          {
+            "id": "d30-e3",
+            "type": "fill",
+            "topic": "python",
+            "prompt_md": "Complete the command for running a worker on Windows, where Celery's default prefork pool is not supported:\n\n```powershell\ncelery -A stackscout.worker:celery_app worker --loglevel=INFO --pool=____\n```",
+            "answers": [
+              "solo",
+              "threads"
+            ],
+            "match": "ci",
+            "explain_md": "`--pool=solo` runs tasks one at a time in the worker process; `--pool=threads --concurrency=4` also works on Windows. Inside a Linux container the default prefork pool is fine."
+          },
+          {
+            "id": "d30-e4",
+            "type": "mcq",
+            "topic": "react",
+            "prompt_md": "Which TanStack Query option makes a query refetch on a timer?",
+            "options": [
+              "staleTime",
+              "refetchInterval",
+              "gcTime",
+              "retryDelay"
+            ],
+            "answer": 1,
+            "explain_md": "`refetchInterval` (a number, `false`, or a function of the query) drives polling. `staleTime` only decides when cached data counts as stale; `gcTime` is how long unused data stays in memory."
+          },
+          {
+            "id": "d30-e5",
+            "type": "mcq",
+            "topic": "stack",
+            "prompt_md": "A queue offers **at-least-once** delivery. What must your consumers be able to handle?",
+            "options": [
+              "Messages arriving out of order only",
+              "The same message being processed more than once",
+              "Messages being silently dropped",
+              "Messages larger than 1 MB"
+            ],
+            "answer": 1,
+            "explain_md": "At-least-once means no message is lost, at the price of possible duplicates (e.g. a crash after the work but before the ack). Consumers must be idempotent. Dropping messages is the at-most-once failure mode."
+          },
+          {
+            "id": "d30-e6",
+            "type": "multi",
+            "topic": "stack",
+            "prompt_md": "Select all that apply - good reasons to move ingestion out of the HTTP request into a Celery task:",
+            "options": [
+              "Proxies and load balancers cut long requests (timeouts)",
+              "Failures can be retried without a user waiting",
+              "Workers can be scaled independently of the API",
+              "The Python code itself executes faster inside a worker"
+            ],
+            "answers": [
+              0,
+              1,
+              2
+            ],
+            "explain_md": "Queues buy you timeouts-free execution, retries and independent scaling. They do not make the code itself faster - the same function runs at the same speed in a worker; it just stops blocking requests."
+          }
+        ]
+      },
+      {
+        "level": "medium",
+        "ask": 3,
+        "pass": 0.67,
+        "questions": [
+          {
+            "id": "d30-m1",
+            "type": "mcq",
+            "topic": "python",
+            "prompt_md": "`worker.py` creates `celery_app = Celery(\"stackscout\", broker=REDIS_URL, backend=...)` and nothing else.\nTasks use `@shared_task`. A sync FastAPI endpoint (`def start_ingest(...)`) calls `ingest_source.delay(...)`.\nFrom a plain Python shell `.delay()` works, but through uvicorn the request fails with\n`kombu.exceptions.OperationalError: ... connection refused` - Redis is up. Why?",
+            "options": [
+              "Redis rejects connections coming from FastAPI",
+              "@shared_task resolves against the thread's current app; FastAPI runs def endpoints in a threadpool with no current app, so Celery's fallback app (default AMQP broker on localhost) is used - call celery_app.set_default()",
+              ".delay() only works with RabbitMQ; use .apply_async() for Redis",
+              "The task must be imported inside the endpoint function"
+            ],
+            "answer": 1,
+            "explain_md": "Celery's current app is thread-local. `set_as_current` only applies to the thread that created the app; other threads fall back to a default app whose broker is `amqp://guest@localhost:5672`. `celery_app.set_default()` (or binding tasks with `@celery_app.task`) fixes it. `.delay()` is just shorthand for `.apply_async()`."
+          },
+          {
+            "id": "d30-m2",
+            "type": "output",
+            "topic": "python",
+            "prompt_md": "Celery's `retry_backoff` (without jitter) waits `min(maximum, factor * 2 ** retries)` seconds. What does this print?\n\n```python\ndef backoff(retries, factor=1, maximum=600):\n    return min(maximum, factor * 2 ** retries)\n\nprint([backoff(r) for r in range(5)], backoff(12))\n```",
+            "answers": [
+              "[1, 2, 4, 8, 16] 600"
+            ],
+            "explain_md": "The delay doubles per retry (1, 2, 4, 8, 16) and is capped by `retry_backoff_max` (600 s default): `2**12 = 4096` becomes 600. With `retry_jitter=True` Celery then picks a random value between 0 and that number, so a crowd of failed tasks does not retry in lockstep."
+          },
+          {
+            "id": "d30-m3",
+            "type": "mcq",
+            "topic": "react",
+            "prompt_md": "What is wrong with this polling hook?\n\n```ts\nuseQuery({\n  queryKey: [\"task\", taskId],\n  queryFn: () => getTask(taskId!),\n  enabled: !!taskId,\n  refetchInterval: (query) => (query.state.data?.state === \"SUCCESS\" ? false : 1000),\n});\n```",
+            "options": [
+              "Nothing - it is correct",
+              "It never stops polling for tasks that end in FAILURE or REVOKED",
+              "refetchInterval cannot be a function in v5",
+              "enabled must be a function"
+            ],
+            "answer": 1,
+            "explain_md": "Only `SUCCESS` stops the timer, so a failed or revoked task is polled every second forever. Centralise terminal states (`SUCCESS`, `FAILURE`, `REVOKED`) in one `isTerminal()` helper. The function form is exactly the v5 API."
+          },
+          {
+            "id": "d30-m4",
+            "type": "mcq",
+            "topic": "stack",
+            "prompt_md": "With the Redis broker, a reminder task was sent with `countdown=2 * 3600` (two hours). It ran twice. Most likely cause?",
+            "options": [
+              "Redis duplicates messages under load",
+              "The worker held the unacked message past the 1-hour visibility timeout, so Redis restored it and another worker reserved it too",
+              "countdown is in minutes",
+              "task_acks_late is incompatible with Redis"
+            ],
+            "answer": 1,
+            "explain_md": "ETA/countdown messages are reserved by a worker immediately and held unacked until due. Kombu's Redis transport restores unacked messages after `visibility_timeout` (3600 s by default), so the task is delivered again. Raise the timeout above your longest ETA (or schedule far-future work with beat/a DB) and keep tasks idempotent."
+          },
+          {
+            "id": "d30-m5",
+            "type": "mcq",
+            "topic": "python",
+            "prompt_md": "A task has `acks_late=True` and the worker process is OOM-killed halfway through it. `task_reject_on_worker_lost=True` is set. What happens?",
+            "options": [
+              "The task is marked FAILURE and never runs again",
+              "The message is requeued and the task runs again from the start",
+              "Celery resumes the task from the line where it stopped",
+              "The broker deletes the message"
+            ],
+            "answer": 1,
+            "explain_md": "Late acks plus reject-on-worker-lost requeue the message, so the whole task re-runs from the beginning - there is no checkpointing. That is safe only if the task is idempotent (and you cap retries so a task that always OOMs does not loop)."
+          }
+        ]
+      },
+      {
+        "level": "hard",
+        "ask": 2,
+        "pass": 0.6,
+        "questions": [
+          {
+            "id": "d30-h1",
+            "type": "code",
+            "lang": "python",
+            "topic": "mission",
+            "prompt_md": "Implement `task_payload(task_id, state, info)` - the pure mapping behind `GET /api/tasks/{task_id}`.\nIt always returns the keys `task_id, state, progress, result, error`:\n\n- `PROGRESS`: `progress = {\"done\": int, \"total\": int}` read from `info` (a dict; missing keys -> 0;\n  `info=None` -> both 0).\n- `SUCCESS`: `result = info`.\n- `FAILURE` and `RETRY`: `error = str(info)` (info is the exception).\n- `REVOKED`: `error = \"revoked\"`.\n- Every other state (`PENDING`, `STARTED`, ...): progress, result and error are `None`.\n\n`task_payload(\"t1\", \"FAILURE\", ValueError(\"boom\"))[\"error\"] == \"boom\"`",
+            "starter": "def task_payload(task_id, state, info):\n    # your code here\n    return {\"task_id\": task_id, \"state\": state}\n",
+            "tests": [
+              {
+                "name": "pending is all None",
+                "code": "assert task_payload('t', 'PENDING', None) == {'task_id': 't', 'state': 'PENDING', 'progress': None, 'result': None, 'error': None}"
+              },
+              {
+                "name": "progress with missing total",
+                "code": "assert task_payload('t', 'PROGRESS', {'done': 3})['progress'] == {'done': 3, 'total': 0}\nassert task_payload('t', 'PROGRESS', None)['progress'] == {'done': 0, 'total': 0}"
+              },
+              {
+                "name": "success result",
+                "code": "p = task_payload('t', 'SUCCESS', {'stored': 7})\nassert p['result'] == {'stored': 7} and p['progress'] is None and p['error'] is None"
+              },
+              {
+                "name": "failure and retry errors",
+                "code": "assert task_payload('t', 'FAILURE', ValueError('boom'))['error'] == 'boom'\nassert task_payload('t', 'RETRY', TimeoutError('slow'))['error'] == 'slow'"
+              },
+              {
+                "name": "revoked",
+                "code": "p = task_payload('t', 'REVOKED', None)\nassert p['error'] == 'revoked' and p['result'] is None"
+              }
+            ],
+            "solution": "def task_payload(task_id, state, info):\n    out = {\"task_id\": task_id, \"state\": state, \"progress\": None, \"result\": None, \"error\": None}\n    if state == \"PROGRESS\":\n        meta = info if isinstance(info, dict) else {}\n        out[\"progress\"] = {\"done\": int(meta.get(\"done\", 0)), \"total\": int(meta.get(\"total\", 0))}\n    elif state == \"SUCCESS\":\n        out[\"result\"] = info\n    elif state in (\"FAILURE\", \"RETRY\"):\n        out[\"error\"] = str(info)\n    elif state == \"REVOKED\":\n        out[\"error\"] = \"revoked\"\n    return out\n",
+            "explain_md": "Start from a dict with every key set to `None` so the response shape never changes (the frontend can rely on it), then fill exactly one field per state. Guard `info` with `isinstance(info, dict)` - in Celery `info` is the meta dict for custom states but the exception for FAILURE/RETRY. Keeping this mapping pure makes the endpoint trivial to test for every state."
+          },
+          {
+            "id": "d30-h2",
+            "type": "code",
+            "lang": "javascript",
+            "topic": "react",
+            "prompt_md": "Write `nextPollDelay(state, polls)` for a `refetchInterval` function:\n\n- returns `false` for the terminal states `\"SUCCESS\"`, `\"FAILURE\"`, `\"REVOKED\"`;\n- otherwise (including `undefined` - no data yet) returns `1000` while `polls < 10`, then doubles every\n  10 polls (`2000` for 10-19, `4000` for 20-29, ...), capped at `10000`.\n\n`nextPollDelay(\"PROGRESS\", 25)` -> `4000`, `nextPollDelay(\"SUCCESS\", 3)` -> `false`.",
+            "starter": "function nextPollDelay(state, polls) {\n  // your code here\n}\n",
+            "tests": [
+              {
+                "name": "terminal states stop polling",
+                "code": "assert.strictEqual(nextPollDelay('SUCCESS', 3), false);\nassert.strictEqual(nextPollDelay('FAILURE', 0), false);\nassert.strictEqual(nextPollDelay('REVOKED', 50), false);"
+              },
+              {
+                "name": "first ten polls every second",
+                "code": "assert.strictEqual(nextPollDelay('PENDING', 0), 1000);\nassert.strictEqual(nextPollDelay('PROGRESS', 9), 1000);\nassert.strictEqual(nextPollDelay(undefined, 0), 1000);"
+              },
+              {
+                "name": "doubling",
+                "code": "assert.strictEqual(nextPollDelay('PROGRESS', 10), 2000);\nassert.strictEqual(nextPollDelay('PROGRESS', 25), 4000);"
+              },
+              {
+                "name": "capped at ten seconds",
+                "code": "assert.strictEqual(nextPollDelay('PROGRESS', 40), 10000);\nassert.strictEqual(nextPollDelay('STARTED', 1000), 10000);"
+              }
+            ],
+            "solution": "function nextPollDelay(state, polls) {\n  if (state === 'SUCCESS' || state === 'FAILURE' || state === 'REVOKED') return false;\n  return Math.min(1000 * 2 ** Math.floor(polls / 10), 10000);\n}\n",
+            "explain_md": "Terminal states first, so nothing else can keep a finished task polling. Then `Math.floor(polls / 10)` counts completed blocks of ten polls and `2 ** n` doubles per block; `Math.min` caps the delay. Exponential backoff keeps long tasks from hammering the API while short ones still feel instant. In the hook: `refetchInterval: (q) => nextPollDelay(q.state.data?.state, q.state.dataUpdateCount)`."
+          },
+          {
+            "id": "d30-h3",
+            "type": "mcq",
+            "topic": "mission",
+            "prompt_md": "During a deploy the worker restarts mid-ingestion; thanks to `task_acks_late` the task runs again from the start, and the jobs table now contains every posting from that run twice. What is the right fix?",
+            "options": [
+              "Turn off task_acks_late so the task is never redelivered",
+              "Make storing idempotent: a natural unique key per posting (e.g. a content hash or source + external id) with insert-or-ignore semantics",
+              "Raise visibility_timeout to 24 hours",
+              "Add time.sleep(5) before storing so deploys finish first"
+            ],
+            "answer": 1,
+            "explain_md": "Redelivery is the feature that saved the run; the bug is a non-idempotent write. A unique natural key plus `ON CONFLICT DO NOTHING` (tomorrow's `content_hash`) makes a re-run harmless. Disabling late acks just trades duplicates for lost work; a longer visibility timeout does not stop restarts; sleeping fixes nothing."
+          },
+          {
+            "id": "d30-h4",
+            "type": "mcq",
+            "topic": "python",
+            "prompt_md": "Your test calls `ingest_source.delay(...)` under `task_always_eager=True` and passes. Production then fails with `EncodeError: Object of type set is not JSON serializable`. Which statement is true?",
+            "options": [
+              "Eager mode never serializes arguments, so tests cannot catch this",
+              "With Celery 5, eager .delay() round-trips arguments through the serializer, so the test must have passed a list while production code passes a set - test the real call path",
+              "JSON cannot encode lists either",
+              "The worker uses pickle, the API uses JSON"
+            ],
+            "answer": 1,
+            "explain_md": "In Celery 5, `apply_async` in eager mode serializes and deserializes the arguments to catch exactly this mistake (kombu's JSON even round-trips datetime and UUID, but not sets). So the test exercised a different value than production. `.apply()` or calling the function directly skips serialization - another way such bugs slip through. Convert sets to sorted lists before enqueueing."
+          }
+        ]
+      }
+    ]
+  }
+}
