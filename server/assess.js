@@ -1,0 +1,215 @@
+// Assessment engine: gated rounds (easy -> medium -> hard), attempts, grading, cooldowns, warm-up review.
+import crypto from 'node:crypto';
+import { getDay } from './curriculum.js';
+import { publicQuestion } from './schema.js';
+import { runCode } from './runner.js';
+import * as P from './progress.js';
+import { loadConfig } from './config.js';
+
+const LEVELS = ['easy', 'medium', 'hard'];
+
+function findQuestion(qid) {
+  const n = Number(qid.slice(1, 3));
+  const day = getDay(n);
+  for (const r of day?.assessment?.rounds || []) {
+    const q = r.questions.find((x) => x.id === qid);
+    if (q) return { q, day: n, level: r.level };
+  }
+  return null;
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Status of all rounds for a day (what the Assess page shows). */
+export function status(n) {
+  const day = getDay(n);
+  if (!day?.assessment) return { available: false, rounds: [] };
+  const now = Date.now();
+  let prevPassed = true;
+  const rounds = day.assessment.rounds.map((r) => {
+    const rr = P.roundRec(n, r.level);
+    const unlocked = prevPassed && P.isUnlocked(n);
+    const cooldownMs = rr.cooldownUntil ? Math.max(0, new Date(rr.cooldownUntil).getTime() - now) : 0;
+    prevPassed = rr.passed;
+    return {
+      level: r.level, ask: r.ask, pass: r.pass, pool: r.questions.length,
+      unlocked, passed: rr.passed, best: rr.best, attempts: rr.attempts.length,
+      inProgress: !!rr.pending, cooldownMs,
+      history: rr.attempts.slice(-5).map((a) => ({ at: a.submittedAt, score: a.score, passed: a.passed })),
+    };
+  });
+  return { available: true, rounds };
+}
+
+/** Start (or resume) an attempt for a round. Re-opening returns the same pending questions. */
+export function start(n, level) {
+  const day = getDay(n);
+  if (!day?.assessment) throw httpErr(404, 'No assessment for this day yet');
+  if (!P.isUnlocked(n)) throw httpErr(403, `Day ${n} is locked - finish day ${P.currentDay()} first`);
+  const idx = LEVELS.indexOf(level);
+  if (idx < 0) throw httpErr(400, 'bad level');
+  for (let i = 0; i < idx; i++) if (!P.roundRec(n, LEVELS[i]).passed) throw httpErr(403, `Pass the ${LEVELS[i]} round first`);
+  const round = day.assessment.rounds[idx];
+  const rr = P.roundRec(n, level);
+  if (rr.pending) return present(round, rr.pending, rr);
+  if (rr.cooldownUntil && new Date(rr.cooldownUntil) > new Date()) {
+    const mins = Math.ceil((new Date(rr.cooldownUntil) - new Date()) / 60000);
+    throw httpErr(429, `Cooldown: review the explanations and the lesson, then retry in ${mins} min`);
+  }
+  // prefer questions never answered correctly, then never seen, then the rest
+  const seen = new Map();
+  for (const a of rr.attempts) for (const res of a.results || []) {
+    const s = seen.get(res.qid) || { seen: 0, correct: 0 };
+    s.seen++;
+    if (res.correct) s.correct++;
+    seen.set(res.qid, s);
+  }
+  const ranked = shuffle(round.questions).sort((a, b) => rank(seen.get(a.id)) - rank(seen.get(b.id)));
+  const picked = ranked.slice(0, round.ask);
+  const attempt = {
+    id: crypto.randomUUID(),
+    level,
+    startedAt: new Date().toISOString(),
+    questions: picked.map((q) => ({ qid: q.id, perm: (q.type === 'mcq' || q.type === 'multi') ? shuffle(q.options.map((_, i) => i)) : null })),
+  };
+  rr.pending = attempt;
+  P.dayRec(n).openedAt ||= new Date().toISOString();
+  P.touch('assess');
+  P.save();
+  return present(round, attempt, rr);
+}
+const rank = (s) => (!s ? 1 : s.correct === 0 ? 0 : 2 + s.correct);
+
+function present(round, attempt, rr) {
+  return {
+    attemptId: attempt.id,
+    level: round.level,
+    pass: round.pass,
+    attemptNo: rr.attempts.length + 1,
+    questions: attempt.questions.map(({ qid, perm }) => {
+      const q = round.questions.find((x) => x.id === qid);
+      const pub = publicQuestion(q);
+      if (perm) pub.options = perm.map((i) => q.options[i]);
+      return pub;
+    }),
+  };
+}
+
+export async function submit(n, level, attemptId, answers) {
+  const day = getDay(n);
+  const idx = LEVELS.indexOf(level);
+  const round = day?.assessment?.rounds[idx];
+  if (!round) throw httpErr(404, 'round not found');
+  const rr = P.roundRec(n, level);
+  if (!rr.pending || rr.pending.id !== attemptId) throw httpErr(409, 'This attempt is no longer active - reload the page');
+  const results = [];
+  for (const { qid, perm } of rr.pending.questions) {
+    const q = round.questions.find((x) => x.id === qid);
+    results.push(await grade(q, answers?.[qid], perm));
+  }
+  const score = results.reduce((s, r) => s + r.score, 0) / results.length;
+  const passed = score + 1e-9 >= round.pass;
+  const attempt = { ...rr.pending, submittedAt: new Date().toISOString(), score: round2(score), passed, results: results.map((r) => ({ qid: r.qid, correct: r.correct, score: r.score })) };
+  rr.attempts.push(attempt);
+  rr.pending = null;
+  rr.best = Math.max(rr.best, round2(score));
+  if (passed) { rr.passed = true; rr.passedAt ||= attempt.submittedAt; rr.cooldownUntil = null; } else {
+    rr.cooldownUntil = new Date(Date.now() + loadConfig().assess.cooldownMinutes * 60000).toISOString();
+  }
+  for (const r of results) if (!r.correct && r.type !== 'code') P.srsMissed(r.qid, n, level);
+  P.touch('assess');
+  P.save();
+  const evalRes = P.evaluate(n);
+  return {
+    score: round2(score), passed, pass: round.pass, level,
+    nextLevel: passed && idx < 2 ? LEVELS[idx + 1] : null,
+    cooldownUntil: rr.cooldownUntil,
+    results,
+    day: evalRes,
+  };
+}
+
+const round2 = (x) => Math.round(x * 100) / 100;
+
+const normOut = (s) => String(s ?? '').replace(/\r\n/g, '\n').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').trim();
+
+export async function grade(q, answer, perm) {
+  const base = { qid: q.id, type: q.type, explain_md: q.explain_md };
+  if (q.type === 'mcq') {
+    const chosen = answer === undefined || answer === null || answer === '' ? null : Number(answer);
+    const original = chosen === null ? null : (perm ? perm[chosen] : chosen);
+    const correct = original === q.answer;
+    return { ...base, correct, score: correct ? 1 : 0, yourAnswer: original === null ? null : q.options[original], correctAnswer: q.options[q.answer] };
+  }
+  if (q.type === 'multi') {
+    const chosen = Array.isArray(answer) ? answer.map(Number) : [];
+    const original = new Set(chosen.map((c) => (perm ? perm[c] : c)));
+    const want = new Set(q.answers);
+    const correct = original.size === want.size && [...want].every((x) => original.has(x));
+    return { ...base, correct, score: correct ? 1 : 0, yourAnswer: [...original].map((i) => q.options[i]), correctAnswer: q.answers.map((i) => q.options[i]) };
+  }
+  if (q.type === 'output') {
+    const got = normOut(answer);
+    const correct = q.answers.some((a) => normOut(a) === got);
+    return { ...base, correct, score: correct ? 1 : 0, yourAnswer: answer ?? '', correctAnswer: q.answers[0] };
+  }
+  if (q.type === 'fill') {
+    const got = String(answer ?? '').trim();
+    const mode = q.match || 'ci';
+    const correct = q.answers.some((a) => (mode === 'exact' ? a.trim() === got : mode === 'regex' ? new RegExp(a).test(got) : a.trim().toLowerCase() === got.toLowerCase()));
+    return { ...base, correct, score: correct ? 1 : 0, yourAnswer: got, correctAnswer: q.answers[0] };
+  }
+  if (q.type === 'code') {
+    const code = typeof answer === 'string' ? answer : '';
+    const run = await runCode({ lang: q.lang, code, tests: q.tests });
+    const score = run.total ? run.passed / run.total : 0;
+    return {
+      ...base, correct: run.allPassed, score: round2(score),
+      run: { passed: run.passed, total: run.total, compile_error: run.compile_error, tests: run.tests, stdout: run.stdout },
+      solution: q.solution,
+    };
+  }
+  return { ...base, correct: false, score: 0 };
+}
+
+/** Run code against a question's tests without submitting (the "Run tests" button). */
+export async function tryCode(qid, code) {
+  const f = findQuestion(qid);
+  if (!f || f.q.type !== 'code') throw httpErr(404, 'code question not found');
+  if (!P.isUnlocked(f.day)) throw httpErr(403, 'locked');
+  const run = await runCode({ lang: f.q.lang, code, tests: f.q.tests });
+  return { passed: run.passed, total: run.total, compile_error: run.compile_error, tests: run.tests, stdout: run.stdout };
+}
+
+// ---------- warm-up (spaced repetition, not gated) ----------
+export function warmup() {
+  const due = P.srsDue(loadConfig().assess.warmupSize);
+  return due.map((s) => {
+    const f = findQuestion(s.qid);
+    if (!f) return null;
+    return { ...publicQuestion(f.q), fromDay: s.day, box: s.box };
+  }).filter(Boolean);
+}
+
+export async function warmupAnswer(qid, answer) {
+  const f = findQuestion(qid);
+  if (!f) throw httpErr(404, 'question not found');
+  const res = await grade(f.q, answer, null);
+  P.srsAnswered(qid, res.correct);
+  P.touch('warmup');
+  P.save();
+  return res;
+}
+
+export function httpErr(status, message) {
+  const e = new Error(message);
+  e.status = status;
+  return e;
+}
