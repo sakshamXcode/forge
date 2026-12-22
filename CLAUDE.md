@@ -110,6 +110,7 @@ If the user asks for a specific day right away, you may write it yourself follow
 Never run several content writers at once - it burns the plan's usage fast.
 
 ## Safety
+- Never read, print or copy `state/secrets.json` (API keys, Telegram and GitHub tokens) - the tools block it, don't work around that.
 - No destructive git on StackScout (`push --force`, `reset --hard`, history rewrites, branch deletion) unless
   the user explicitly asks in this chat. Never commit secrets.
 - Do not delete user files outside `state/` caches. Do not change Windows settings, scheduled tasks or install

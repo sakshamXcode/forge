@@ -1,5 +1,5 @@
 // Notification fan-out: Windows toast + Telegram (official bot API), quiet hours, history.
-import { loadConfig, statePath } from '../config.js';
+import { loadConfig, statePath, readSecrets } from '../config.js';
 import { appendJSONL, readJSONL } from '../store.js';
 import { log } from '../log.js';
 import { toast } from './toast.js';
@@ -36,10 +36,11 @@ export async function notify(m) {
     entry.channels.toast = await toast(m.title, m.text.replace(/[*_`]/g, '').slice(0, 300), url);
   }
   const t = cfg.notify.telegram;
-  if (t?.enabled && t.token && t.chatId && m.phone !== false) {
+  const tgToken = readSecrets().telegramToken;
+  if (t?.enabled && tgToken && t.chatId && m.phone !== false) {
     const silent = !m.force && inQuietHours(cfg);
     try {
-      await tg.send(t.token, t.chatId, `${m.title}\n${m.text}`, { silent });
+      await tg.send(tgToken, t.chatId, `${m.title}\n${m.text}`, { silent });
       entry.channels.telegram = silent ? 'sent silently (quiet hours)' : 'sent';
     } catch (e) {
       entry.channels.telegram = `failed: ${e.message}`;

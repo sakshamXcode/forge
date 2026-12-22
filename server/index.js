@@ -2,7 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, PUBLIC, loadConfig, patchConfig, saveConfig } from './config.js';
+import { ROOT, PUBLIC, loadConfig, patchConfig, saveConfig, publicConfig, migrateSecrets, readSecrets, writeSecrets } from './config.js';
 import { roadmap, getDay, hasDayFile, totalDays } from './curriculum.js';
 import * as P from './progress.js';
 import * as S from './schedule.js';
@@ -17,6 +17,8 @@ import { log, recent as recentLogs } from './log.js';
 import * as CG from './contentgen.js';
 import * as SETUP from './setup.js';
 import * as AI from './ai/index.js';
+import * as AUTO from './autostart.js';
+import * as CHANGES from './changes.js';
 
 const VERSION = '1.0.0';
 const STARTED = Date.now();
@@ -198,7 +200,7 @@ route('POST', '/api/git/sync', async (_, b) => {
   return git.commitAndPush(cfg.repo, msg);
 });
 
-route('GET', '/api/config', () => loadConfig());
+route('GET', '/api/config', () => publicConfig());
 route('POST', '/api/config', (_, b) => {
   const allowed = ['schedule', 'notify', 'assess', 'mentor', 'user', 'github', 'repo', 'contentgen'];
   const patch = Object.fromEntries(Object.entries(b || {}).filter(([k]) => allowed.includes(k)));
@@ -208,9 +210,10 @@ route('POST', '/api/config', (_, b) => {
     if (!(p >= 0.25 && p <= 3)) throw Object.assign(new Error('pace must be between 0.25 and 3'), { status: 400 });
     patch.schedule.pace = p;
   }
-  const next = patchConfig(patch);
+  if (patch.notify?.telegram) delete patch.notify.telegram.token; // tokens only via /api/telegram/connect
+  patchConfig(patch);
   log('config', `updated: ${Object.keys(patch).join(', ')}`);
-  return next;
+  return publicConfig();
 });
 route('POST', '/api/schedule/pause', (_, b) => {
   const cfg = loadConfig();
@@ -246,17 +249,18 @@ route('GET', '/api/notify', () => ({ history: notifyHistory(40) }));
 route('POST', '/api/notify/test', async (_, b) => notify({ title: 'Forge test', text: `Test message from your Forge mentor (${new Date().toLocaleString('en-IN')}).`, level: 'info', force: true, phone: b.channel !== 'toast', toast: b.channel !== 'telegram' }));
 route('POST', '/api/telegram/connect', async (_, b) => {
   const cfg = loadConfig();
-  const token = String(b.token || cfg.notify.telegram.token || '').trim();
+  const token = String(b.token || readSecrets().telegramToken || '').trim();
   if (!/^\d+:[\w-]{30,}$/.test(token)) throw Object.assign(new Error('That does not look like a bot token (format 123456:ABC...)'), { status: 400 });
   const r = await telegram.connect(token).catch((e) => { throw Object.assign(new Error(e.message), { status: 400 }); });
-  patchConfig({ notify: { telegram: { token, bot: r.bot, chatId: r.chatId || '', enabled: !!r.chatId } } });
+  writeSecrets({ telegramToken: token });
+  patchConfig({ notify: { telegram: { bot: r.bot, chatId: r.chatId || '', enabled: !!r.chatId } } });
   if (r.chatId) {
     await telegram.send(token, r.chatId, `Forge is connected. Daily briefs, nudges and missed-target alerts will arrive here.\nhttp://127.0.0.1:${cfg.port}`);
     log('notify', `telegram connected (@${r.bot})`);
   }
   return r;
 });
-route('POST', '/api/telegram/disconnect', () => { patchConfig({ notify: { telegram: { enabled: false, chatId: '', token: '', bot: '' } } }); return { ok: true }; });
+route('POST', '/api/telegram/disconnect', () => { writeSecrets({ telegramToken: null }); patchConfig({ notify: { telegram: { enabled: false, chatId: '', bot: '' } } }); return { ok: true }; });
 
 route('GET', '/api/chat/history', () => ({ entries: mentor.history(400), status: mentor.status() }));
 route('POST', '/api/chat/send', (_, b) => {
@@ -290,6 +294,11 @@ route('POST', '/api/setup/recommend', async () => SETUP.recommend());
 route('POST', '/api/setup/generate', () => SETUP.startGenerate());
 route('POST', '/api/setup/restart', () => SETUP.restart());
 route('GET', '/api/ai', () => AI.info());
+route('GET', '/api/changes', () => CHANGES.queue());
+route('POST', '/api/changes/commit', async (_, b) => ({ hash: await CHANGES.commitPending(String(b.message || 'manual change')) }));
+route('POST', '/api/changes/publish', async () => CHANGES.publish());
+route('GET', '/api/autostart', () => AUTO.status());
+route('POST', '/api/autostart', (_, b) => (b.enable ? AUTO.enable() : AUTO.disable()));
 route('POST', '/api/ai', async (_, b) => SETUP.setEngine(b || {}));
 route('GET', '/api/logs', () => ({ lines: recentLogs(300) }));
 route('POST', '/api/admin/waive', (_, b) => P.setWaiver(Number(b.day), String(b.checkId), b.reason ? String(b.reason) : null));
@@ -300,6 +309,17 @@ route('POST', '/api/admin/restart', () => {
 });
 
 // ---------------- SSE: mentor chat stream ----------------
+// every change asked through the mentor becomes its own local commit (queued for publishing)
+const turnText = new Map();
+mentor.on('event', (ev) => {
+  if (ev.kind === 'queued' && ev.source === 'user') turnText.set(ev.id, ev.text);
+  if (ev.kind === 'turn_end' && turnText.has(ev.id)) {
+    const text = turnText.get(ev.id);
+    turnText.delete(ev.id);
+    CHANGES.commitPending(text).catch((e) => log('changes', `auto-commit failed: ${e.message}`));
+  }
+});
+
 const sseClients = new Set();
 mentor.on('event', (ev) => {
   const data = `data: ${JSON.stringify(ev)}\n\n`;
@@ -366,6 +386,7 @@ server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') { console.error(`Port ${PORT} is busy - is Forge already running?`); process.exit(3); }
 });
 SETUP.migrate();
+if (migrateSecrets()) log('config', 'moved the Telegram token from config.json to secrets.json');
 server.listen(PORT, '127.0.0.1', () => {
   log('server', `Forge ${VERSION} listening on http://127.0.0.1:${PORT} (pid ${process.pid})`);
   console.log(`Forge listening on http://127.0.0.1:${PORT}`);

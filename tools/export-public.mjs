@@ -11,13 +11,17 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const FORGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const DEST = path.resolve(args.find((a) => !a.startsWith('--')) || path.join(ROOT, '..', 'forge-public'));
+const srcIdx = args.indexOf('--src');
+// --src <dir>: export from another checkout (e.g. a git worktree of an older commit); markers always come from this Forge
+const ROOT = srcIdx >= 0 ? path.resolve(args[srcIdx + 1]) : FORGE;
+if (srcIdx >= 0) args.splice(srcIdx, 2);
+const DEST = path.resolve(args.find((a) => !a.startsWith('--')) || path.join(FORGE, '..', 'forge-public'));
 const WITH_REF = args.includes('--with-reference');
 
 // Personal markers live in state/export-markers.json (local only) so this tool contains nothing personal.
-const MK = JSON.parse(fs.readFileSync(path.join(ROOT, 'state', 'export-markers.json'), 'utf8'));
+const MK = JSON.parse(fs.readFileSync(path.join(FORGE, 'state', 'export-markers.json'), 'utf8'));
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PERSONAL_DAY = new RegExp(MK.personalDay, 'i');
 const SUBS = MK.subs.map(([from, to]) => [new RegExp(esc(from), 'g'), to]);
@@ -35,7 +39,9 @@ for (const f of files) {
   if (m && PERSONAL_DAY.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))) personalDays.add(m[1]);
 }
 
-fs.rmSync(DEST, { recursive: true, force: true });
+// clear the destination but keep its git history and installed packages
+fs.mkdirSync(DEST, { recursive: true });
+for (const e of fs.readdirSync(DEST)) if (e !== '.git' && e !== 'node_modules') fs.rmSync(path.join(DEST, e), { recursive: true, force: true });
 let copied = 0;
 for (const f of files) {
   if (f === 'README.md' || f === 'README.public.md') continue;
@@ -56,14 +62,14 @@ for (const f of files) {
   }
   copied++;
 }
-fs.copyFileSync(path.join(ROOT, 'README.public.md'), path.join(DEST, 'README.md'));
+if (fs.existsSync(path.join(ROOT, 'README.public.md'))) fs.copyFileSync(path.join(ROOT, 'README.public.md'), path.join(DEST, 'README.md'));
 
 // gate: no personal markers anywhere except the author credit in README/LICENSE
 const hits = [];
 const walk = (d) => {
   for (const e of fs.readdirSync(d, { withFileTypes: true })) {
     const p = path.join(d, e.name);
-    if (e.isDirectory()) { if (e.name !== '.git') walk(p); continue; }
+    if (e.isDirectory()) { if (e.name !== '.git' && e.name !== 'node_modules') walk(p); continue; }
     const rel = path.relative(DEST, p).replace(/\\/g, '/');
     if (GATE_EXEMPT.has(rel) || !TEXT.test(e.name)) continue;
     const s = fs.readFileSync(p, 'utf8');

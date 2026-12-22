@@ -37,7 +37,7 @@ export const DEFAULTS = {
   notify: {
     quietHours: ['00:30', '08:00'], // Telegram messages arrive silently in this window
     toast: { enabled: true },
-    telegram: { enabled: false, token: '', chatId: '', bot: '' }, // official Bot API - recommended
+    telegram: { enabled: false, chatId: '', bot: '' }, // official Bot API; the token lives in state/secrets.json
   },
   assess: { cooldownMinutes: 10, warmupSize: 3 },
   contentgen: {
@@ -85,6 +85,26 @@ export function saveConfig(cfg) {
   writeJSON(CONFIG_FILE, cfg);
   cache = cfg;
   try { cacheMtime = fs.statSync(CONFIG_FILE).mtimeMs; } catch { cacheMtime = 0; }
+}
+
+/** Move secrets that older versions kept in config.json into state/secrets.json. */
+export function migrateSecrets() {
+  const cfg = loadConfig();
+  const tok = cfg.notify?.telegram?.token;
+  if (tok) {
+    writeSecrets({ telegramToken: tok });
+    delete cfg.notify.telegram.token;
+    saveConfig(cfg);
+    return true;
+  }
+  return false;
+}
+
+/** Config as the browser / AI may see it: never any secret. */
+export function publicConfig() {
+  const cfg = structuredClone(loadConfig());
+  if (cfg.notify?.telegram) { delete cfg.notify.telegram.token; cfg.notify.telegram.tokenSaved = !!readSecrets().telegramToken; }
+  return cfg;
 }
 
 export function patchConfig(patch) {
