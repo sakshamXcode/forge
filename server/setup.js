@@ -13,6 +13,7 @@ import { writeDay } from './contentgen.js';
 import { validateRoadmap } from '../tools/validate-roadmap.mjs';
 import { log } from './log.js';
 import * as P from './progress.js';
+import * as AUTO from './autostart.js';
 
 const FILE = statePath('setup.json');
 export const load = () => readJSON(FILE, { complete: false, data: {}, recs: [], run: { status: 'idle', steps: [] } });
@@ -181,6 +182,7 @@ export function startGenerate() {
       { id: 'repo', label: 'Create the project repository', status: 'todo' },
       { id: 'github', label: d.github?.method === 'skip' ? 'GitHub (skipped)' : 'Connect GitHub and push', status: 'todo' },
       { id: 'lessons', label: 'Write day 1 (AI, ~5-10 min; later days are written nightly)', status: 'todo' },
+      { id: 'autostart', label: d.autostart === false ? 'Start with this computer (skipped)' : 'Start Forge with this computer (background service)', status: 'todo' },
       { id: 'finish', label: 'Start the schedule', status: 'todo' },
     ],
   };
@@ -280,7 +282,14 @@ async function pipeline() {
   }
   step(load(), 'lessons', 'done', 'day 1 ready - days 2+ are written each morning (or Admin → Jobs → Write upcoming days)');
 
-  // 6. finish
+  // 6. run at startup (the learner gave permission in the wizard)
+  s = load();
+  if (d.autostart !== false) {
+    step(s, 'autostart', 'running');
+    try { const a = AUTO.enable(); step(load(), 'autostart', 'done', a.how); } catch (e) { step(load(), 'autostart', 'failed', `${e.message} - you can enable it later in Admin → System`); }
+  } else step(s, 'autostart', 'skipped', 'enable it any time in Admin → System');
+
+  // 7. finish
   s = load();
   step(s, 'finish', 'done', `starts ${loadConfig().schedule.startDate}`);
   s = load();

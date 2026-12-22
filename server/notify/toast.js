@@ -4,6 +4,8 @@ import { spawn } from 'node:child_process';
 const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
 export function toast(title, body, url = 'http://127.0.0.1:8770/') {
+  if (process.platform === 'darwin') return simple('osascript', ['-e', `display notification ${JSON.stringify(String(body).slice(0, 300))} with title ${JSON.stringify(String(title))}`]);
+  if (process.platform === 'linux') return simple('notify-send', ['--app-name=Forge', String(title), String(body).slice(0, 300)]);
   if (process.platform !== 'win32') return Promise.resolve(false);
   const xml = `<toast activationType="protocol" launch="${xmlEsc(url)}"><visual><binding template="ToastGeneric"><text>${xmlEsc(title)}</text><text>${xmlEsc(body).slice(0, 600)}</text></binding></visual><audio src="ms-winsoundevent:Notification.Default"/></toast>`;
   const ps = [
@@ -25,5 +27,13 @@ export function toast(title, body, url = 'http://127.0.0.1:8770/') {
     child.on('error', () => resolve(false));
     // PowerShell may write CLIXML progress records to stderr even on success: trust the exit code.
     child.on('close', (code) => resolve(code === 0 || (code === null && !/Exception|Error/i.test(err))));
+  });
+}
+
+function simple(cmd, args) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { windowsHide: true });
+    child.on('error', () => resolve(false));
+    child.on('close', (code) => resolve(code === 0));
   });
 }

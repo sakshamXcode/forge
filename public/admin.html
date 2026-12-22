@@ -31,7 +31,7 @@
 
     <aside class="card" style="position:sticky;top:76px;max-height:calc(100vh - 100px);overflow:auto">
       <div class="tabs" id="tabs">
-        <button data-t="schedule" class="on">Schedule</button><button data-t="ai">AI</button><button data-t="notify">Alerts</button><button data-t="github">GitHub</button><button data-t="jobs">Jobs</button><button data-t="system">System</button>
+        <button data-t="schedule" class="on">Schedule</button><button data-t="ai">AI</button><button data-t="notify">Alerts</button><button data-t="github">GitHub</button><button data-t="changes">Changes</button><button data-t="jobs">Jobs</button><button data-t="system">System</button>
       </div>
       <div id="pane"></div>
     </aside>
@@ -246,7 +246,7 @@ const panes = {
           <li>Copy the token it gives you and paste it here.</li>
           <li>Open your new bot in Telegram and press <b>Start</b>.</li>
           <li>Press <b>Connect</b> — you will get a "Forge is connected" message.</li></ol>
-        <div class="row"><input id="tgToken" placeholder="123456789:ABC..." style="flex:1" value="${esc(tg.token || '')}"><button class="btn sm primary" id="tgConnect">Connect</button></div>
+        <div class="row"><input id="tgToken" type="password" placeholder="${tg.tokenSaved ? 'token saved - paste a new one to replace it' : '123456789:ABC...'}" style="flex:1"><button class="btn sm primary" id="tgConnect">Connect</button></div>
         <div class="small" id="tgMsg"></div>`}
         <hr style="border-color:var(--line);width:100%">
         <div class="row"><label class="field">Quiet from<input type="time" id="q1" value="${cfg.notify.quietHours[0]}"></label><label class="field">until<input type="time" id="q2" value="${cfg.notify.quietHours[1]}"></label></div>
@@ -309,6 +309,22 @@ const panes = {
     pane.querySelector('#saveG').onclick = async () => { cfg = await api.post('/api/config', { github: { autoSync: pane.querySelector('#auto').checked } }); toast('Saved', 'ok'); };
     pane.querySelector('#syncNow').onclick = async () => { const r = await api.post('/api/jobs/run', { job: 'sync' }); toast(r.nothing ? 'Nothing to push' : r.ok ? 'Pushed' : `Failed: ${r.error}`, r.ok || r.nothing ? 'ok' : 'err'); panes.github(); };
   },
+  async changes() {
+    const q = await api.get('/api/changes');
+    pane.innerHTML = `<div class="stack small">
+      <div class="muted">Every change to Forge - asked through this chat or made any other way - becomes its own local commit. Commits not yet on GitHub wait here; <b>Publish</b> copies each one (personal data removed by the export check) into the public repo as its own commit and pushes.</div>
+      <div><b>${q.items.length}</b> change(s) waiting · last published ${q.lastPublished ? `<span class="mono">${esc(q.lastPublished)}</span>` : 'never'}</div>
+      <div>${q.items.map((i) => `<div style="border-bottom:1px solid var(--line);padding:5px 0"><span class="mono faint">${esc(i.hash)}</span> ${esc(i.subject.replace(/^forge: /, ''))} <span class="faint tiny">${new Date(i.date).toLocaleString('en-IN')}</span></div>`).join('') || '<span class="faint">nothing waiting</span>'}</div>
+      <div class="row"><button class="btn sm" id="cCommit">Commit current edits</button><button class="btn sm primary" id="cPub" ${q.items.length && q.ready ? '' : 'disabled'}>Publish ${q.items.length || ''} to GitHub</button></div>
+      <div class="faint">Public copy: <span class="mono">${esc(q.publicDir)}</span>${q.ready ? '' : ' (not found)'}</div></div>`;
+    pane.querySelector('#cCommit').onclick = async () => { const m = prompt('Describe the change'); if (!m) return; const r = await api.post('/api/changes/commit', { message: m }); toast(r.hash ? `Committed ${r.hash}` : 'Nothing to commit', 'ok'); panes.changes(); };
+    pane.querySelector('#cPub').onclick = async (ev) => {
+      if (!confirm(`Publish ${q.items.length} change(s) to the public GitHub repo?`)) return;
+      ev.target.disabled = true; ev.target.textContent = 'Publishing…';
+      try { const r = await api.post('/api/changes/publish'); toast(`Published ${r.published} commit(s)`, 'ok'); } catch (x) { toast(x.message, 'err'); }
+      panes.changes();
+    };
+  },
   async jobs() {
     const prev = await api.post('/api/jobs/run', { job: 'brief-preview' });
     pane.innerHTML = `<div class="stack small">
@@ -329,9 +345,12 @@ const panes = {
       <div>Claude CLI: <span class="mono tiny">${esc(mstat.claude || 'not found')}</span></div>
       <div>Mentor session: <span class="mono tiny">${esc(mstat.sessionId)}</span></div>
       <div>Last scheduler tick: ${state.lastTick ? new Date(state.lastTick).toLocaleTimeString('en-IN') : '—'}</div>
+      <label class="check"><input type="checkbox" id="autoRun"> Start Forge with this computer and keep it running <span class="faint" id="autoHow"></span></label>
       <div class="row"><button class="btn sm" id="rl">Refresh logs</button><button class="btn sm danger" id="rs" ${h.supervised ? '' : 'disabled'}>Restart Forge</button></div>
       <div class="out" style="max-height:420px">${esc(l.lines.slice(-120).join('\n'))}</div></div>`;
     pane.querySelector('#rl').onclick = () => panes.system();
+    api.get('/api/autostart').then((a) => { const cb = pane.querySelector('#autoRun'); cb.checked = a.enabled; pane.querySelector('#autoHow').textContent = `(${a.how})`; cb.disabled = !!a.unsupported;
+      cb.onchange = async () => { try { const r = await api.post('/api/autostart', { enable: cb.checked }); toast(r.enabled ? 'Forge will start with this computer' : 'Autostart turned off', 'ok'); } catch (x) { toast(x.message, 'err'); cb.checked = !cb.checked; } }; });
     pane.querySelector('#rs').onclick = async () => { await api.post('/api/admin/restart'); toast('Restarting… reload in a few seconds'); setTimeout(() => location.reload(), 5000); };
   },
 };
