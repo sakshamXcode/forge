@@ -96,3 +96,16 @@ test('plan lists 84 days with projections', async () => {
   assert.equal(p.days[0].status, 'current');
   assert.ok(p.days.every((d) => d.projected));
 });
+
+test('how-to page: guide, help validation, media stays inside media/', async () => {
+  assert.equal((await fetch(`${B}/howto`)).status, 200);
+  const g = await get('/api/help');
+  assert.match(g.doc, /## Assess/);
+  assert.ok('video' in g);
+  const [st] = await post('/api/help/ask', { question: '   ' });
+  assert.equal(st, 400);
+  for (const u of ['/media/..%2Fstate%2Fconfig.json', '/media/../package.json', '/media/%2e%2e/server/index.js']) {
+    const r = await fetch(B + u);
+    assert.notEqual(r.status, 200, u);
+  }
+});

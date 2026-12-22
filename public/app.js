@@ -111,6 +111,8 @@ export const ICONS = {
   monitor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
   logo: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4 4 14l6 6 10-10"/><path d="m14 4 6 6"/><path d="M3 21l4-4"/></svg>',
   arrow: I('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  help: I('<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>'),
+  play: I('<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/>'),
   timer: I('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>'),
 };
 
@@ -118,6 +120,7 @@ const NAV = [
   ['Practice', [['/', 'Today', 'today'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess']]],
   ['Project', [['/plan', 'Plan', 'plan'], ['/codemap', 'Code Map', 'code']]],
   ['Mentor', [['/admin', 'Mentor & Admin', 'mentor']]],
+  ['Help', [['/howto', 'How to', 'help']]],
 ];
 
 let timerTick = null;
@@ -154,6 +157,7 @@ export async function renderNav(active) {
     shellState = s;
     paintTop(s);
     revealSoon();
+    tourOnLoad(active);
     return s;
   } catch (e) {
     revealSoon();
@@ -206,6 +210,9 @@ function openPalette() {
     { group: 'Actions', label: 'Run build checks', icon: 'build', run: () => { location.href = '/build'; } },
     { group: 'Actions', label: 'Start the next assessment round', icon: 'assess', run: () => { location.href = '/assess'; } },
     { group: 'Actions', label: 'Ask the mentor…', icon: 'mentor', run: () => { location.href = '/admin'; } },
+    { group: 'Help', label: 'Take the guided tour', icon: 'play', run: () => startTour(0) },
+    { group: 'Help', label: 'How to use Forge (video, guide, helper)', icon: 'help', run: () => { location.href = '/howto'; } },
+    { group: 'Help', label: 'Ask the helper…', icon: 'mentor', run: () => { location.href = '/howto#ask'; } },
     { group: 'Theme', label: 'Light theme', icon: 'sun', run: () => window.forgeTheme?.set('light') },
     { group: 'Theme', label: 'Dark theme', icon: 'moon', run: () => window.forgeTheme?.set('dark') },
     { group: 'Theme', label: 'Match system theme', icon: 'monitor', run: () => window.forgeTheme?.set('system') },
@@ -429,7 +436,8 @@ function tileLayer() {
   layer.style.setProperty('--cols', cols);
   layer.innerHTML = '<i></i>'.repeat(cols * rows);
   // random order, slightly biased top-left -> bottom-right so it reads as a sweep
-  [...layer.children].forEach((t, i) => { const x = i % cols; const y = Math.floor(i / cols); t.style.transitionDelay = `${Math.round(((x / cols + y / rows) * 0.5 + Math.random() * 0.75) * 300)}ms`; });
+  const TILE = ['#0c0c0d', '#0c0c0d', '#0c0c0d', '#0c0c0d', '#0c0c0d', '#ff6414', '#ff6414', '#ff6414', '#ffffff', '#ffffff'];
+  [...layer.children].forEach((t, i) => { t.style.background = TILE[(Math.random() * TILE.length) | 0]; const x = i % cols; const y = Math.floor(i / cols); t.style.transitionDelay = `${Math.round(((x / cols + y / rows) * 0.5 + Math.random() * 0.75) * 300)}ms`; });
   document.body.appendChild(layer);
   return layer;
 }
@@ -500,4 +508,122 @@ if (!STILL && window.matchMedia('(pointer: fine)').matches) {
     });
   }, { passive: true });
   document.addEventListener('pointerleave', () => cellEl.classList.remove('on'));
+}
+
+// ---------------- guided tour (first launch + "Take the guided tour" on How to / Ctrl+K) ----------------
+const TOUR_KEY = 'forge.tour';
+const TOUR_SEEN = 'forge.tour.seen';
+const TOUR = [
+  { page: '/', sel: null, title: 'Welcome to Forge', text: 'Every day has three parts: <b>Learn</b> the ideas, <b>Build</b> them into your project, then <b>Assess</b> yourself to unlock the next day. This short tour shows where everything is - you can replay it any time from <b>How to</b>.' },
+  { page: '/', sel: '.dayclock', title: 'The day clock', text: 'Time left before today\'s work is judged. The row underneath is today\'s rhythm - the orange dot is what comes next. These reminders also reach your phone.' },
+  { page: '/', sel: '#flow', title: "Today's flow", text: 'Your mentor walks you through the day. The marble shows where you are; click Learn, Build or Assess to jump there.' },
+  { page: '/', sel: '#topstat', title: 'Status and focus timer', text: 'Which day you are on, whether you are on track, and a focus timer - start it when you sit down to study.' },
+  { page: '/learn', sel: ['#lessons', 'main .card'], title: 'Learn', text: 'About three lessons a day: why it matters, the explanation, videos, reading and a short practice. Tick <b>Done</b> on each one. The day selector (top right) lets you revisit or peek ahead.' },
+  { page: '/build', sel: ['#runAll', '#checks'], card: true, title: 'Build', text: 'Today\'s mission for your project, step by step. Write the code, then press <b>Run checks</b> - Forge tests it and checks you committed and pushed.' },
+  { page: '/build', sel: '#gitCard', title: 'Git & GitHub', text: 'Your branch and commits. <b>Request review</b> on a check asks the mentor to read your code and judge it.' },
+  { page: '/assess', sel: ['main .card', 'main'], title: 'Assess', text: 'Three rounds - Easy, Medium, Hard. Pass each to unlock the next; pass all three (and the build checks) to qualify for tomorrow. Missed questions come back later as warm-ups.' },
+  { page: '/plan', sel: ['main .card', 'main'], title: 'Plan', text: 'The whole programme day by day, and your projected finish date at the current pace.' },
+  { page: '/codemap', sel: ['main .card', 'main'], title: 'Code Map', text: 'A live map of your project: files, what they import and their functions. Today\'s mission files are highlighted.' },
+  { page: '/admin', sel: ['#tabs', 'main'], title: 'Mentor & Admin', text: 'Chat with your mentor (Claude) - it can explain, review and change the plan. The tabs set your pace and pauses, AI engine, Telegram alerts, GitHub, publishing and start-up.' },
+  { page: '/admin', sel: '#openCmdk', title: 'Search: Ctrl + K', text: 'Jump to any page or day, start the next round, ask the mentor, switch theme or replay this tour.' },
+  { page: '/admin', sel: '#themeBtn', title: 'Theme', text: 'Light, dark, or follow your system.' },
+  { page: '/howto', sel: '.nav-item[href="/howto"]', title: 'Help lives here', text: 'The tutorial video, the full guide and an AI helper that answers how-to questions. The tour starts from here too. Enjoy!' },
+];
+export function startTour(i = 0) {
+  try { localStorage.setItem(TOUR_SEEN, '1'); sessionStorage.setItem(TOUR_KEY, String(i)); } catch { /* ignore */ }
+  const step = TOUR[i];
+  if (step && step.page !== location.pathname) { location.href = step.page; return; }
+  showStep(i);
+}
+function endTour() {
+  try { sessionStorage.removeItem(TOUR_KEY); localStorage.setItem(TOUR_SEEN, '1'); } catch { /* ignore */ }
+  document.querySelectorAll('.tour-hole, .tour-pop, .tour-block').forEach((e) => e.remove());
+  document.removeEventListener('keydown', tourKeys);
+  window.removeEventListener('resize', tourPlace);
+  window.removeEventListener('scroll', tourPlace, true);
+}
+function tourOnLoad(active) {
+  let pending = null;
+  try { pending = sessionStorage.getItem(TOUR_KEY); } catch { /* ignore */ }
+  if (pending != null) { setTimeout(() => showStep(Number(pending)), 650); return; }
+  let seen = '1';
+  try { seen = localStorage.getItem(TOUR_SEEN); } catch { /* ignore */ }
+  if (!seen && active === '/') setTimeout(() => startTour(0), 1200);
+}
+let tourIdx = 0;
+let tourTarget = null;
+function tourKeys(e) {
+  if (e.key === 'Escape') endTour();
+  else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); tourGo(tourIdx + 1); }
+  else if (e.key === 'ArrowLeft') tourGo(tourIdx - 1);
+}
+function tourGo(i) {
+  if (i < 0) return;
+  if (i >= TOUR.length) { endTour(); toast('Tour finished - replay it any time from How to'); return; }
+  try { sessionStorage.setItem(TOUR_KEY, String(i)); } catch { /* ignore */ }
+  if (TOUR[i].page !== location.pathname) { location.href = TOUR[i].page; return; }
+  showStep(i);
+}
+async function findTarget(step) {
+  if (!step.sel) return null;
+  const sels = Array.isArray(step.sel) ? step.sel : [step.sel];
+  for (let t = 0; t < 30; t++) {
+    for (const q of sels) {
+      const el = document.querySelector(q);
+      if (el && el.getBoundingClientRect().width) return step.card ? (el.closest('.card') || el) : el;
+    }
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  return null;
+}
+async function showStep(i) {
+  const step = TOUR[i];
+  if (!step) { endTour(); return; }
+  tourIdx = i;
+  if (!document.querySelector('.tour-block')) {
+    const block = document.createElement('div'); block.className = 'tour-block';
+    const hole = document.createElement('div'); hole.className = 'tour-hole none';
+    const pop = document.createElement('div'); pop.className = 'tour-pop';
+    document.body.append(block, hole, pop);
+    document.addEventListener('keydown', tourKeys);
+    window.addEventListener('resize', tourPlace);
+    window.addEventListener('scroll', tourPlace, true);
+  }
+  tourTarget = await findTarget(step);
+  if (tourTarget && !tourTarget.closest('.sidebar')) tourTarget.scrollIntoView({ behavior: STILL ? 'auto' : 'smooth', block: 'center' });
+  const pop = document.querySelector('.tour-pop');
+  const name = shellState?.user?.name?.split(' ')[0];
+  pop.innerHTML = `<div class="stepn">STEP ${i + 1} OF ${TOUR.length}</div><h3>${i === 0 && name ? `Welcome to Forge, ${esc(name)}` : step.title}</h3><p>${step.text}</p>
+    <div class="dots">${TOUR.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="row"><button class="btn ghost sm" data-x>Skip tour</button><span class="row" style="gap:6px">${i ? '<button class="btn sm" data-b>Back</button>' : ''}<button class="btn primary sm" data-n>${i === TOUR.length - 1 ? 'Finish' : 'Next'}</button></span></div>`;
+  pop.querySelector('[data-x]').onclick = endTour;
+  pop.querySelector('[data-b]')?.addEventListener('click', () => tourGo(i - 1));
+  pop.querySelector('[data-n]').onclick = () => tourGo(i + 1);
+  pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = '';
+  setTimeout(tourPlace, tourTarget ? 380 : 0);
+  tourPlace();
+  pop.querySelector('[data-n]').focus();
+}
+function tourPlace() {
+  const hole = document.querySelector('.tour-hole');
+  const pop = document.querySelector('.tour-pop');
+  if (!hole || !pop) return;
+  const pw = pop.offsetWidth; const ph = pop.offsetHeight;
+  if (!tourTarget) {
+    hole.classList.add('none');
+    pop.style.left = `${(innerWidth - pw) / 2}px`; pop.style.top = `${(innerHeight - ph) / 2}px`;
+    return;
+  }
+  hole.classList.remove('none');
+  const r = tourTarget.getBoundingClientRect();
+  const pad = 6;
+  const top = Math.max(4, r.top - pad); const bottom = Math.min(innerHeight - 4, r.bottom + pad);
+  Object.assign(hole.style, { left: `${r.left - pad}px`, top: `${top}px`, width: `${r.width + pad * 2}px`, height: `${Math.max(0, bottom - top)}px` });
+  let x; let y;
+  if (r.right + 16 + pw < innerWidth) { x = r.right + 16; y = r.top; }
+  else if (r.left - 16 - pw > 0) { x = r.left - 16 - pw; y = r.top; }
+  else if (bottom + 14 + ph < innerHeight) { x = r.left; y = bottom + 14; }
+  else { x = r.left; y = top - 14 - ph; }
+  pop.style.left = `${Math.min(Math.max(12, x), innerWidth - pw - 12)}px`;
+  pop.style.top = `${Math.min(Math.max(12, y), innerHeight - ph - 12)}px`;
 }

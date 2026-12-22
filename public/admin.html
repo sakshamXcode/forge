@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forge · Mentor & Admin</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
+<link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
@@ -13,7 +13,7 @@
 <body>
 <main id="app">
   <div class="grid side" style="grid-template-columns:minmax(0,1fr) 430px">
-    <section class="card chat">
+    <section class="card chat ink">
       <div class="row between">
         <div><div class="eyebrow">Your mentor · Claude Code</div><h2 style="margin:0">Forge Mentor</h2></div>
         <div class="row small" id="mstatus"></div>
@@ -57,7 +57,7 @@ function addUser(e) {
   const job = e.source === 'job';
   const el = document.createElement('div');
   el.className = `msg ${job ? 'job' : 'user'}`;
-  el.innerHTML = `<div class="b">${job ? `<div class="tiny" style="color:var(--violet);font-weight:700">⚙ ${esc(e.title || 'scheduled job')}</div>` : ''}${esc(job ? e.text.split('\n').slice(0, 6).join('\n') + (e.text.split('\n').length > 6 ? '\n…' : '') : e.text)}<div class="tiny faint" style="margin-top:4px">${e.at ? fmtTime(e.at) : ''}</div></div>`;
+  el.innerHTML = `<div class="b">${job ? `<div class="tiny" style="color:var(--accent);font-weight:700"><i class="ic ic-gear"></i> ${esc(e.title || 'scheduled job')}</div>` : ''}${esc(job ? e.text.split('\n').slice(0, 6).join('\n') + (e.text.split('\n').length > 6 ? '\n…' : '') : e.text)}<div class="tiny faint" style="margin-top:4px">${e.at ? fmtTime(e.at) : ''}</div></div>`;
   msgs.appendChild(el);
 }
 function addAssistant(text) {
@@ -71,7 +71,7 @@ function addAssistant(text) {
 function addTool(e) {
   const el = document.createElement('details');
   el.className = 'toolrow';
-  el.innerHTML = `<summary>⚙ <span class="tn">${esc(e.name)}</span> <span>${esc(String(e.input || '').slice(0, 140))}</span></summary><div class="out res">…</div>`;
+  el.innerHTML = `<summary><i class="ic ic-gear"></i> <span class="tn">${esc(e.name)}</span> <span>${esc(String(e.input || '').slice(0, 140))}</span></summary><div class="out res">…</div>`;
   msgs.appendChild(el);
   toolRows.set(e.id, el);
 }
@@ -84,7 +84,7 @@ function addToolResult(e) {
 function addError(text) {
   const el = document.createElement('div');
   el.className = 'msg err';
-  el.innerHTML = `<div class="b">⚠ ${esc(text)}</div>`;
+  el.innerHTML = `<div class="b"><i class="ic ic-alert"></i> ${esc(text)}</div>`;
   msgs.appendChild(el);
 }
 function addResult(e) {
@@ -113,7 +113,7 @@ async function loadHistory() {
   mstat = h.status;
   msgs.innerHTML = '';
   if (!h.entries.length) {
-    msgs.innerHTML = `<div class="card note small" style="margin:10px">👋 This is the same Claude Code you use in VS Code, running as your Forge mentor. It knows the whole system (CLAUDE.md in the Forge folder): ask it to change the pace, pause days, explain a failed question, review your code, add practice, or change Forge itself. Scheduled nightly reviews appear here too.</div>`;
+    msgs.innerHTML = `<div class="card note small" style="margin:10px"><i class="ic ic-help"></i> This is the same Claude Code you use in VS Code, running as your Forge mentor. It knows the whole system (CLAUDE.md in the Forge folder): ask it to change the pace, pause days, explain a failed question, review your code, add practice, or change Forge itself. Scheduled nightly reviews appear here too.</div>`;
   }
   for (const e of h.entries) {
     if (e.role === 'user') addUser(e);
@@ -360,7 +360,8 @@ function openTab(t) {
   panes[t]().catch((e) => { pane.innerHTML = `<div class="small" style="color:var(--red)">${esc(e.message)}</div>`; });
 }
 document.querySelectorAll('#tabs button').forEach((b) => { b.onclick = () => openTab(b.dataset.t); });
-openTab(location.hash === '#notify' ? 'notify' : 'schedule');
+openTab(panes[location.hash.slice(1)] ? location.hash.slice(1) : 'schedule');
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (panes[h]) openTab(h); });
 
 await loadHistory();
 if (!qs('nostream')) connect(); // ?nostream=1 is only for headless screenshots

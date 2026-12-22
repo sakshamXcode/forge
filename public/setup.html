@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forge · Set up</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚒</text></svg>">
+<link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
 <style>
   .wiz { max-width: 920px; margin: 0 auto; }
   .steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 18px; }
   .steps span { font-size: .76rem; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--faint); }
   .steps span.on { color: var(--text); border-color: var(--fire); }
-  .steps span.done { color: var(--green); border-color: rgba(52,211,153,.4); }
+  .steps span.done { color: var(--green); border-color: var(--line-2); }
   .opt-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px; cursor: pointer; background: var(--card2); }
   .opt-card.sel { outline: 2px solid var(--fire); }
   .chipsel { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -25,7 +25,7 @@
 <script src="/theme.js"></script>
 </head>
 <body>
-<header class="topbar"><div class="inner"><span class="brand"><span class="logo">⚒</span>FORGE</span><span class="muted small">set-up</span><span class="grow"></span><button class="btn ghost sm" type="button" onclick="var t=forgeTheme.cycle();this.textContent={system:'Theme: system',light:'Theme: light',dark:'Theme: dark'}[forgeTheme.get()]">Theme</button></div></header>
+<header class="topbar"><div class="inner"><span class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M14 4 4 14l6 6 10-10"/><path d="m14 4 6 6"/><path d="M3 21l4-4"/></svg></span>FORGE</span><span class="muted small">set-up</span><span class="grow"></span><button class="btn ghost sm" type="button" onclick="var t=forgeTheme.cycle();this.textContent={system:'Theme: system',light:'Theme: light',dark:'Theme: dark'}[forgeTheme.get()]">Theme</button></div></header>
 <main><div class="wiz" id="app"><p class="muted">Loading…</p></div></main>
 <script type="module">
 import { api, esc, toast, setMd, qs } from '/app.js';
@@ -120,7 +120,7 @@ const views = [
   () => {
     const a = D().analysis;
     shell('Your resume', `<p class="muted small">Forge reads it to find your strengths and gaps, recommend a product that uses your whole stack, and write interview-prep lessons from your real experience. It stays in Forge's local state folder.</p>
-      <div class="drop" id="drop">📄 Drop your resume here or click to choose (PDF, DOCX, TXT, MD)<input type="file" id="file" accept=".pdf,.docx,.txt,.md" hidden></div>
+      <div class="drop" id="drop"><i class="ic ic-file"></i> Drop your resume here or click to choose (PDF, DOCX, TXT, MD)<input type="file" id="file" accept=".pdf,.docx,.txt,.md" hidden></div>
       <details style="margin-top:10px"><summary>…or paste it as text</summary><textarea id="paste" rows="8" placeholder="Paste your resume"></textarea><button class="btn sm" id="pasteBtn" style="margin-top:6px">Analyse pasted text</button></details>
       <div id="status" class="small" style="margin-top:10px">${D().resume ? `Uploaded: <b>${esc(D().resume.fileName)}</b>` : ''}</div>
       <div id="analysis">${a ? analysisHtml(a) : ''}</div>`,
@@ -161,7 +161,7 @@ const views = [
     const d = D();
     const chosen = d.product;
     shell('What will you build?', `<p class="muted small">One real product, built a little every day - it becomes your portfolio piece. Let Forge recommend three, write your own, or use the sample programme.</p>
-      <div class="row"><button class="btn teal" id="rec">${v.recs.length ? 'Recommend again' : '✨ Recommend 3 products for me'}</button><span id="rs" class="small"></span></div>
+      <div class="row"><button class="btn teal" id="rec">${v.recs.length ? 'Recommend again' : '<i class="ic ic-sparkle"></i> Recommend 3 products for me'}</button><span id="rs" class="small"></span></div>
       <div class="stack" id="recs" style="margin-top:12px">${v.recs.map((r, i) => `<div class="opt-card ${chosen?.mode === 'recommended' && chosen.idea?.name === r.name ? 'sel' : ''}" data-i="${i}">
         <div class="row between"><b>${esc(r.name)}</b><span class="pill">${esc(r.difficulty)}</span></div><div>${esc(r.one_liner)}</div>
         <div class="small muted" style="margin-top:6px"><b>Problem:</b> ${esc(r.problem)}<br><b>Users:</b> ${esc(r.users)} · <b>Why now:</b> ${esc(r.why_now)}</div>
@@ -218,7 +218,7 @@ const views = [
     const d = D();
     const run = v.run;
     const icons = { todo: '·', running: '◌', done: '✓', failed: '✗', skipped: '–' };
-    shell(run.status === 'done' ? 'Your programme is ready 🎉' : 'Review & build', `
+    shell(run.status === 'done' ? 'Your programme is ready' : 'Review & build', `
       ${run.status === 'idle' ? `<ul class="small"><li><b>${esc(d.name)}</b> · ${esc(d.experience || '')} · ${d.hoursPerDay} h/day from ${esc(d.startDate)}</li>
         <li>Goals: ${esc((d.goals || []).join(', '))} · ${d.length} days</li><li>Product: <b>${esc(d.product?.idea?.name)}</b> (${esc(d.product?.mode)})</li>
         <li>Project: ${esc(d.repoPath)} · GitHub: ${esc(d.github?.method)} (${esc(d.github?.visibility || '')})</li><li>AI: ${esc(v.engine.provider)}</li></ul>

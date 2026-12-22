@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forge · Code Map</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
+<link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
@@ -18,7 +18,7 @@ import { api, renderNav, esc, toast, highlight } from '/app.js';
 await renderNav('/codemap');
 const app = document.getElementById('app');
 const data = await api.get('/api/codemap');
-const COLORS = { py: '#5ea2ff', ts: '#35d0b6', test: '#8b7cff', mission: '#f5c451' };
+const COLORS = { py: 'var(--text)', ts: 'var(--accent)', test: 'var(--faint)', mission: 'var(--accent)' };
 let filter = 'app';
 let selected = null;
 let query = '';
@@ -35,7 +35,7 @@ const byId = new Map(data.nodes.map((n) => [n.id, n]));
 const visible = () => data.nodes.filter((n) => (filter === 'all' || (filter === 'app' ? !n.test : n.test)) && (!query || n.id.toLowerCase().includes(query)));
 
 app.innerHTML = `
-  <div class="row between" style="margin-bottom:14px">
+  <div class="row between phero" style="margin-bottom:14px">
     <div><div class="eyebrow">Code Map · day ${data.day}</div><h1 style="margin:2px 0">How your code fits together</h1>
       <div class="muted small">${data.stats.files} files · ${data.stats.edges} import links · ${data.stats.lines.toLocaleString()} lines · arrows point from a file to what it uses</div></div>
     <div class="row"><input id="q" placeholder="Filter files…" style="width:200px"><div class="seg" id="seg"><button data-f="app" class="on">App</button><button data-f="test">Tests</button><button data-f="all">All</button></div></div>
@@ -43,7 +43,7 @@ app.innerHTML = `
   <div class="legend" style="margin-bottom:10px"><span><i style="background:${COLORS.py}"></i>Python</span><span><i style="background:${COLORS.ts}"></i>TypeScript / JS</span><span><i style="background:${COLORS.test}"></i>Test</span><span><i style="border:1.5px dashed ${COLORS.mission}"></i>Today's mission</span><span class="faint">scroll to zoom · drag to pan · click a file</span></div>
   <div class="cmap">
     <div class="pane tree" id="tree"></div>
-    <div class="pane" style="position:relative"><svg class="graph" id="g"><g id="vp"></g></svg>
+    <div class="pane ink" style="position:relative"><svg class="graph" id="g"><g id="vp"></g></svg>
       <div class="row" style="position:absolute;right:10px;bottom:10px;gap:6px"><button class="btn sm" id="zin">+</button><button class="btn sm" id="zout">−</button><button class="btn sm" id="fit">Fit</button></div></div>
     <div class="pane" id="detail" style="padding:16px"><div class="muted small">Select a file to see what it defines, what it uses and who uses it.</div></div>
   </div>`;
@@ -114,12 +114,12 @@ function draw() {
     const p = pos.get(n.id);
     const c = n.test ? COLORS.test : COLORS[n.kind];
     return `<g class="node ${n.id === selected ? 'on' : ''} ${nb && !nb.has(n.id) ? 'dim' : ''} ${n.mission ? 'mission' : ''}" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})" style="cursor:pointer">
-      <rect width="${p.w}" height="30"/><circle cx="12" cy="15" r="4" fill="${c}"/><text x="22" y="19">${esc(n.name)}</text>
+      <rect width="${p.w}" height="30"/><circle cx="12" cy="15" r="4" style="fill:${c}"/><text x="22" y="19">${esc(n.name)}</text>
       <title>${esc(n.id)} · ${n.lines} lines · ${n.symbols.length} symbols</title></g>`;
   }).join('');
   const lbl = pos.lonelyTop != null ? `<text x="0" y="${pos.lonelyTop - 18}" style="fill:var(--faint);font:700 11px Inter;letter-spacing:.08em">NOT CONNECTED YET</text>` : '';
   vp.innerHTML = `<defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:rgba(var(--fg-rgb),.3)"/></marker>
-    <marker id="arrh" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#ff7a2f"/></marker></defs>${lbl}${edges}${boxes}`;
+    <marker id="arrh" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--accent)"/></marker></defs>${lbl}${edges}${boxes}`;
   vp.querySelectorAll('.node').forEach((g) => { g.onclick = (e) => { e.stopPropagation(); select(g.dataset.id); }; });
   drawTree(nodes);
 }

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · How to</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/vendor/hljs.css">
+<script src="/vendor/hljs.js"></script>
+<script src="/theme.js"></script>
+</head>
+<body>
+<main id="app"><p class="muted">Loading…</p></main>
+<script type="module">
+import { api, renderNav, md, esc, ICONS, highlight, startTour } from '/app.js';
+
+const s = await renderNav('/howto');
+const app = document.getElementById('app');
+const g = await api.get('/api/help');
+const v = g.video;
+const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+// split the guide into sections at "## "
+const sections = g.doc.split(/\n(?=## )/).slice(1).map((chunk) => {
+  const [head, ...rest] = chunk.split('\n');
+  const title = head.replace(/^##\s*/, '').trim();
+  return { title, id: title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), body: rest.join('\n').trim() };
+});
+const intro = g.doc.split(/\n(?=## )/)[0].replace(/^# .*\n/, '').trim();
+
+app.innerHTML = `
+  <div class="row between phero" style="margin-bottom:18px;align-items:flex-end">
+    <div><div class="eyebrow">How to</div><h1 style="margin:6px 0 4px">Learn Forge in a few minutes</h1>
+      <div class="muted">Watch the tutorial, take the guided tour, or ask the helper anything.</div></div>
+    <div class="row"><button class="btn primary" id="tour">${ICONS.play} Take the guided tour</button><a class="btn" href="#ask">${ICONS.mentor} Ask the helper</a></div>
+  </div>
+
+  <div class="card vid-card ink">
+    <div class="vid-wrap">
+      ${v ? `<div class="vid-frame"><video id="vid" controls preload="metadata" playsinline ${v.poster ? `poster="${v.poster}"` : ''}>
+          <source src="${v.src}" type="video/mp4">${v.captions ? `<track kind="captions" src="${v.captions}" srclang="en" label="English" default>` : ''}</video></div>`
+        : `<div class="vid-frame empty"><div><div class="vid-logo">${ICONS.play}</div><h3>The tutorial video isn't on this computer yet</h3>
+          <p class="muted small">It is recorded from your own Forge: <span class="mono">node tools/tutorial/make.mjs</span> in the Forge folder.<br>Meanwhile, the guided tour shows you everything.</p>
+          <button class="btn primary sm" id="tour2">Take the guided tour</button></div></div>`}
+      <aside class="chapters">
+        <div class="tiny faint" style="font-weight:700;letter-spacing:.1em;margin-bottom:8px">CHAPTERS</div>
+        ${(v?.chapters?.length ? v.chapters : sections.slice(0, 9).map((x) => ({ title: x.title, start: null }))).map((c, i) => `
+          <button class="chap" data-t="${c.start ?? ''}" data-i="${i}"><span class="num">${String(i + 1).padStart(2, '0')}</span><span class="grow">${esc(c.title)}</span><span class="tm">${c.start != null ? fmt(c.start) : ''}</span></button>`).join('')}
+      </aside>
+    </div>
+  </div>
+
+  <div class="grid side" style="margin-top:16px">
+    <div class="card">
+      <div class="row between"><h3 style="margin:0">${ICONS.learn} The guide</h3>
+        <div class="search-in">${ICONS.search}<input id="q" placeholder="Search the guide…" autocomplete="off"></div></div>
+      <div class="md small muted" style="margin-top:10px">${md(intro)}</div>
+      <div id="guide" class="guide"></div>
+    </div>
+    <div class="card helper ink" id="ask">
+      <div class="row between"><h3 style="margin:0">${ICONS.mentor} Ask Forge</h3><span class="pill plain">${esc(s.program?.name || 'Forge')} helper</span></div>
+      <div class="tiny faint" style="margin-top:4px">Answers how-to questions from the guide and your current progress. To change your plan, ask the Mentor.</div>
+      <div class="flow-chat helper-chat" id="hchat"><div class="bub bot"><span class="who">Helper</span>Hi ${esc(s.user?.name?.split(' ')[0] || '')}! Ask me how to do anything in Forge - for example how to connect Telegram or what happens if you miss a day.</div></div>
+      <div class="chips" id="chips">${['What should I do first today?', 'How do I connect Telegram?', 'What if I miss a day?', 'How do assessments unlock?', 'How do I slow down my pace?'].map((x) => `<button class="chip">${x}</button>`).join('')}</div>
+      <form class="ask-row" id="askForm"><input id="askIn" placeholder="How do I…" autocomplete="off" maxlength="1500"><button class="btn primary" id="askBtn">${ICONS.arrow}</button></form>
+    </div>
+  </div>`;
+
+// guide accordion + search
+const guide = document.getElementById('guide');
+function drawGuide(filter = '') {
+  const f = filter.trim().toLowerCase();
+  const list = sections.filter((x) => !f || x.title.toLowerCase().includes(f) || x.body.toLowerCase().includes(f));
+  guide.innerHTML = list.map((x, i) => `<details class="gsec" id="g-${x.id}" ${f || i === 0 ? 'open' : ''}><summary><span class="num">${String(sections.indexOf(x) + 1).padStart(2, '0')}</span>${esc(x.title)}</summary><div class="md">${md(x.body)}</div></details>`).join('')
+    || '<p class="muted small" style="margin-top:12px">Nothing matches - ask the helper instead.</p>';
+  highlight(guide);
+}
+drawGuide();
+document.getElementById('q').oninput = (e) => drawGuide(e.target.value);
+
+// tour buttons
+document.getElementById('tour').onclick = () => startTour(0);
+document.getElementById('tour2')?.addEventListener('click', () => startTour(0));
+
+// video chapters: click to seek, highlight the playing chapter
+const vid = document.getElementById('vid');
+const chaps = [...document.querySelectorAll('.chap')];
+chaps.forEach((b) => {
+  b.onclick = () => {
+    if (vid && b.dataset.t !== '') { vid.currentTime = Number(b.dataset.t); vid.play(); return; }
+    const sec = sections[Number(b.dataset.i)];
+    const el = sec && document.getElementById(`g-${sec.id}`);
+    if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  };
+});
+if (vid && v.chapters?.length) {
+  vid.addEventListener('timeupdate', () => {
+    let cur = 0;
+    v.chapters.forEach((c, i) => { if (vid.currentTime >= c.start) cur = i; });
+    chaps.forEach((b, i) => b.classList.toggle('on', i === cur));
+  });
+}
+
+// helper chat
+const chat = document.getElementById('hchat');
+const history = [];
+const input = document.getElementById('askIn');
+async function ask(q) {
+  q = q.trim();
+  if (!q) return;
+  input.value = '';
+  chat.insertAdjacentHTML('beforeend', `<div class="bub me">${esc(q)}</div>`);
+  const typing = document.createElement('div');
+  typing.className = 'bub bot typing';
+  typing.innerHTML = '<i></i><i></i><i></i>';
+  chat.appendChild(typing);
+  chat.scrollTop = chat.scrollHeight;
+  document.getElementById('askBtn').disabled = true;
+  try {
+    const r = await api.post('/api/help/ask', { question: q, history, page: '/howto' });
+    history.push({ role: 'user', text: q }, { role: 'helper', text: r.answer });
+    typing.remove();
+    chat.insertAdjacentHTML('beforeend', `<div class="bub bot"><span class="who">Helper</span><div class="md">${md(r.answer)}</div>${r.links?.length ? `<div class="row" style="gap:6px;margin-top:8px">${r.links.map((l) => `<a class="btn sm" href="${esc(l.href)}">${esc(l.label)} →</a>`).join('')}</div>` : ''}</div>`);
+  } catch (e) {
+    typing.remove();
+    chat.insertAdjacentHTML('beforeend', `<div class="bub bot"><span class="who">Helper</span>Sorry - ${esc(e.message)}. You can also ask the <a href="/admin">Mentor</a>.</div>`);
+  } finally {
+    document.getElementById('askBtn').disabled = false;
+    chat.scrollTop = chat.scrollHeight;
+    input.focus();
+  }
+}
+document.getElementById('askForm').onsubmit = (e) => { e.preventDefault(); ask(input.value); };
+document.getElementById('chips').querySelectorAll('.chip').forEach((c) => { c.onclick = () => ask(c.textContent); });
+if (location.hash === '#ask') setTimeout(() => input.focus(), 400);
+</script>
+</body>
+</html>

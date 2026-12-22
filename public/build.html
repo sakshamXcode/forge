@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forge · Build</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛠</text></svg>">
+<link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
@@ -35,13 +35,13 @@ function render() {
   const r = data;
   app.innerHTML = '';
   const head = document.createElement('div');
-  head.className = 'row between';
+  head.className = 'row between phero';
   head.style.marginBottom = '14px';
   head.innerHTML = `<div><div class="eyebrow">Build · Day ${n}</div><h1 style="margin:2px 0">${esc(r.day.mission?.title || r.day.title)}</h1><div class="muted small">StackScout · ${esc(s.schedule ? '' : '')}${esc(r.day.title)}</div></div>`;
   head.appendChild(daySelector(s.currentDay, n, (k) => { n = k; load(); }));
   app.appendChild(head);
   if (r.locked) {
-    app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big">🔒</div><h2>Day ${n} is locked</h2><p class="muted">Finish day ${r.current} first.</p>${r.peek ? `<p class="small">You can read the mission below as a preview.</p>` : ''}</div>`);
+    app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big"><i class="ic ic-lock"></i></div><h2>Day ${n} is locked</h2><p class="muted">Finish day ${r.current} first.</p>${r.peek ? `<p class="small">You can read the mission below as a preview.</p>` : ''}</div>`);
     if (!r.peek) return;
   }
   const m = r.day.mission;
@@ -51,18 +51,18 @@ function render() {
   g.innerHTML = `
     <div class="stack">
       <div class="card hero"><div class="eyebrow">Mission</div><div class="md" id="goal"></div></div>
-      <div class="card"><h3>🧩 Steps</h3><div id="steps"></div></div>
-      <div class="card"><h3>📐 Contract</h3><p class="small muted">The checks test exactly this interface — names, paths and behaviour must match.</p><div class="md" id="contract"></div></div>
-      ${m.stretch?.length ? `<div class="card"><h3>🚀 Stretch goals</h3><ul class="md">${m.stretch.map((x) => `<li class="st"></li>`).join('')}</ul></div>` : ''}
-      ${m.demo_md ? `<div class="card"><h3>👀 See it working</h3><div class="md" id="demo"></div></div>` : ''}
+      <div class="card"><h3><i class="ic ic-steps"></i> Steps</h3><div id="steps"></div></div>
+      <div class="card"><h3><i class="ic ic-contract"></i> Contract</h3><p class="small muted">The checks test exactly this interface — names, paths and behaviour must match.</p><div class="md" id="contract"></div></div>
+      ${m.stretch?.length ? `<div class="card"><h3><i class="ic ic-rocket"></i> Stretch goals</h3><ul class="md">${m.stretch.map((x) => `<li class="st"></li>`).join('')}</ul></div>` : ''}
+      ${m.demo_md ? `<div class="card"><h3><i class="ic ic-eye"></i> See it working</h3><div class="md" id="demo"></div></div>` : ''}
     </div>
     <div class="stack" style="position:sticky;top:76px">
-      <div class="card">
-        <div class="row between"><h3 style="margin:0">✅ Checks</h3><span class="pill ${ev.build.ok ? 'ok' : 'warn'}">${ev.build.passed}/${ev.build.total} required</span></div>
+      <div class="card ink">
+        <div class="row between"><h3 style="margin:0"><i class="ic ic-check"></i> Checks</h3><span class="pill ${ev.build.ok ? 'ok' : 'warn'}">${ev.build.passed}/${ev.build.total} required</span></div>
         <div id="checks"></div>
         <div class="row" style="margin-top:10px"><button class="btn primary" id="runAll" ${r.locked ? 'disabled' : ''}>Run checks</button><span class="small faint" id="runInfo"></span></div>
       </div>
-      <div class="card" id="gitCard"><h3>🌿 Git & GitHub</h3><div class="small muted">loading…</div></div>
+      <div class="card" id="gitCard"><h3><i class="ic ic-git"></i> Git & GitHub</h3><div class="small muted">loading…</div></div>
     </div>`;
   app.appendChild(g);
   setMd(g.querySelector('#goal'), m.goal_md || '');
@@ -138,7 +138,7 @@ async function runChecks(id = null) {
     paintChecks();
     const failed = res.results.filter((x) => !x.ok).length;
     info.textContent = failed ? `${failed} check(s) failing` : 'all automated checks pass';
-    toast(failed ? `${failed} check(s) failing — see details` : 'All automated checks pass 🎉', failed ? 'err' : 'ok');
+    toast(failed ? `${failed} check(s) failing — see details` : 'All automated checks pass', failed ? 'err' : 'ok');
     if (res.day.complete) toast(`Day ${n} complete! Next day unlocked.`, 'ok');
     refreshGit();
   } catch (e) {
@@ -167,9 +167,9 @@ async function refreshGit() {
   if (!card) return;
   try {
     const gs = await api.get('/api/git');
-    if (!gs.exists) { card.innerHTML = `<h3>🌿 Git & GitHub</h3><div class="small">Repo not found at ${esc(gs.repo)}.</div>`; return; }
+    if (!gs.exists) { card.innerHTML = `<h3><i class="ic ic-git"></i> Git & GitHub</h3><div class="small">Repo not found at ${esc(gs.repo)}.</div>`; return; }
     const web = (gs.remote || '').replace(/\.git$/, '');
-    card.innerHTML = `<h3>🌿 Git & GitHub</h3>
+    card.innerHTML = `<h3><i class="ic ic-git"></i> Git & GitHub</h3>
       <div class="small">Branch <b>${esc(gs.branch)}</b> · ${gs.noUpstream ? '<span class="pill bad">no upstream</span>' : gs.ahead ? `<span class="pill warn">${gs.ahead} to push</span>` : '<span class="pill ok">pushed</span>'}
         ${gs.dirty ? `<span class="pill warn">${gs.changedFiles} uncommitted</span>` : ''} · ${gs.commitsToday} commit(s) today</div>
       ${web ? `<div class="small"><a href="${esc(web)}" target="_blank" rel="noopener">${esc(web.replace('https://', ''))}</a></div>` : ''}
@@ -186,7 +186,7 @@ async function refreshGit() {
       } catch (e) { toast(e.message, 'err'); } finally { b.disabled = false; }
     };
   } catch (e) {
-    card.innerHTML = `<h3>🌿 Git & GitHub</h3><div class="small">${esc(e.message)}</div>`;
+    card.innerHTML = `<h3><i class="ic ic-git"></i> Git & GitHub</h3><div class="small">${esc(e.message)}</div>`;
   }
 }
 

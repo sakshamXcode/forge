@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forge · Plan</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗺</text></svg>">
+<link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
 <script src="/theme.js"></script>
 </head>
@@ -35,7 +35,7 @@ app.innerHTML = `
   <div class="card"><h3>The problems StackScout solves</h3><ol class="small muted">${p.program.problems.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>
   <div class="weeks" style="margin-top:16px">${weeks.map((w) => `<div class="week"><div class="wl"><b>Week ${w}</b><span class="tiny">${esc(phaseOf(w)?.title || '')}</span></div>
     ${p.days.filter((d) => d.week === w).map((d) => `<div class="tile ${d.status} ${d.kind === 'review' ? 'review' : ''}" data-day="${d.day}">
-      <span class="n">DAY ${d.day} ${d.status === 'done' ? '✅' : d.status === 'current' ? '🔥' : d.status === 'locked' ? '' : ''}${d.kind === 'review' ? ' · REVIEW' : ''}</span>
+      <span class="n">DAY ${d.day} ${d.status === 'done' ? '· ✓' : d.status === 'current' ? '· NOW' : d.status === 'locked' ? '' : ''}${d.kind === 'review' ? ' · REVIEW' : ''}</span>
       <span>${esc(d.title)}</span><span class="faint tiny">${d.projected ? fmtDate(d.projected) : ''}${!d.hasContent ? ' · outline' : ''}</span></div>`).join('')}</div>`).join('')}</div>
   <div class="card" id="detail" style="margin-top:16px"><span class="muted small">Click a day to see its topics and mission.</span></div>`;
 
