@@ -1,0 +1,22 @@
+{
+  "name": "forge-mentor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local mentor system: daily Learn / Build / Assess / Admin pages, scheduler, Telegram alerts, GitHub sync, Claude Code mentor.",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "validate": "node tools/validate.mjs",
+    "links": "node tools/verify_links.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
+    "@highlightjs/cdn-assets": "^11.13.0",
+    "marked": "^18.4.2"
+  }
+}

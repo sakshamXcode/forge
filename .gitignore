@@ -1,0 +1,14 @@
+# Forge is a LOCAL repository (no remote) used only for snapshots/rollback.
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+state/
+tools/.linkcache.json
+curriculum/reference/frontend/node_modules/
+curriculum/reference/frontend/dist/
+curriculum/reference/backend/.venv/
+curriculum/reference/backend/*.egg-info/
+curriculum/reference/backend/.coverage
+*.tmp
+programs/
