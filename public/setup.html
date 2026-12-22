@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · Set up</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚒</text></svg>">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .wiz { max-width: 920px; margin: 0 auto; }
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 18px; }
+  .steps span { font-size: .76rem; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--faint); }
+  .steps span.on { color: var(--text); border-color: var(--fire); }
+  .steps span.done { color: var(--green); border-color: rgba(52,211,153,.4); }
+  .opt-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px; cursor: pointer; background: var(--card2); }
+  .opt-card.sel { outline: 2px solid var(--fire); }
+  .chipsel { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chipsel label { border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; cursor: pointer; font-size: .86rem; }
+  .chipsel input { display: none; }
+  .chipsel label:has(input:checked) { border-color: var(--fire); color: var(--fire); }
+  .drop { border: 2px dashed #334155; border-radius: 14px; padding: 26px; text-align: center; cursor: pointer; }
+  .drop.over { border-color: var(--fire); }
+  .prog li { margin: 8px 0; }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="inner"><span class="brand"><span class="logo">⚒</span>FORGE</span><span class="muted small">set-up</span></div></header>
+<main><div class="wiz" id="app"><p class="muted">Loading…</p></div></main>
+<script type="module">
+import { api, esc, toast, setMd, qs } from '/app.js';
+
+const STEPS = ['Welcome', 'AI engine', 'About you', 'Resume', 'Goals', 'Product', 'Workspace', 'Build'];
+let v = await api.get('/api/setup');
+let step = v.run.status === 'running' || v.run.status === 'failed' ? 7 : 0;
+if (v.complete && !qs('new')) location.href = '/';
+const app = document.getElementById('app');
+const D = () => v.data;
+const save = async (patch) => { v = await api.post('/api/setup/data', patch); };
+const go = (n) => { step = n; render(); window.scrollTo(0, 0); };
+const busy = (btn, on, label) => { btn.disabled = on; if (label) btn.textContent = label; };
+
+function shell(title, body, { next, back = true, nextLabel = 'Continue →' } = {}) {
+  app.innerHTML = `<div class="steps">${STEPS.map((s, i) => `<span class="${i === step ? 'on' : i < step ? 'done' : ''}">${i + 1}. ${s}</span>`).join('')}</div>
+    <div class="card"><h1>${title}</h1>${body}
+    <div class="row between" style="margin-top:18px">${back && step > 0 ? '<button class="btn ghost" id="back">← Back</button>' : '<span></span>'}${next ? `<button class="btn primary" id="next">${nextLabel}</button>` : ''}</div></div>`;
+  app.querySelector('#back')?.addEventListener('click', () => go(step - 1));
+  if (next) app.querySelector('#next').onclick = async (e) => { try { busy(e.target, true); await next(); } catch (x) { toast(x.message, 'err'); } finally { e.target.disabled = false; } };
+}
+
+const views = [
+  // 0 welcome
+  () => shell('Welcome to Forge', `<p class="muted">Forge turns "I want to master this stack and build something real" into a daily routine:
+    three short lessons, one mission on <b>your own product</b> (checked automatically), and a three-round assessment that unlocks the next day.
+    It keeps a schedule, tells you when you miss a target, pushes your project to GitHub every night, and gives you a mentor you can chat with.</p>
+    <p><b>Setup takes about 10 minutes</b>, then the AI designs your programme (another 10-20 minutes in the background). You'll need:</p>
+    <ul class="muted"><li>Claude Code signed in on this PC, <i>or</i> an Anthropic API key</li><li>your resume (PDF, DOCX or text)</li>
+    <li>a folder for your project, and optionally a GitHub account</li></ul>
+    <p class="small faint">Everything stays on this PC. Only your project repo goes to GitHub (if you choose), and only prompts go to Claude.</p>`,
+    { next: async () => go(1), nextLabel: 'Start →', back: false }),
+
+  // 1 engine
+  () => {
+    const e = v.engine;
+    const prov = D().provider || e.provider;
+    shell('Which AI should power Forge?', `
+      <div class="grid g2">
+        <div class="opt-card ${prov === 'claude-code' ? 'sel' : ''}" data-p="claude-code"><b>Claude Code</b> <span class="pill ${e.claudeCode.found ? 'ok' : 'bad'}">${e.claudeCode.found ? 'found on this PC' : 'not found'}</span>
+          <div class="small muted" style="margin-top:6px">Uses your Claude subscription. Best choice if you already use Claude Code - the mentor can work on your files exactly like Claude Code does.</div></div>
+        <div class="opt-card ${prov === 'anthropic-api' ? 'sel' : ''}" data-p="anthropic-api"><b>Anthropic API key</b> ${e.api.keyStored ? `<span class="pill ok">key ${esc(e.api.keyHint)}</span>` : ''}
+          <div class="small muted" style="margin-top:6px">Pay per use on the Claude Developer Platform. Get a key at platform.claude.com → API keys (or sign in with <code>ant auth login</code>).</div></div>
+      </div>
+      <div id="apiBox" class="stack ${prov === 'anthropic-api' ? '' : 'hidden'}" style="margin-top:12px">
+        <label class="field">API key (stored only in Forge's local state/secrets.json)<input id="key" type="password" placeholder="${e.api.keyStored ? 'leave empty to keep the saved key' : 'sk-ant-...'}"></label>
+        <label class="field">Model<select id="model">${[['claude-opus-5-5', 'Claude Opus 5.5 (recommended)'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (cheaper)'], ['claude-fable-5-2', 'Claude Fable 5.2 (most capable, pricier)']].map(([id, l]) => `<option value="${id}" ${e.api.model === id ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <div class="small faint">Typical cost with Opus 5.5: about $2-4 to design the programme, about $2 per day pack, a few cents per mentor message. Forge caps daily lesson writing at $6.</div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn teal" id="test">Test connection</button><span id="res" class="small"></span></div>`,
+    { next: async () => { if (!D().engineOk) throw new Error('Test the connection first'); go(2); } });
+    let chosen = prov;
+    app.querySelectorAll('.opt-card').forEach((c) => c.onclick = () => { chosen = c.dataset.p; app.querySelectorAll('.opt-card').forEach((x) => x.classList.toggle('sel', x === c)); app.querySelector('#apiBox').classList.toggle('hidden', chosen !== 'anthropic-api'); });
+    app.querySelector('#test').onclick = async (ev) => {
+      const res = app.querySelector('#res');
+      busy(ev.target, true); res.textContent = 'testing… (up to a minute)';
+      try {
+        const key = app.querySelector('#key')?.value;
+        const r = await api.post('/api/setup/engine', { provider: chosen, apiKey: chosen === 'anthropic-api' && key ? key : undefined, model: app.querySelector('#model')?.value });
+        await save({ provider: chosen, engineOk: r.ok });
+        v.engine = r.engine;
+        res.innerHTML = r.ok ? `<span style="color:var(--green)">✓ ${esc(r.detail)}</span>` : `<span style="color:var(--red)">✗ ${esc(r.detail)}</span>`;
+      } catch (x) { res.textContent = x.message; } finally { ev.target.disabled = false; }
+    };
+  },
+
+  // 2 about you
+  () => {
+    const d = D();
+    const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    shell('About you', `<div class="grid g2">
+      <label class="field">Full name<input id="name" value="${esc(d.name || v.gitUser || '')}"></label>
+      <label class="field">GitHub username (optional)<input id="gh" value="${esc(d.githubHandle || '')}"></label>
+      <label class="field">What you do now<input id="role" placeholder="e.g. backend developer at a fintech" value="${esc(d.role || '')}"></label>
+      <label class="field">Experience<select id="exp">${['student', '0-1 years', '1-3 years', '3-5 years', '5+ years'].map((x) => `<option ${d.experience === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label class="field">Hours per day you can study<select id="hrs">${[1, 1.5, 2, 2.5, 3, 4].map((x) => `<option ${Number(d.hoursPerDay || 2) === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label class="field">Start date<input type="date" id="start" value="${esc(d.startDate || new Date().toISOString().slice(0, 10))}"></label>
+      <label class="field">Your day ends at (hour, for night owls)<select id="end">${[0, 1, 2, 3, 4, 5].map((x) => `<option value="${x}" ${Number(d.dayEndsAt ?? 4) === x ? 'selected' : ''}>${String(x).padStart(2, '0')}:00</option>`).join('')}</select></label>
+      <label class="field">Computer<input id="machine" value="${esc(d.machine || 'Windows 11, VS Code, PowerShell / Git Bash')}"></label></div>
+      <div class="field" style="margin-top:10px">Rest days (no target)<div class="row">${wd.map((w, i) => `<label class="check small"><input type="checkbox" data-wd="${i}" ${(d.restWeekdays || []).includes(i) ? 'checked' : ''}>${w}</label>`).join('')}</div></div>`,
+    { next: async () => {
+      const name = app.querySelector('#name').value.trim();
+      if (!name) throw new Error('Your name is needed');
+      await save({ name, githubHandle: app.querySelector('#gh').value.trim(), role: app.querySelector('#role').value.trim(), experience: app.querySelector('#exp').value,
+        hoursPerDay: Number(app.querySelector('#hrs').value), startDate: app.querySelector('#start').value, dayEndsAt: Number(app.querySelector('#end').value),
+        machine: app.querySelector('#machine').value.trim(), restWeekdays: [...app.querySelectorAll('[data-wd]:checked')].map((x) => Number(x.dataset.wd)) });
+      go(3);
+    } });
+  },
+
+  // 3 resume
+  () => {
+    const a = D().analysis;
+    shell('Your resume', `<p class="muted small">Forge reads it to find your strengths and gaps, recommend a product that uses your whole stack, and write interview-prep lessons from your real experience. It stays in Forge's local state folder.</p>
+      <div class="drop" id="drop">📄 Drop your resume here or click to choose (PDF, DOCX, TXT, MD)<input type="file" id="file" accept=".pdf,.docx,.txt,.md" hidden></div>
+      <details style="margin-top:10px"><summary>…or paste it as text</summary><textarea id="paste" rows="8" placeholder="Paste your resume"></textarea><button class="btn sm" id="pasteBtn" style="margin-top:6px">Analyse pasted text</button></details>
+      <div id="status" class="small" style="margin-top:10px">${D().resume ? `Uploaded: <b>${esc(D().resume.fileName)}</b>` : ''}</div>
+      <div id="analysis">${a ? analysisHtml(a) : ''}</div>`,
+    { next: async () => { if (!D().analysis) throw new Error('Upload your resume first (or paste it)'); go(4); } });
+    const drop = app.querySelector('#drop');
+    const file = app.querySelector('#file');
+    const send = async (payload) => {
+      const st = app.querySelector('#status');
+      st.innerHTML = '<span class="typing"></span> Reading and analysing your resume… (about a minute)';
+      try { v = await api.post('/api/setup/resume', payload); render(); toast('Resume analysed', 'ok'); } catch (x) { st.innerHTML = `<span style="color:var(--red)">${esc(x.message)}</span>`; }
+    };
+    drop.onclick = () => file.click();
+    drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    const read = (f) => { const r = new FileReader(); r.onload = () => send({ fileName: f.name, base64: String(r.result).split(',')[1] }); r.readAsDataURL(f); };
+    drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) read(e.dataTransfer.files[0]); };
+    file.onchange = () => file.files[0] && read(file.files[0]);
+    app.querySelector('#pasteBtn').onclick = () => { const t = app.querySelector('#paste').value.trim(); if (t.length < 100) return toast('Paste the full resume text', 'err'); send({ text: t }); };
+  },
+
+  // 4 goals
+  () => {
+    const d = D();
+    const goals = ['Startup full-stack engineer', 'Backend engineer', 'Frontend engineer', 'AI / LLM engineer', 'ML engineer', 'DevOps / platform', 'Mobile developer', 'Data engineer'];
+    shell('What are you aiming for?', `<div class="chipsel">${goals.map((g) => `<label><input type="checkbox" value="${esc(g)}" ${(d.goals || []).includes(g) ? 'checked' : ''}>${esc(g)}</label>`).join('')}</div>
+      <label class="field" style="margin-top:12px">Anything specific? (companies, technologies, weak spots, deadlines)<textarea id="notes" rows="3">${esc(d.goalNotes || '')}</textarea></label>
+      <label class="field">Programme length<select id="len">${[[30, '30 days - sprint'], [60, '60 days'], [84, '84 days (12 weeks) - recommended']].map(([n, l]) => `<option value="${n}" ${Number(d.length || 84) === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,
+    { next: async () => {
+      const sel = [...app.querySelectorAll('.chipsel input:checked')].map((x) => x.value);
+      if (!sel.length) throw new Error('Pick at least one goal');
+      await save({ goals: sel, goalNotes: app.querySelector('#notes').value.trim(), length: Number(app.querySelector('#len').value) });
+      go(5);
+    } });
+  },
+
+  // 5 product
+  () => {
+    const d = D();
+    const chosen = d.product;
+    shell('What will you build?', `<p class="muted small">One real product, built a little every day - it becomes your portfolio piece. Let Forge recommend three, write your own, or use the sample programme.</p>
+      <div class="row"><button class="btn teal" id="rec">${v.recs.length ? 'Recommend again' : '✨ Recommend 3 products for me'}</button><span id="rs" class="small"></span></div>
+      <div class="stack" id="recs" style="margin-top:12px">${v.recs.map((r, i) => `<div class="opt-card ${chosen?.mode === 'recommended' && chosen.idea?.name === r.name ? 'sel' : ''}" data-i="${i}">
+        <div class="row between"><b>${esc(r.name)}</b><span class="pill">${esc(r.difficulty)}</span></div><div>${esc(r.one_liner)}</div>
+        <div class="small muted" style="margin-top:6px"><b>Problem:</b> ${esc(r.problem)}<br><b>Users:</b> ${esc(r.users)} · <b>Why now:</b> ${esc(r.why_now)}</div>
+        <div class="small" style="margin-top:6px"><b>Features:</b> ${r.core_features.map(esc).join(' · ')}</div>
+        <div class="small faint" style="margin-top:6px">${r.stack_mapping.map((m) => `<b>${esc(m.skill)}</b> → ${esc(m.used_for)}`).join(' · ')}</div>
+        <div class="small" style="margin-top:6px;color:var(--teal)">${esc(r.hiring_signal)}</div></div>`).join('')}</div>
+      <details style="margin-top:12px" ${chosen?.mode === 'custom' ? 'open' : ''}><summary>…or describe your own idea</summary>
+        <input id="cname" placeholder="Product name" value="${esc(chosen?.mode === 'custom' ? chosen.idea.name : '')}" style="width:100%;margin-top:6px">
+        <textarea id="cdesc" rows="4" placeholder="What problem does it solve, for whom, and roughly how?">${esc(chosen?.mode === 'custom' ? chosen.idea.problem : '')}</textarea>
+        <button class="btn sm" id="custom">Use my idea</button></details>
+      <div class="opt-card ${chosen?.mode === 'sample' ? 'sel' : ''}" id="sample" style="margin-top:12px"><b>Sample programme: StackScout (84 days)</b><div class="small muted">An AI job matcher on Python/FastAPI, React/TypeScript, Postgres, Redis, Celery, MongoDB, LLMs, evals, MCP and Next.js - with ready-made lessons and tests for the first weeks.</div></div>`,
+    { next: async () => { if (!D().product) throw new Error('Choose a product'); go(6); } });
+    app.querySelector('#rec').onclick = async (ev) => {
+      busy(ev.target, true); app.querySelector('#rs').innerHTML = '<span class="typing"></span> thinking about products that fit you… (1-3 minutes)';
+      try { v = await api.post('/api/setup/recommend'); render(); } catch (x) { toast(x.message, 'err'); app.querySelector('#rs').textContent = ''; ev.target.disabled = false; }
+    };
+    app.querySelectorAll('#recs .opt-card').forEach((c) => c.onclick = async () => { await save({ product: { mode: 'recommended', idea: v.recs[Number(c.dataset.i)] } }); render(); });
+    app.querySelector('#custom').onclick = async () => {
+      const name = app.querySelector('#cname').value.trim(); const problem = app.querySelector('#cdesc').value.trim();
+      if (!name || problem.length < 30) return toast('Give a name and a few sentences', 'err');
+      await save({ product: { mode: 'custom', idea: { name, problem, one_liner: problem.split('.')[0] } } }); render();
+    };
+    app.querySelector('#sample').onclick = async () => { await save({ product: { mode: 'sample', idea: { name: 'StackScout', problem: 'AI job matching with evidence for every claim' } } }); render(); };
+  },
+
+  // 6 workspace
+  () => {
+    const d = D();
+    const slug = String(d.product?.idea?.name || 'project').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const g = d.github || { method: 'git-credential', visibility: 'private' };
+    shell('Your project & GitHub', `<label class="field">Project folder (created if missing)<input id="path" value="${esc(d.repoPath || `${v.home}\\${slug}`)}"></label>
+      <label class="field">GitHub repository name<input id="rname" value="${esc(d.repoName || slug)}"></label>
+      <div class="field">Connect GitHub<div class="stack small">
+        <label class="check"><input type="radio" name="gm" value="git-credential" ${g.method === 'git-credential' ? 'checked' : ''}> Use the GitHub login Git already has on this PC <span class="faint">(Forge reads it from Windows' credential store only to create the repo and push)</span></label>
+        <label class="check"><input type="radio" name="gm" value="token" ${g.method === 'token' ? 'checked' : ''}> Paste a GitHub token <span class="faint">(github.com → Settings → Developer settings → fine-grained token with "Administration" and "Contents" read/write; stored locally)</span></label>
+        <input id="tok" type="password" placeholder="github_pat_..." class="${g.method === 'token' ? '' : 'hidden'}">
+        <label class="check"><input type="radio" name="gm" value="skip" ${g.method === 'skip' ? 'checked' : ''}> Skip GitHub for now</label></div></div>
+      <div class="field">Visibility<div class="row small"><label class="check"><input type="radio" name="vis" value="private" ${g.visibility !== 'public' ? 'checked' : ''}> Private (make it public when it's portfolio-ready)</label><label class="check"><input type="radio" name="vis" value="public" ${g.visibility === 'public' ? 'checked' : ''}> Public</label></div></div>`,
+    { next: async () => {
+      const method = app.querySelector('input[name=gm]:checked').value;
+      const repoPath = app.querySelector('#path').value.trim();
+      if (!/^[a-zA-Z]:\\|^\//.test(repoPath)) throw new Error('Use a full folder path, e.g. C:\\Users\\you\\my-product');
+      await save({ repoPath, repoName: app.querySelector('#rname').value.trim().replace(/[^\w.-]/g, '-'),
+        github: { method, visibility: app.querySelector('input[name=vis]:checked').value, token: method === 'token' ? app.querySelector('#tok').value.trim() : undefined } });
+      go(7);
+    } });
+    app.querySelectorAll('input[name=gm]').forEach((r) => r.onchange = () => app.querySelector('#tok').classList.toggle('hidden', r.value !== 'token' || !r.checked));
+  },
+
+  // 7 build
+  () => {
+    const d = D();
+    const run = v.run;
+    const icons = { todo: '·', running: '◌', done: '✓', failed: '✗', skipped: '–' };
+    shell(run.status === 'done' ? 'Your programme is ready 🎉' : 'Review & build', `
+      ${run.status === 'idle' ? `<ul class="small"><li><b>${esc(d.name)}</b> · ${esc(d.experience || '')} · ${d.hoursPerDay} h/day from ${esc(d.startDate)}</li>
+        <li>Goals: ${esc((d.goals || []).join(', '))} · ${d.length} days</li><li>Product: <b>${esc(d.product?.idea?.name)}</b> (${esc(d.product?.mode)})</li>
+        <li>Project: ${esc(d.repoPath)} · GitHub: ${esc(d.github?.method)} (${esc(d.github?.visibility || '')})</li><li>AI: ${esc(v.engine.provider)}</li></ul>
+        <p class="small muted">Building takes 10-25 minutes. You can leave this page open - it shows each step.</p>` : ''}
+      <ul class="prog" style="list-style:none;padding:0">${run.steps.map((s) => `<li><span class="ico ${s.status === 'done' ? 'pass' : s.status === 'failed' ? 'fail' : s.status === 'running' ? 'run' : 'todo'}" style="display:inline-grid">${icons[s.status]}</span> ${esc(s.label)} ${s.detail ? `<div class="small faint" style="margin-left:34px">${esc(s.detail)}</div>` : ''}</li>`).join('')}</ul>
+      ${run.status === 'failed' ? `<div class="card warn small">${esc(run.error || 'failed')}</div>` : ''}`,
+    { next: run.status === 'done' ? async () => { location.href = '/'; } : run.status === 'running' ? null : async () => { v = await api.post('/api/setup/generate'); render(); poll(); },
+      nextLabel: run.status === 'done' ? 'Open Forge →' : run.status === 'failed' ? 'Try again' : 'Build my programme', back: run.status !== 'running' && run.status !== 'done' });
+  },
+];
+
+function analysisHtml(a) {
+  return `<div class="card tight" style="margin-top:12px"><b>${esc(a.current_role)}</b> · ${a.years_experience} yrs · ${esc(a.level)}<div class="small muted" style="margin:6px 0">${esc(a.summary)}</div>
+    <div class="small"><b>Skills:</b> ${a.skills.map(esc).join(', ')}</div><div class="small"><b>Strengths:</b> ${a.strengths.map(esc).join('; ')}</div>
+    <div class="small" style="color:var(--fire)"><b>Gaps for your goal:</b> ${a.gaps.map(esc).join('; ')}</div></div>`;
+}
+
+let timer = null;
+function poll() {
+  clearInterval(timer);
+  timer = setInterval(async () => {
+    v = await api.get('/api/setup');
+    render();
+    if (v.run.status !== 'running') clearInterval(timer);
+  }, 3000);
+}
+
+function render() { views[step](); }
+render();
+if (v.run.status === 'running') poll();
+</script>
+</body>
+</html>

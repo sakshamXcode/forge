@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · Learn</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📘</text></svg>">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/vendor/hljs.css">
+<script src="/vendor/hljs.js"></script>
+</head>
+<body>
+<main id="app"><p class="muted">Loading…</p></main>
+<script type="module">
+import { api, renderNav, setMd, esc, toast, ytThumb, daySelector, TRACK_LABEL, qs } from '/app.js';
+
+const s = await renderNav('/learn');
+const app = document.getElementById('app');
+let n = Number(qs('day')) || s.currentDay;
+
+async function load() {
+  history.replaceState(null, '', n === s.currentDay ? '/learn' : `/learn?day=${n}`);
+  const r = await api.get(`/api/day/${n}`);
+  app.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'row between';
+  head.style.marginBottom = '14px';
+  head.innerHTML = `<div><div class="eyebrow">Learn · Day ${n} · Week ${r.day.week}</div><h1 style="margin:2px 0">${esc(r.day.title)}</h1><div class="muted">${esc(r.day.tagline || '')}</div></div>`;
+  head.appendChild(daySelector(s.currentDay, n, (k) => { n = k; load(); }));
+  app.appendChild(head);
+
+  if (r.locked && !r.peek) {
+    app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big">🔒</div><h2>Day ${n} is locked</h2><p class="muted">Finish day ${r.current} first. Forge unlocks one day at a time so each lesson builds on the last.</p></div>`);
+    return;
+  }
+  const d = r.day;
+  const done = r.progress.lessons || {};
+  const body = document.createElement('div');
+  body.className = 'grid side';
+  body.innerHTML = `
+    <div class="stack" id="lessons">
+      ${r.peek ? `<div class="card note small">👀 Preview — this day unlocks after you finish day ${r.current}. You can read ahead, but progress is saved only once it unlocks.</div>` : ''}
+      ${d._generated ? `<div class="card warn small">This day's detailed lesson pack is still being prepared — you are seeing the roadmap outline. Ask the mentor to generate it if it is today.</div>` : ''}
+      ${d.mentor_notes_md || d.remedial_md ? `<div class="card note"><h3>🧭 Mentor notes for today</h3><div class="md" id="mnotes"></div></div>` : ''}
+      <div class="card"><div class="md" id="summary"></div></div>
+    </div>
+    <div class="stack" style="position:sticky;top:76px">
+      <div class="card">
+        <h3>Today's lessons</h3>
+        <div id="toc" class="stack small"></div>
+        <div class="bar" style="margin-top:12px"><i id="lbar"></i></div>
+        <div class="small muted" id="lcount" style="margin-top:6px"></div>
+      </div>
+      <div class="card small">
+        <b>How to use this page</b>
+        <ol class="muted" style="padding-left:18px;margin:6px 0 0">
+          <li>Read "why it matters", then the lesson.</li><li>Watch the suggested part of the video.</li>
+          <li>Do the 5-10 min practice in a terminal.</li><li>Mark the lesson done.</li></ol>
+        <a class="btn primary sm" style="margin-top:10px" href="/build${n === s.currentDay ? '' : `?day=${n}`}">Next: build →</a>
+      </div>
+    </div>`;
+  app.appendChild(body);
+  setMd(body.querySelector('#summary'), d.summary_md || '');
+  const mn = body.querySelector('#mnotes');
+  if (mn) setMd(mn, [d.mentor_notes_md, d.remedial_md && `**Extra practice**\n\n${d.remedial_md}`].filter(Boolean).join('\n\n'));
+
+  const list = body.querySelector('#lessons');
+  const toc = body.querySelector('#toc');
+  const paintCount = () => {
+    const base = d.lessons.filter((l) => !l.optional);
+    const k = base.filter((l) => done[l.id]).length;
+    body.querySelector('#lbar').style.width = `${(100 * k) / base.length}%`;
+    body.querySelector('#lcount').textContent = `${k}/${base.length} lessons done`;
+    toc.innerHTML = d.lessons.map((l) => `<a href="#lesson-${esc(l.id)}" class="row" style="color:inherit"><span class="ico ${done[l.id] ? 'pass' : 'todo'}">${done[l.id] ? '✓' : ''}</span><span class="grow">${esc(l.title)}</span><span class="faint tiny">${l.minutes}m</span></a>`).join('');
+  };
+  for (const l of d.lessons) {
+    const c = document.createElement('section');
+    c.className = 'card lesson';
+    c.id = `lesson-${l.id}`;
+    c.innerHTML = `
+      <div class="row between"><div class="row"><span class="track ${esc(l.track)}">${TRACK_LABEL[l.track] || esc(l.track)}</span><span class="faint small">${l.minutes} min${l.optional ? ' · optional' : ''}</span></div>
+        <label class="check"><input type="checkbox" ${done[l.id] ? 'checked' : ''} ${r.locked ? 'disabled' : ''}> <span class="small">Done</span></label></div>
+      <h2 style="margin-top:8px">${esc(l.title)}</h2>
+      <div class="why md"></div>
+      <div class="md body"></div>
+      ${l.key_points?.length ? `<h3 style="margin-top:18px">Cheat sheet</h3><ul class="keypoints md">${l.key_points.map((k) => `<li class="kp"></li>`).join('')}</ul>` : ''}
+      ${l.videos?.length ? `<h3 style="margin-top:18px">🎬 Watch</h3><div class="videos">${l.videos.map((v) => {
+        const th = ytThumb(v.url);
+        return `<a class="video" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">
+          ${th ? `<img loading="lazy" src="${th}" alt="">` : '<div class="ph">🔎</div>'}
+          <div class="t">${esc(v.title)}</div><div class="c">${esc(v.channel)}${v.minutes ? ` · ${v.minutes} min` : ''}${v.watch ? `<br><span class="faint">▶ ${esc(v.watch)}</span>` : ''}</div></a>`;
+      }).join('')}</div>` : ''}
+      ${l.resources?.length ? `<h3 style="margin-top:18px">📚 Read</h3><ul class="reslist">${l.resources.map((x) => `<li><span class="pill">${esc(x.kind)}</span><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}
+      ${l.practice_md ? `<h3 style="margin-top:18px">✍ Practice (5-10 min)</h3><div class="md practice keypoints"></div>` : ''}`;
+    setMd(c.querySelector('.why'), `**Why it matters:** ${l.why_md || ''}`);
+    setMd(c.querySelector('.body'), l.body_md || '');
+    c.querySelectorAll('.kp').forEach((li, i) => { setMd(li, l.key_points[i]); li.innerHTML = li.innerHTML.replace(/^<p>|<\/p>\s*$/g, ''); });
+    const pr = c.querySelector('.practice');
+    if (pr) setMd(pr, l.practice_md);
+    c.querySelector('input[type=checkbox]').onchange = async (ev) => {
+      try {
+        await api.post(`/api/day/${n}/lesson`, { id: l.id, done: ev.target.checked });
+        if (ev.target.checked) done[l.id] = true; else delete done[l.id];
+        paintCount();
+        toast(ev.target.checked ? `Lesson done: ${l.title}` : 'Unmarked', 'ok');
+      } catch (e) { toast(e.message, 'err'); ev.target.checked = !ev.target.checked; }
+    };
+    list.appendChild(c);
+  }
+  paintCount();
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+}
+load().catch((e) => { app.innerHTML = `<div class="card warn">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

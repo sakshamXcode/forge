@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · Build</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛠</text></svg>">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/vendor/hljs.css">
+<script src="/vendor/hljs.js"></script>
+</head>
+<body>
+<main id="app"><p class="muted">Loading…</p></main>
+<script type="module">
+import { api, renderNav, setMd, esc, toast, daySelector, qs, fmtTime } from '/app.js';
+
+const s = await renderNav('/build');
+const app = document.getElementById('app');
+let n = Number(qs('day')) || s.currentDay;
+let data = null;
+let poll = null;
+
+const ICON = { pass: ['pass', '✓'], done: ['pass', '✓'], waived: ['pass', '~'], fail: ['fail', '✗'], todo: ['todo', '·'], running: ['run', '◌'] };
+const TYPE = { files: 'files', pytest: 'Forge tests', vitest: 'Forge UI tests', command: 'command', git: 'git', grep: 'content', mentor: 'mentor review', manual: 'you confirm' };
+
+async function load() {
+  history.replaceState(null, '', n === s.currentDay ? '/build' : `/build?day=${n}`);
+  data = await api.get(`/api/day/${n}`);
+  render();
+  refreshGit();
+}
+
+function render() {
+  const r = data;
+  app.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'row between';
+  head.style.marginBottom = '14px';
+  head.innerHTML = `<div><div class="eyebrow">Build · Day ${n}</div><h1 style="margin:2px 0">${esc(r.day.mission?.title || r.day.title)}</h1><div class="muted small">StackScout · ${esc(s.schedule ? '' : '')}${esc(r.day.title)}</div></div>`;
+  head.appendChild(daySelector(s.currentDay, n, (k) => { n = k; load(); }));
+  app.appendChild(head);
+  if (r.locked) {
+    app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big">🔒</div><h2>Day ${n} is locked</h2><p class="muted">Finish day ${r.current} first.</p>${r.peek ? `<p class="small">You can read the mission below as a preview.</p>` : ''}</div>`);
+    if (!r.peek) return;
+  }
+  const m = r.day.mission;
+  const ev = r.eval;
+  const g = document.createElement('div');
+  g.className = 'grid side';
+  g.innerHTML = `
+    <div class="stack">
+      <div class="card hero"><div class="eyebrow">Mission</div><div class="md" id="goal"></div></div>
+      <div class="card"><h3>🧩 Steps</h3><div id="steps"></div></div>
+      <div class="card"><h3>📐 Contract</h3><p class="small muted">The checks test exactly this interface — names, paths and behaviour must match.</p><div class="md" id="contract"></div></div>
+      ${m.stretch?.length ? `<div class="card"><h3>🚀 Stretch goals</h3><ul class="md">${m.stretch.map((x) => `<li class="st"></li>`).join('')}</ul></div>` : ''}
+      ${m.demo_md ? `<div class="card"><h3>👀 See it working</h3><div class="md" id="demo"></div></div>` : ''}
+    </div>
+    <div class="stack" style="position:sticky;top:76px">
+      <div class="card">
+        <div class="row between"><h3 style="margin:0">✅ Checks</h3><span class="pill ${ev.build.ok ? 'ok' : 'warn'}">${ev.build.passed}/${ev.build.total} required</span></div>
+        <div id="checks"></div>
+        <div class="row" style="margin-top:10px"><button class="btn primary" id="runAll" ${r.locked ? 'disabled' : ''}>Run checks</button><span class="small faint" id="runInfo"></span></div>
+      </div>
+      <div class="card" id="gitCard"><h3>🌿 Git & GitHub</h3><div class="small muted">loading…</div></div>
+    </div>`;
+  app.appendChild(g);
+  setMd(g.querySelector('#goal'), m.goal_md || '');
+  setMd(g.querySelector('#contract'), m.contracts_md || '_No contract for this mission._');
+  if (m.demo_md) setMd(g.querySelector('#demo'), m.demo_md);
+  g.querySelectorAll('.st').forEach((li, i) => { setMd(li, m.stretch[i]); li.innerHTML = li.innerHTML.replace(/^<p>|<\/p>\s*$/g, ''); });
+
+  const steps = g.querySelector('#steps');
+  m.steps.forEach((st, i) => {
+    const el = document.createElement('details');
+    el.open = i === 0 || !r.progress?.steps?.[i];
+    el.style.borderBottom = '1px solid var(--line)';
+    el.style.padding = '8px 0';
+    el.innerHTML = `<summary style="color:var(--text);font-weight:600"><label class="check" onclick="event.stopPropagation()"><input type="checkbox" ${r.progress?.steps?.[i] ? 'checked' : ''} ${r.locked ? 'disabled' : ''}></label> ${i + 1}. ${esc(st.title)}</summary><div class="md" style="margin:6px 0 0 26px"></div>`;
+    setMd(el.querySelector('.md'), st.detail_md);
+    el.querySelector('input').onchange = (e) => api.post(`/api/day/${n}/step`, { idx: i, done: e.target.checked }).catch((x) => toast(x.message, 'err'));
+    steps.appendChild(el);
+  });
+  paintChecks();
+  g.querySelector('#runAll').onclick = () => runChecks();
+}
+
+function paintChecks() {
+  const box = app.querySelector('#checks');
+  if (!box) return;
+  const r = data;
+  const byId = Object.fromEntries(r.eval.build.checks.map((c) => [c.id, c]));
+  box.innerHTML = '';
+  for (const c of r.day.mission.checks) {
+    const st = byId[c.id] || { status: 'todo', summary: '' };
+    const [cls, sym] = ICON[st.status] || ICON.todo;
+    const row = document.createElement('div');
+    row.className = 'chk';
+    const tests = (st.tests || []).filter((t) => !t.ok);
+    row.innerHTML = `<span class="ico ${cls}">${sym}</span>
+      <div><div style="font-weight:600">${esc(c.label)} ${c.required ? '' : '<span class="pill tiny">optional</span>'}</div>
+        <div class="small muted">${esc(TYPE[c.type] || c.type)} · ${esc(st.summary || '')}${st.at ? ` · ${fmtTime(st.at)}` : ''}</div>
+        ${tests.length ? `<ul class="testlist">${tests.slice(0, 12).map((t) => `<li class="f">✗ ${esc(t.name)}${t.message ? `<div class="faint tiny">${esc(t.message)}</div>` : ''}</li>`).join('')}</ul>` : ''}
+        ${st.output && st.status === 'fail' ? `<details><summary>output</summary><div class="out">${esc(st.output)}</div></details>` : ''}
+        ${c.type === 'mentor' && r.progress?.mentor?.criteria ? `<ul class="testlist">${r.progress.mentor.criteria.map((k) => `<li class="${k.ok ? 'p' : 'f'}">${k.ok ? '✓' : '✗'} ${esc(k.text || '')}${k.note ? `<div class="faint tiny">${esc(k.note)}</div>` : ''}</li>`).join('')}</ul>` : ''}
+        ${c.type === 'mentor' && c.criteria ? `<details><summary>criteria</summary><ol class="small muted">${c.criteria.map((k) => `<li>${esc(k)}</li>`).join('')}</ol></details>` : ''}
+      </div><div class="act"></div>`;
+    const act = row.querySelector('.act');
+    if (!data.locked) {
+      if (c.type === 'manual') {
+        act.innerHTML = `<label class="check small"><input type="checkbox" ${st.status === 'done' ? 'checked' : ''}> done</label>`;
+        act.querySelector('input').onchange = async (e) => { data.eval = await api.post(`/api/day/${n}/manual`, { id: c.id, done: e.target.checked }); paintChecks(); };
+      } else if (c.type === 'mentor') {
+        act.innerHTML = `<button class="btn sm teal">${st.status === 'running' ? 'reviewing…' : st.status === 'todo' ? 'Request review' : 'Review again'}</button>`;
+        const b = act.querySelector('button');
+        b.disabled = st.status === 'running';
+        b.onclick = async () => {
+          try { await api.post(`/api/day/${n}/mentor-review`); toast('Mentor review started — it runs in your mentor chat (Admin page).', 'ok'); setTimeout(load, 1500); watchMentor(); } catch (e) { toast(e.message, 'err'); }
+        };
+      } else {
+        act.innerHTML = '<button class="btn sm ghost" title="re-run this check">↻</button>';
+        act.querySelector('button').onclick = () => runChecks(c.id);
+      }
+    }
+    box.appendChild(row);
+  }
+}
+
+async function runChecks(id = null) {
+  const btn = app.querySelector('#runAll');
+  const info = app.querySelector('#runInfo');
+  btn.disabled = true;
+  info.textContent = 'running… (tests can take up to a minute)';
+  app.querySelectorAll('#checks .ico.todo, #checks .ico.fail').forEach((x) => { x.className = 'ico run'; x.textContent = '◌'; });
+  try {
+    const res = await api.post(`/api/day/${n}/checks/run`, { id });
+    data.eval = res.day;
+    paintChecks();
+    const failed = res.results.filter((x) => !x.ok).length;
+    info.textContent = failed ? `${failed} check(s) failing` : 'all automated checks pass';
+    toast(failed ? `${failed} check(s) failing — see details` : 'All automated checks pass 🎉', failed ? 'err' : 'ok');
+    if (res.day.complete) toast(`Day ${n} complete! Next day unlocked.`, 'ok');
+    refreshGit();
+  } catch (e) {
+    toast(e.message, 'err');
+    info.textContent = '';
+    paintChecks();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function watchMentor() {
+  clearInterval(poll);
+  let k = 0;
+  poll = setInterval(async () => {
+    const d = await api.get(`/api/day/${n}`);
+    const pending = d.progress?.mentor?.pending;
+    data = d;
+    paintChecks();
+    if (!pending || ++k > 120) { clearInterval(poll); if (!pending) toast(`Mentor verdict: ${d.progress?.mentor?.verdict}`, d.progress?.mentor?.verdict === 'pass' ? 'ok' : 'err'); }
+  }, 5000);
+}
+
+async function refreshGit() {
+  const card = app.querySelector('#gitCard');
+  if (!card) return;
+  try {
+    const gs = await api.get('/api/git');
+    if (!gs.exists) { card.innerHTML = `<h3>🌿 Git & GitHub</h3><div class="small">Repo not found at ${esc(gs.repo)}.</div>`; return; }
+    const web = (gs.remote || '').replace(/\.git$/, '');
+    card.innerHTML = `<h3>🌿 Git & GitHub</h3>
+      <div class="small">Branch <b>${esc(gs.branch)}</b> · ${gs.noUpstream ? '<span class="pill bad">no upstream</span>' : gs.ahead ? `<span class="pill warn">${gs.ahead} to push</span>` : '<span class="pill ok">pushed</span>'}
+        ${gs.dirty ? `<span class="pill warn">${gs.changedFiles} uncommitted</span>` : ''} · ${gs.commitsToday} commit(s) today</div>
+      ${web ? `<div class="small"><a href="${esc(web)}" target="_blank" rel="noopener">${esc(web.replace('https://', ''))}</a></div>` : ''}
+      <ul class="testlist">${(gs.recent || []).slice(0, 5).map((c) => `<li><span class="mono faint">${esc(c.hash)}</span> ${esc(c.subject)}</li>`).join('')}</ul>
+      <div class="stack" style="margin-top:10px"><input id="cmsg" style="width:100%" value="${esc(data?.day?.mission?.commit_message || '')}" placeholder="commit message">
+      <div class="row"><button class="btn teal sm" id="pushBtn" ${data?.locked ? 'disabled' : ''}>Commit all & push</button><span class="tiny faint">Typing the git commands yourself is better practice — this is the shortcut.</span></div></div>`;
+    card.querySelector('#pushBtn').onclick = async () => {
+      const b = card.querySelector('#pushBtn');
+      b.disabled = true;
+      try {
+        const out = await api.post('/api/git/sync', { message: card.querySelector('#cmsg').value });
+        toast(out.ok ? 'Committed and pushed to GitHub' : `Push failed: ${out.error}`, out.ok ? 'ok' : 'err');
+        refreshGit();
+      } catch (e) { toast(e.message, 'err'); } finally { b.disabled = false; }
+    };
+  } catch (e) {
+    card.innerHTML = `<h3>🌿 Git & GitHub</h3><div class="small">${esc(e.message)}</div>`;
+  }
+}
+
+load().catch((e) => { app.innerHTML = `<div class="card warn">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>
