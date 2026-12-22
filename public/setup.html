@@ -18,13 +18,14 @@
   .chipsel label { border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; cursor: pointer; font-size: .86rem; }
   .chipsel input { display: none; }
   .chipsel label:has(input:checked) { border-color: var(--fire); color: var(--fire); }
-  .drop { border: 2px dashed #334155; border-radius: 14px; padding: 26px; text-align: center; cursor: pointer; }
+  .drop { border: 2px dashed var(--line-2); border-radius: 14px; padding: 26px; text-align: center; cursor: pointer; }
   .drop.over { border-color: var(--fire); }
   .prog li { margin: 8px 0; }
 </style>
+<script src="/theme.js"></script>
 </head>
 <body>
-<header class="topbar"><div class="inner"><span class="brand"><span class="logo">⚒</span>FORGE</span><span class="muted small">set-up</span></div></header>
+<header class="topbar"><div class="inner"><span class="brand"><span class="logo">⚒</span>FORGE</span><span class="muted small">set-up</span><span class="grow"></span><button class="btn ghost sm" type="button" onclick="var t=forgeTheme.cycle();this.textContent={system:'Theme: system',light:'Theme: light',dark:'Theme: dark'}[forgeTheme.get()]">Theme</button></div></header>
 <main><div class="wiz" id="app"><p class="muted">Loading…</p></div></main>
 <script type="module">
 import { api, esc, toast, setMd, qs } from '/app.js';

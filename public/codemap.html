@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
+<script src="/theme.js"></script>
 </head>
 <body>
 <main id="app"><p class="muted">Loading…</p></main>
@@ -116,8 +117,8 @@ function draw() {
       <rect width="${p.w}" height="30"/><circle cx="12" cy="15" r="4" fill="${c}"/><text x="22" y="19">${esc(n.name)}</text>
       <title>${esc(n.id)} · ${n.lines} lines · ${n.symbols.length} symbols</title></g>`;
   }).join('');
-  const lbl = pos.lonelyTop != null ? `<text x="0" y="${pos.lonelyTop - 18}" fill="#5f646d" style="font:700 11px Inter;letter-spacing:.08em">NOT CONNECTED YET</text>` : '';
-  vp.innerHTML = `<defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="rgba(255,255,255,.3)"/></marker>
+  const lbl = pos.lonelyTop != null ? `<text x="0" y="${pos.lonelyTop - 18}" style="fill:var(--faint);font:700 11px Inter;letter-spacing:.08em">NOT CONNECTED YET</text>` : '';
+  vp.innerHTML = `<defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:rgba(var(--fg-rgb),.3)"/></marker>
     <marker id="arrh" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#ff7a2f"/></marker></defs>${lbl}${edges}${boxes}`;
   vp.querySelectorAll('.node').forEach((g) => { g.onclick = (e) => { e.stopPropagation(); select(g.dataset.id); }; });
   drawTree(nodes);

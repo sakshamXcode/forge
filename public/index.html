@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
+<script src="/theme.js"></script>
 </head>
 <body>
 <main id="app"><p class="muted">Loading…</p></main>
@@ -83,7 +84,7 @@ app.innerHTML = `
         <div class="row between"><h3 style="margin:0">${ic('plan')} Two-week window</h3><a class="small" href="/plan">Full plan →</a></div>
         <div class="strip" style="margin-top:14px">${s.week.map((w) => `<div class="d ${w.today ? 'today' : ''} ${w.hit === true ? 'hit' : w.hit === false ? 'miss' : ''} ${!w.active ? 'off' : ''}" title="${w.label}${w.paused ? ' (paused)' : ''}${w.closed ? ` · target ${w.target}` : ''}">
           ${esc(w.label.split(' ')[0].replace(',', ''))}<b>${w.label.split(' ')[1]}</b>${w.hit === true ? '✓' : w.hit === false ? '✕' : w.paused ? '‖' : w.today ? '●' : '·'}</div>`).join('')}</div>
-        <div class="legend" style="margin-top:10px"><span><i style="background:var(--green)"></i>target hit</span><span><i style="background:var(--red)"></i>missed</span><span><i style="background:#2a2c31"></i>upcoming / paused</span></div>
+        <div class="legend" style="margin-top:10px"><span><i style="background:var(--green)"></i>target hit</span><span><i style="background:var(--red)"></i>missed</span><span><i style="background:var(--switch-off)"></i>upcoming / paused</span></div>
       </div>
 
       <div class="card"><div class="row between"><h3 style="margin:0">${ic('today')} Programme heatmap</h3><span class="small muted" id="heatInfo"></span></div>

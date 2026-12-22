@@ -1,0 +1,27 @@
+// Forge theme: runs before first paint (classic script in <head>) so there is no dark/light flash.
+// Choice is 'light' | 'dark' | 'system' in localStorage; 'system' follows the OS setting live.
+(function () {
+  var KEY = 'forge.theme';
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+  function pref() { try { return localStorage.getItem(KEY) || 'system'; } catch (e) { return 'system'; } }
+  function resolved(p) { return p === 'light' || p === 'dark' ? p : (mq && mq.matches ? 'light' : 'dark'); }
+  function apply() {
+    var t = resolved(pref());
+    document.documentElement.setAttribute('data-theme', t);
+    var links = document.querySelectorAll('link[data-hljs], link[href="/vendor/hljs.css"], link[href="/vendor/hljs-light.css"]');
+    for (var i = 0; i < links.length; i++) {
+      links[i].setAttribute('data-hljs', '1');
+      links[i].setAttribute('href', t === 'light' ? '/vendor/hljs-light.css' : '/vendor/hljs.css');
+    }
+    return t;
+  }
+  window.forgeTheme = {
+    get: pref,
+    current: function () { return resolved(pref()); },
+    set: function (p) { try { localStorage.setItem(KEY, p); } catch (e) {} var t = apply(); document.dispatchEvent(new CustomEvent('forge-theme', { detail: t })); return t; },
+    cycle: function () { var order = ['system', 'light', 'dark']; return this.set(order[(order.indexOf(pref()) + 1) % 3]); },
+  };
+  if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (pref() === 'system') { apply(); document.dispatchEvent(new CustomEvent('forge-theme')); } });
+  window.addEventListener('storage', function (e) { if (e.key === KEY) apply(); });
+  apply();
+})();
