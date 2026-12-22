@@ -1,0 +1,373 @@
+// Forge local server: pages + JSON API + SSE. Binds to 127.0.0.1 only.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT, PUBLIC, loadConfig, patchConfig, saveConfig } from './config.js';
+import { roadmap, getDay, hasDayFile, totalDays } from './curriculum.js';
+import * as P from './progress.js';
+import * as S from './schedule.js';
+import * as A from './assess.js';
+import * as B from './build.js';
+import * as J from './jobs.js';
+import * as git from './git.js';
+import { notify, history as notifyHistory, telegram } from './notify/index.js';
+import { mentor } from './ai/mentor.js';
+import { startScheduler, tick, lastTick } from './scheduler.js';
+import { log, recent as recentLogs } from './log.js';
+import * as CG from './contentgen.js';
+import * as SETUP from './setup.js';
+import * as AI from './ai/index.js';
+
+const VERSION = '1.0.0';
+const STARTED = Date.now();
+const cfg0 = loadConfig();
+const PORT = Number(process.env.FORGE_PORT || cfg0.port);
+const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+
+// ---------------- helpers ----------------
+const routes = [];
+const route = (method, pattern, handler) => {
+  const keys = [];
+  const re = new RegExp(`^${pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; })}$`);
+  routes.push({ method, re, keys, handler });
+};
+function send(res, status, body, headers = {}) {
+  const isBuf = Buffer.isBuffer(body);
+  const data = isBuf || typeof body === 'string' ? body : JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': isBuf ? 'application/octet-stream' : typeof body === 'string' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    ...headers,
+  });
+  res.end(data);
+}
+async function readBody(req) {
+  let raw = '';
+  for await (const chunk of req) { raw += chunk; if (raw.length > 14_000_000) throw Object.assign(new Error('body too large'), { status: 413 }); }
+  if (!raw) return {};
+  try { return JSON.parse(raw); } catch { throw Object.assign(new Error('invalid JSON'), { status: 400 }); }
+}
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+const VENDOR = {
+  '/vendor/marked.js': path.join(ROOT, 'node_modules', 'marked', 'lib', 'marked.esm.js'),
+  '/vendor/hljs.js': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'highlight.min.js'),
+  '/vendor/hljs.css': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'styles', 'github-dark.min.css'),
+};
+const PAGES = { '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/admin': 'admin.html' };
+
+function serveStatic(req, res, pathname) {
+  let file = VENDOR[pathname] || (PAGES[pathname] ? path.join(PUBLIC, PAGES[pathname]) : path.join(PUBLIC, pathname));
+  file = path.normalize(file);
+  if (!VENDOR[pathname] && !file.startsWith(PUBLIC)) return send(res, 403, 'forbidden');
+  fs.readFile(file, (err, data) => {
+    if (err) return send(res, 404, 'not found');
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+    res.end(data);
+  });
+}
+
+// ---------------- view models ----------------
+function sanitizeDay(day) {
+  const { assessment, ...rest } = day;
+  return { ...rest, hasAssessment: !!assessment, assessmentShape: assessment ? assessment.rounds.map((r) => ({ level: r.level, ask: r.ask, pass: r.pass })) : null };
+}
+
+function weekStrip() {
+  const s = J.schedState();
+  const today = S.programDate();
+  return Array.from({ length: 14 }, (_, i) => {
+    const d = S.addDays(today, i - 6);
+    const c = s.closed[d];
+    return { date: d, label: S.fmtDate(d), active: S.isActive(d), paused: !!S.isPaused(d), today: d === today, closed: !!c, hit: c ? c.hit : null, finished: c?.finished || [], target: d >= loadConfig().schedule.startDate ? S.expectedBy(d) : 0 };
+  });
+}
+
+function stateVM() {
+  const cfg = loadConfig();
+  const completed = P.completedCount();
+  const st = S.scheduleStatus(completed);
+  const n = P.currentDay();
+  const day = getDay(n);
+  const s = J.schedState();
+  const missed = Object.values(s.closed).filter((c) => c.active && c.hit === false).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7);
+  return {
+    version: VERSION,
+    setupComplete: SETUP.isComplete(),
+    program: { name: roadmap()?.program?.name, product: roadmap()?.program?.product, trackLabels: roadmap()?.program?.track_labels || null },
+    user: cfg.user,
+    today: st,
+    currentDay: n,
+    completed,
+    total: totalDays(),
+    graduated: P.graduated(),
+    streak: J.streak(),
+    timer: P.timerInfo(),
+    day: day ? { n, title: day.title, tagline: day.tagline, summary_md: day.summary_md, kind: day.kind, week: day.week, minutes: day.minutes, mentor_notes_md: day.mentor_notes_md, remedial_md: day.remedial_md, eval: P.evaluate(n) } : null,
+    missing: J.missingFor(n),
+    missed,
+    week: weekStrip(),
+    activityToday: P.activityOn(st.today),
+    telegram: { connected: !!(cfg.notify.telegram?.enabled && cfg.notify.telegram.chatId), bot: cfg.notify.telegram?.bot || '' },
+    mentor: mentor.status(),
+    schedule: cfg.schedule,
+    warmupDue: P.srsDue(99).length,
+    lastTick,
+    phase: roadmap().phases.find((p) => p.weeks.includes(day?.week)) || null,
+  };
+}
+
+function planVM() {
+  const rm = roadmap();
+  const current = P.currentDay();
+  return {
+    program: rm.program,
+    phases: rm.phases,
+    current,
+    completed: P.completedCount(),
+    days: rm.days.map((d) => {
+      const rec = P.snapshot().days[String(d.day)];
+      return {
+        day: d.day, week: d.week, phase: d.phase, kind: d.kind, title: d.title,
+        tracks: Object.fromEntries(Object.entries(d.tracks).map(([k, t]) => [k, t.title])),
+        mission: d.mission.title,
+        status: rec?.completedAt ? 'done' : d.day === current ? 'current' : d.day < current ? 'open' : 'locked',
+        completedAt: rec?.completedAt || null,
+        projected: S.projectedDate(d.day),
+        hasContent: hasDayFile(d.day),
+      };
+    }),
+  };
+}
+
+// ---------------- routes ----------------
+route('GET', '/api/health', () => ({ ok: true, version: VERSION, uptimeSec: Math.round((Date.now() - STARTED) / 1000), pid: process.pid, supervised: !!process.env.FORGE_SUPERVISED }));
+route('GET', '/api/state', () => stateVM());
+route('GET', '/api/plan', () => planVM());
+
+route('GET', '/api/day/:n', ({ n }) => {
+  const day = getDay(Number(n));
+  if (!day) throw Object.assign(new Error('no such day'), { status: 404 });
+  const num = Number(n);
+  const current = P.currentDay();
+  const locked = num > current;
+  if (num > current + 2) {
+    return { locked: true, peek: false, day: { day: num, title: day.title, tagline: day.tagline, week: day.week, kind: day.kind }, current };
+  }
+  const rec = P.dayRec(num);
+  return {
+    locked, peek: locked, current,
+    day: sanitizeDay(day),
+    progress: { lessons: rec.lessons, steps: rec.steps, mentor: rec.mentor, waived: rec.waived, manual: rec.manual },
+    eval: P.evaluate(num),
+    roadmap: roadmap().days.find((d) => d.day === num),
+  };
+});
+route('POST', '/api/day/:n/lesson', ({ n }, b) => {
+  if (!P.isUnlocked(Number(n))) throw Object.assign(new Error('locked'), { status: 403 });
+  return P.setLesson(Number(n), String(b.id), !!b.done);
+});
+route('POST', '/api/day/:n/step', ({ n }, b) => { P.setStep(Number(n), Number(b.idx), !!b.done); return { ok: true }; });
+route('POST', '/api/day/:n/manual', ({ n }, b) => {
+  if (!P.isUnlocked(Number(n))) throw Object.assign(new Error('locked'), { status: 403 });
+  return P.setManual(Number(n), String(b.id), !!b.done);
+});
+route('POST', '/api/day/:n/checks/run', async ({ n }, b) => B.runChecks(Number(n), b.id || null));
+route('GET', '/api/checks/running', () => ({ running: B.isRunning() }));
+route('POST', '/api/day/:n/mentor-review', ({ n }) => {
+  const num = Number(n);
+  if (!P.isUnlocked(num)) throw Object.assign(new Error('locked'), { status: 403 });
+  J.jobMissionReview(num).then((r) => log('review', `day ${num} mission review: ${JSON.stringify(r)}`));
+  return { accepted: true };
+});
+
+route('GET', '/api/assess/:n', ({ n }) => ({ ...A.status(Number(n)), eval: P.evaluate(Number(n)), current: P.currentDay() }));
+route('POST', '/api/assess/:n/:level/start', ({ n, level }) => A.start(Number(n), level));
+route('POST', '/api/assess/:n/:level/submit', async ({ n, level }, b) => A.submit(Number(n), level, b.attemptId, b.answers || {}));
+route('POST', '/api/assess/try', async (_, b) => A.tryCode(String(b.qid), String(b.code || '')));
+route('GET', '/api/warmup', () => ({ questions: A.warmup() }));
+route('POST', '/api/warmup', async (_, b) => A.warmupAnswer(String(b.qid), b.answer));
+
+route('POST', '/api/timer', (_, b) => P.timer(b.action === 'start' ? 'start' : 'stop'));
+
+route('GET', '/api/git', async () => B.repoStatus());
+route('POST', '/api/git/sync', async (_, b) => {
+  const cfg = loadConfig();
+  const msg = String(b.message || '').trim() || `chore: progress on day ${P.currentDay()}`;
+  P.touch('git');
+  return git.commitAndPush(cfg.repo, msg);
+});
+
+route('GET', '/api/config', () => loadConfig());
+route('POST', '/api/config', (_, b) => {
+  const allowed = ['schedule', 'notify', 'assess', 'mentor', 'user', 'github', 'repo', 'contentgen'];
+  const patch = Object.fromEntries(Object.entries(b || {}).filter(([k]) => allowed.includes(k)));
+  if (patch.repo !== undefined && (typeof patch.repo !== 'string' || !fs.existsSync(patch.repo))) throw Object.assign(new Error('repo folder does not exist'), { status: 400 });
+  if (patch.schedule?.pace !== undefined) {
+    const p = Number(patch.schedule.pace);
+    if (!(p >= 0.25 && p <= 3)) throw Object.assign(new Error('pace must be between 0.25 and 3'), { status: 400 });
+    patch.schedule.pace = p;
+  }
+  const next = patchConfig(patch);
+  log('config', `updated: ${Object.keys(patch).join(', ')}`);
+  return next;
+});
+route('POST', '/api/schedule/pause', (_, b) => {
+  const cfg = loadConfig();
+  const from = String(b.from || S.programDate());
+  const to = String(b.to || from);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) throw Object.assign(new Error('bad dates'), { status: 400 });
+  cfg.schedule.pauses = [...(cfg.schedule.pauses || []), { from, to, reason: String(b.reason || 'pause').slice(0, 80) }];
+  saveConfig(cfg);
+  log('config', `pause ${from}..${to}`);
+  return cfg.schedule;
+});
+route('POST', '/api/schedule/unpause', (_, b) => {
+  const cfg = loadConfig();
+  cfg.schedule.pauses = (cfg.schedule.pauses || []).filter((p) => p.from !== b.from);
+  saveConfig(cfg);
+  return cfg.schedule;
+});
+route('POST', '/api/schedule/rebase', () => {
+  // Accept the delay: move the start date forward until "expected by yesterday" equals what is completed.
+  const cfg = loadConfig();
+  const completed = P.completedCount();
+  const yesterday = S.addDays(S.programDate(), -1);
+  let guard = 0;
+  while (S.expectedBy(yesterday, totalDays(), cfg) > completed && guard++ < 500) {
+    cfg.schedule.startDate = S.addDays(cfg.schedule.startDate, 1);
+  }
+  saveConfig(cfg);
+  log('config', `rebased start date to ${cfg.schedule.startDate}`);
+  return { startDate: cfg.schedule.startDate, status: S.scheduleStatus(completed) };
+});
+
+route('GET', '/api/notify', () => ({ history: notifyHistory(40) }));
+route('POST', '/api/notify/test', async (_, b) => notify({ title: 'Forge test', text: `Test message from your Forge mentor (${new Date().toLocaleString('en-IN')}).`, level: 'info', force: true, phone: b.channel !== 'toast', toast: b.channel !== 'telegram' }));
+route('POST', '/api/telegram/connect', async (_, b) => {
+  const cfg = loadConfig();
+  const token = String(b.token || cfg.notify.telegram.token || '').trim();
+  if (!/^\d+:[\w-]{30,}$/.test(token)) throw Object.assign(new Error('That does not look like a bot token (format 123456:ABC...)'), { status: 400 });
+  const r = await telegram.connect(token).catch((e) => { throw Object.assign(new Error(e.message), { status: 400 }); });
+  patchConfig({ notify: { telegram: { token, bot: r.bot, chatId: r.chatId || '', enabled: !!r.chatId } } });
+  if (r.chatId) {
+    await telegram.send(token, r.chatId, `Forge is connected. Daily briefs, nudges and missed-target alerts will arrive here.\nhttp://127.0.0.1:${cfg.port}`);
+    log('notify', `telegram connected (@${r.bot})`);
+  }
+  return r;
+});
+route('POST', '/api/telegram/disconnect', () => { patchConfig({ notify: { telegram: { enabled: false, chatId: '', token: '', bot: '' } } }); return { ok: true }; });
+
+route('GET', '/api/chat/history', () => ({ entries: mentor.history(400), status: mentor.status() }));
+route('POST', '/api/chat/send', (_, b) => {
+  const text = String(b.text || '').trim();
+  if (!text) throw Object.assign(new Error('empty message'), { status: 400 });
+  mentor.send(text, { source: 'user' }).catch((e) => log('mentor', `turn failed: ${e.message}`));
+  return { accepted: true, status: mentor.status() };
+});
+route('POST', '/api/chat/interrupt', () => ({ interrupted: mentor.interrupt() }));
+route('POST', '/api/chat/release', () => ({ released: mentor.release('manual') }));
+
+route('POST', '/api/jobs/run', async (_, b) => {
+  const job = String(b.job);
+  if (job === 'morning') return J.jobMorning();
+  if (job === 'evening') return J.jobEvening() ?? { skipped: true };
+  if (job === 'finalCall') return J.jobFinalCall() ?? { skipped: true };
+  if (job === 'sync') return J.jobSync('manual');
+  if (job === 'review') { J.jobReview(String(b.date || S.addDays(S.programDate(), -1))); return { accepted: true }; }
+  if (job === 'tick') { await tick(); return { ok: true }; }
+  if (job === 'prepare') { CG.prepareAhead('manual').then((r) => log('contentgen', `manual run: ${JSON.stringify(r).slice(0, 300)}`)); return { accepted: true }; }
+  if (job === 'brief-preview') return J.morningBrief();
+  throw Object.assign(new Error('unknown job'), { status: 400 });
+});
+route('GET', '/api/contentgen', () => CG.status());
+route('GET', '/api/setup', () => SETUP.view());
+route('POST', '/api/setup/data', (_, b) => SETUP.saveData(b || {}));
+route('POST', '/api/setup/engine', async (_, b) => SETUP.setEngine(b || {}));
+route('POST', '/api/setup/resume', async (_, b) => SETUP.uploadResume(b || {}));
+route('POST', '/api/setup/analyse', async () => SETUP.analyseResume());
+route('POST', '/api/setup/recommend', async () => SETUP.recommend());
+route('POST', '/api/setup/generate', () => SETUP.startGenerate());
+route('POST', '/api/setup/restart', () => SETUP.restart());
+route('GET', '/api/ai', () => AI.info());
+route('POST', '/api/ai', async (_, b) => SETUP.setEngine(b || {}));
+route('GET', '/api/logs', () => ({ lines: recentLogs(300) }));
+route('POST', '/api/admin/waive', (_, b) => P.setWaiver(Number(b.day), String(b.checkId), b.reason ? String(b.reason) : null));
+route('POST', '/api/admin/restart', () => {
+  if (!process.env.FORGE_SUPERVISED) throw Object.assign(new Error('not running under the Forge launcher; restart it manually'), { status: 409 });
+  setTimeout(() => shutdown(75), 300);
+  return { restarting: true };
+});
+
+// ---------------- SSE: mentor chat stream ----------------
+const sseClients = new Set();
+mentor.on('event', (ev) => {
+  const data = `data: ${JSON.stringify(ev)}\n\n`;
+  for (const res of sseClients) { try { res.write(data); } catch { /* ignore */ } }
+});
+setInterval(() => { for (const res of sseClients) { try { res.write(': ping\n\n'); } catch { /* ignore */ } } }, 25000);
+
+// ---------------- server ----------------
+const server = http.createServer(async (req, res) => {
+  try {
+    if (!ALLOWED_HOSTS.has(req.headers.host || '')) return send(res, 421, 'Forge only answers on 127.0.0.1');
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    const pathname = decodeURIComponent(url.pathname);
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const origin = req.headers.origin;
+      if (req.headers['x-forge'] !== '1' || (origin && !ALLOWED_HOSTS.has(origin.replace(/^https?:\/\//, '')))) return send(res, 403, { error: 'forbidden' });
+    }
+    if (pathname === '/api/chat/stream') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+      res.write(`data: ${JSON.stringify({ kind: 'hello', status: mentor.status() })}\n\n`);
+      sseClients.add(res);
+      req.on('close', () => sseClients.delete(res));
+      return;
+    }
+    if (pathname.startsWith('/api/')) {
+      for (const r of routes) {
+        if (r.method !== req.method) continue;
+        const m = pathname.match(r.re);
+        if (!m) continue;
+        const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]));
+        const body = req.method === 'POST' ? await readBody(req) : {};
+        const out = await r.handler(params, body, req);
+        return send(res, 200, out ?? { ok: true });
+      }
+      return send(res, 404, { error: 'unknown endpoint' });
+    }
+    return serveStatic(req, res, pathname);
+  } catch (e) {
+    const status = e.status || 500;
+    if (status >= 500) log('http', `${req.method} ${req.url}: ${e.stack || e.message}`);
+    return send(res, status, { error: e.message });
+  }
+});
+
+P.events.on('day_completed', (ev) => {
+  const m = J.dayCompletedMessage(ev);
+  notify({ title: m.title, text: m.text, level: 'success' });
+  log('day', `day ${ev.day} completed`);
+});
+
+function shutdown(code = 0) {
+  log('server', `shutting down (${code})`);
+  try { mentor.release('shutdown'); mentor.kill(); } catch { /* ignore */ }
+  server.close();
+  setTimeout(() => process.exit(code), 500);
+}
+process.on('SIGINT', () => shutdown(0));
+process.on('SIGTERM', () => shutdown(0));
+process.on('uncaughtException', (e) => { log('server', `uncaught: ${e.stack || e.message}`); });
+process.on('unhandledRejection', (e) => { log('server', `unhandled rejection: ${e?.stack || e}`); });
+
+server.on('error', (e) => {
+  log('server', `listen error: ${e.message}`);
+  if (e.code === 'EADDRINUSE') { console.error(`Port ${PORT} is busy - is Forge already running?`); process.exit(3); }
+});
+SETUP.migrate();
+server.listen(PORT, '127.0.0.1', () => {
+  log('server', `Forge ${VERSION} listening on http://127.0.0.1:${PORT} (pid ${process.pid})`);
+  console.log(`Forge listening on http://127.0.0.1:${PORT}`);
+  if (!process.env.FORGE_NO_SCHEDULER) startScheduler();
+});
