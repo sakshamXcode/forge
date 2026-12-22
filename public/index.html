@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forge · Today</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚒</text></svg>">
+<link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
@@ -51,7 +51,7 @@ app.innerHTML = `
     <div class="small muted" style="margin-top:4px">${s.missed.map((m) => `${fmtDate(m.date)}: needed day ${m.target}, had ${m.completed}`).join(' · ')}</div></div>
     <div class="row"><a class="btn primary sm" href="/learn">Catch up now</a><a class="btn sm" href="/admin?ask=${encodeURIComponent('I fell behind. Look at my progress and propose a realistic catch-up plan (pace, pauses or merging days). Apply it after I confirm.')}">Re-plan with mentor</a></div></div></div>` : ''}
 
-  <div class="card dayclock" style="margin-bottom:16px">
+  <div class="card dayclock ink" style="margin-bottom:16px">
     <div class="dc-top"><span class="dc-brand">${ICONS.clock} ${t.started ? 'Today closes in' : 'Day clock'}</span><span class="tiny faint">day ${s.currentDay} of ${s.total} · closes ${String(endHour).padStart(2, '0')}:00</span></div>
     <div class="dc-digits" role="timer" aria-label="time until today's work is judged"><span class="grp"><small>hours</small><span class="big" id="ch"></span></span><span class="colon">:</span><span class="grp"><small>minutes</small><span class="big" id="cm"></span></span><span class="colon">:</span><span class="grp"><small>seconds</small><span class="sec" id="cs"></span></span></div>
     <div class="dc-row" id="events"></div>
@@ -110,8 +110,8 @@ app.innerHTML = `
         <div class="divider"></div>
         <div class="small">Phone alerts: ${s.telegram?.connected ? `<span class="pill ok">Telegram · @${esc(s.telegram.bot)}</span>` : '<a href="/admin#notify">connect Telegram →</a>'}</div>
       </div>
-      <div class="card">
-        <h3>${ic('mentor', 'var(--violet)')} Mentor</h3>
+      <div class="card ink">
+        <h3>${ic('mentor', 'var(--accent)')} Mentor</h3>
         <div class="small muted">${esc(s.mentor.sessionName)} · ${esc(s.mentor.state)}${s.mentor.usage?.unifiedWindows?.five_hour ? ` · plan 5h ${Math.round(s.mentor.usage.unifiedWindows.five_hour.utilization * 100)}%` : ''}</div>
         <a class="btn sm teal" style="margin-top:10px" href="/admin">Talk to your mentor</a>
       </div>

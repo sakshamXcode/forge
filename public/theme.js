@@ -12,7 +12,7 @@
     var links = document.querySelectorAll('link[data-hljs], link[href="/vendor/hljs.css"], link[href="/vendor/hljs-light.css"]');
     for (var i = 0; i < links.length; i++) {
       links[i].setAttribute('data-hljs', '1');
-      links[i].setAttribute('href', t === 'light' ? '/vendor/hljs-light.css' : '/vendor/hljs.css');
+      links[i].setAttribute('href', '/vendor/hljs.css'); // code blocks are black ink blocks in both themes
     }
     return t;
   }

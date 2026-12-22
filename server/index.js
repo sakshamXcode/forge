@@ -17,6 +17,7 @@ import { log, recent as recentLogs } from './log.js';
 import * as CG from './contentgen.js';
 import * as SETUP from './setup.js';
 import * as AI from './ai/index.js';
+import * as HELP from './help.js';
 import * as AUTO from './autostart.js';
 import * as CHANGES from './changes.js';
 import * as CODEMAP from './codemap.js';
@@ -55,14 +56,14 @@ const MIME = { '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js
 const VENDOR = {
   '/vendor/marked.js': path.join(ROOT, 'node_modules', 'marked', 'lib', 'marked.esm.js'),
   '/vendor/hljs.js': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'highlight.min.js'),
-  '/vendor/hljs.css': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'styles', 'github-dark.min.css'),
-  '/vendor/hljs-light.css': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'styles', 'github.min.css'),
+  '/vendor/hljs.css': path.join(PUBLIC, 'hljs-dark.css'),
+  '/vendor/hljs-light.css': path.join(PUBLIC, 'hljs-light.css'),
   '/fonts/orbitron.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'orbitron', 'files', 'orbitron-latin-wght-normal.woff2'),
   '/fonts/inter.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2'),
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
   '/fonts/jbmono-600.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-600-normal.woff2'),
 };
-const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/admin': 'admin.html' };
+const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/admin': 'admin.html', '/howto': 'howto.html' };
 
 function serveStatic(req, res, pathname) {
   let file = VENDOR[pathname] || (PAGES[pathname] ? path.join(PUBLIC, PAGES[pathname]) : path.join(PUBLIC, pathname));
@@ -308,6 +309,14 @@ route('POST', '/api/changes/publish', async () => CHANGES.publish());
 route('GET', '/api/autostart', () => AUTO.status());
 route('POST', '/api/autostart', (_, b) => (b.enable ? AUTO.enable() : AUTO.disable()));
 route('POST', '/api/ai', async (_, b) => SETUP.setEngine(b || {}));
+route('GET', '/api/help', () => HELP.guide());
+route('POST', '/api/help/ask', async (_, b) => {
+  const s = stateVM();
+  const summary = { name: s.user?.name, programme: s.program?.name, day: s.currentDay, total: s.total, completed: s.completed, status: s.today?.state,
+    behind: s.today?.behind, paused: !!s.today?.paused, pace: s.schedule?.pace, times: s.schedule?.times, dayEndsAt: `${s.schedule?.dayStartHour}:00`,
+    projectedFinish: s.today?.projectedFinish, stillToDo: s.missing, telegramConnected: !!s.telegram?.connected, aiEngine: AI.provider(), streak: s.streak };
+  return HELP.ask(b || {}, summary);
+});
 route('GET', '/api/logs', () => ({ lines: recentLogs(300) }));
 route('POST', '/api/admin/waive', (_, b) => P.setWaiver(Number(b.day), String(b.checkId), b.reason ? String(b.reason) : null));
 route('POST', '/api/admin/restart', () => {
@@ -364,6 +373,7 @@ const server = http.createServer(async (req, res) => {
       }
       return send(res, 404, { error: 'unknown endpoint' });
     }
+    if (pathname.startsWith('/media/')) return HELP.serveMedia(req, res, pathname);
     return serveStatic(req, res, pathname);
   } catch (e) {
     const status = e.status || 500;

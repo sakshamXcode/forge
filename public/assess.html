@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forge · Assess</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>">
+<link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
@@ -34,13 +34,13 @@ async function load() {
 function render(active = null) {
   app.innerHTML = '';
   const head = document.createElement('div');
-  head.className = 'row between';
+  head.className = 'row between phero';
   head.style.marginBottom = '14px';
   head.innerHTML = `<div><div class="eyebrow">Assess · Day ${n}</div><h1 style="margin:2px 0">Qualify for day ${n + 1}</h1>
     <div class="muted small">Pass all three rounds (and the build checks) to unlock the next day. Questions are drawn from a larger pool, so retries differ.</div></div>`;
   head.appendChild(daySelector(s.currentDay, n, (k) => { n = k; load(); }));
   app.appendChild(head);
-  if (n > s.currentDay) { app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big">🔒</div><h2>Locked</h2><p class="muted">Finish day ${s.currentDay} first.</p></div>`); return; }
+  if (n > s.currentDay) { app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big"><i class="ic ic-lock"></i></div><h2>Locked</h2><p class="muted">Finish day ${s.currentDay} first.</p></div>`); return; }
   if (!st.available) { app.insertAdjacentHTML('beforeend', `<div class="card warn">No questions for this day yet. Ask your mentor (Admin page) to generate them.</div>`); return; }
 
   const stepper = document.createElement('div');
@@ -49,7 +49,7 @@ function render(active = null) {
     const cd = r.cooldownMs > 0 ? Math.ceil(r.cooldownMs / 60000) : 0;
     const cls = r.passed ? 'passed' : !r.unlocked ? 'locked' : '';
     return `<div class="s ${cls} ${active === r.level ? 'active' : ''}">
-      <div class="row between"><b>${LABEL[r.level]}</b><span>${r.passed ? '<span class="pill ok">passed</span>' : !r.unlocked ? '🔒' : cd ? `<span class="pill bad">retry in ${cd}m</span>` : ''}</span></div>
+      <div class="row between"><b>${LABEL[r.level]}</b><span>${r.passed ? '<span class="pill ok">passed</span>' : !r.unlocked ? '<i class="ic ic-lock"></i>' : cd ? `<span class="pill bad">retry in ${cd}m</span>` : ''}</span></div>
       <div class="small muted">${r.ask} questions · need ${Math.round(r.pass * 100)}% · ${DESC[r.level]}</div>
       <div class="small faint">${r.attempts} attempt(s)${r.best ? ` · best ${Math.round(r.best * 100)}%` : ''}</div>
       ${r.unlocked && !r.passed && !cd && active !== r.level ? `<button class="btn ${r.inProgress ? 'teal' : 'primary'} sm" style="margin-top:8px" data-start="${r.level}">${r.inProgress ? 'Resume' : r.attempts ? 'Retry' : 'Start'}</button>` : ''}
@@ -62,7 +62,7 @@ function render(active = null) {
   const allPassed = st.rounds.every((r) => r.passed);
   if (allPassed && !active) {
     const ev = st.eval;
-    app.insertAdjacentHTML('beforeend', `<div class="card good" style="margin-top:16px"><h2>🏅 Qualified on day ${n}</h2>
+    app.insertAdjacentHTML('beforeend', `<div class="card good" style="margin-top:16px"><h2><i class="ic ic-award"></i> Qualified on day ${n}</h2>
       <p>${ev.complete ? `Day ${n} is complete — <a href="/learn">day ${n + 1} is unlocked</a>.` : `Assessment done. To unlock day ${n + 1}: ${!ev.learn.ok ? 'mark all lessons done' : ''}${!ev.learn.ok && !ev.build.ok ? ' and ' : ''}${!ev.build.ok ? '<a href="/build">pass the build checks</a>' : ''}.`}</p></div>`);
   }
   const box = document.createElement('div');
@@ -146,7 +146,7 @@ function renderRound(a) {
 function showResults(a, res, answers) {
   const box = document.getElementById('round');
   const pct = Math.round(res.score * 100);
-  box.innerHTML = `<div class="card ${res.passed ? 'good' : 'warn'}"><div class="row between"><h2 style="margin:0">${res.passed ? '✅ Passed' : '❌ Not yet'} · ${pct}%</h2>
+  box.innerHTML = `<div class="card ${res.passed ? 'good' : 'warn'}"><div class="row between"><h2 style="margin:0">${res.passed ? '✓ Passed' : 'Not yet'} · ${pct}%</h2>
     <span class="pill">needed ${Math.round(res.pass * 100)}%</span></div>
     <p class="small muted">${res.passed ? (res.nextLevel ? `${LABEL[res.nextLevel]} is unlocked.` : 'All rounds done for today!') : 'Read every explanation below, revisit the lesson section, then retry. Missed questions come back in your warm-up review later.'}</p>
     <div class="row">${res.passed && res.nextLevel ? `<button class="btn primary" id="nextR">Start ${LABEL[res.nextLevel]} →</button>` : ''}<button class="btn" id="backR">Back to rounds</button>
@@ -165,7 +165,7 @@ function showResults(a, res, answers) {
     } else {
       detail = `<div class="small">Your answer: <b>${esc(Array.isArray(r.yourAnswer) ? r.yourAnswer.join(', ') : (r.yourAnswer ?? '—'))}</b>${r.correct ? '' : `<br>Correct: <b>${esc(Array.isArray(r.correctAnswer) ? r.correctAnswer.join(', ') : r.correctAnswer)}</b>`}</div>`;
     }
-    el.innerHTML = `<div class="row between"><b>Q${i + 1} ${r.correct ? '✅' : r.score > 0 ? '🟡' : '❌'}</b><span class="faint small">${Math.round(r.score * 100)}%</span></div><div class="md prompt"></div>
+    el.innerHTML = `<div class="row between"><b>Q${i + 1} ${r.correct ? '<span class="mk ok">✓</span>' : r.score > 0 ? '<span class="mk part">◐</span>' : '<span class="mk bad">✗</span>'}</b><span class="faint small">${Math.round(r.score * 100)}%</span></div><div class="md prompt"></div>
       <div class="verdict ${r.correct ? 'right' : 'wrong'}">${detail}<div class="md expl" style="margin-top:6px"></div></div>`;
     setMd(el.querySelector('.prompt'), q.prompt_md);
     setMd(el.querySelector('.expl'), r.explain_md || '');
@@ -186,7 +186,7 @@ async function renderWarmup() {
   box.id = 'warmup';
   box.className = 'card';
   box.style.marginTop = '16px';
-  box.innerHTML = `<h3>🔁 Warm-up review</h3><p class="small muted">Questions you missed earlier come back after 1, 3, 7 and 14 days (spaced repetition). Not graded — just keep them alive.</p>
+  box.innerHTML = `<h3><i class="ic ic-repeat"></i> Warm-up review</h3><p class="small muted">Questions you missed earlier come back after 1, 3, 7 and 14 days (spaced repetition). Not graded — just keep them alive.</p>
     ${questions.length ? '' : '<div class="small faint">Nothing due right now.</div>'}`;
   app.appendChild(box);
   for (const q of questions) {

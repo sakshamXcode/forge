@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forge · Learn</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📘</text></svg>">
+<link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
@@ -24,14 +24,14 @@ async function load() {
   const r = await api.get(`/api/day/${n}`);
   app.innerHTML = '';
   const head = document.createElement('div');
-  head.className = 'row between';
+  head.className = 'row between phero';
   head.style.marginBottom = '14px';
   head.innerHTML = `<div><div class="eyebrow">Learn · Day ${n} · Week ${r.day.week}</div><h1 style="margin:2px 0">${esc(r.day.title)}</h1><div class="muted">${esc(r.day.tagline || '')}</div></div>`;
   head.appendChild(daySelector(s.currentDay, n, (k) => { n = k; load(); }));
   app.appendChild(head);
 
   if (r.locked && !r.peek) {
-    app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big">🔒</div><h2>Day ${n} is locked</h2><p class="muted">Finish day ${r.current} first. Forge unlocks one day at a time so each lesson builds on the last.</p></div>`);
+    app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big"><i class="ic ic-lock"></i></div><h2>Day ${n} is locked</h2><p class="muted">Finish day ${r.current} first. Forge unlocks one day at a time so each lesson builds on the last.</p></div>`);
     return;
   }
   const d = r.day;
@@ -40,9 +40,9 @@ async function load() {
   body.className = 'grid side';
   body.innerHTML = `
     <div class="stack" id="lessons">
-      ${r.peek ? `<div class="card note small">👀 Preview — this day unlocks after you finish day ${r.current}. You can read ahead, but progress is saved only once it unlocks.</div>` : ''}
+      ${r.peek ? `<div class="card note small"><i class="ic ic-eye"></i> Preview — this day unlocks after you finish day ${r.current}. You can read ahead, but progress is saved only once it unlocks.</div>` : ''}
       ${d._generated ? `<div class="card warn small">This day's detailed lesson pack is still being prepared — you are seeing the roadmap outline. Ask the mentor to generate it if it is today.</div>` : ''}
-      ${d.mentor_notes_md || d.remedial_md ? `<div class="card note"><h3>🧭 Mentor notes for today</h3><div class="md" id="mnotes"></div></div>` : ''}
+      ${d.mentor_notes_md || d.remedial_md ? `<div class="card note"><h3><i class="ic ic-compass"></i> Mentor notes for today</h3><div class="md" id="mnotes"></div></div>` : ''}
       <div class="card"><div class="md" id="summary"></div></div>
     </div>
     <div class="stack" style="position:sticky;top:76px">
@@ -85,14 +85,14 @@ async function load() {
       <div class="why md"></div>
       <div class="md body"></div>
       ${l.key_points?.length ? `<h3 style="margin-top:18px">Cheat sheet</h3><ul class="keypoints md">${l.key_points.map((k) => `<li class="kp"></li>`).join('')}</ul>` : ''}
-      ${l.videos?.length ? `<h3 style="margin-top:18px">🎬 Watch</h3><div class="videos">${l.videos.map((v) => {
+      ${l.videos?.length ? `<h3 style="margin-top:18px"><i class="ic ic-play"></i> Watch</h3><div class="videos">${l.videos.map((v) => {
         const th = ytThumb(v.url);
         return `<a class="video" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">
-          ${th ? `<img loading="lazy" src="${th}" alt="">` : '<div class="ph">🔎</div>'}
+          ${th ? `<img loading="lazy" src="${th}" alt="">` : '<div class="ph"><i class="ic ic-search"></i></div>'}
           <div class="t">${esc(v.title)}</div><div class="c">${esc(v.channel)}${v.minutes ? ` · ${v.minutes} min` : ''}${v.watch ? `<br><span class="faint">▶ ${esc(v.watch)}</span>` : ''}</div></a>`;
       }).join('')}</div>` : ''}
-      ${l.resources?.length ? `<h3 style="margin-top:18px">📚 Read</h3><ul class="reslist">${l.resources.map((x) => `<li><span class="pill">${esc(x.kind)}</span><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}
-      ${l.practice_md ? `<h3 style="margin-top:18px">✍ Practice (5-10 min)</h3><div class="md practice keypoints"></div>` : ''}`;
+      ${l.resources?.length ? `<h3 style="margin-top:18px"><i class="ic ic-book"></i> Read</h3><ul class="reslist">${l.resources.map((x) => `<li><span class="pill">${esc(x.kind)}</span><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}
+      ${l.practice_md ? `<h3 style="margin-top:18px"><i class="ic ic-pencil"></i> Practice (5-10 min)</h3><div class="md practice keypoints"></div>` : ''}`;
     setMd(c.querySelector('.why'), `**Why it matters:** ${l.why_md || ''}`);
     setMd(c.querySelector('.body'), l.body_md || '');
     c.querySelectorAll('.kp').forEach((li, i) => { setMd(li, l.key_points[i]); li.innerHTML = li.innerHTML.replace(/^<p>|<\/p>\s*$/g, ''); });

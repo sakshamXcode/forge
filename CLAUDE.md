@@ -35,6 +35,12 @@ repo github.com/samXcode/forge. Never push or publish yourself unless the user a
 `server/codemap.js` scans the project repo (imports, symbols, today's mission files) for the /codemap page. When the
 user asks you to "explain this file", answer from the actual code and how it connects to its importers/imports.
 
+## How to tab (help)
+`/howto` shows the tutorial video (`media/tutorial.mp4`, made by `node tools/tutorial/make.mjs` from a demo copy of
+Forge - not committed), the user guide `docs/HOWTO.md`, a help assistant (`server/help.js`, no tools, answers from
+the guide + state) and the guided tour (`startTour` in `public/app.js`, auto-runs once for a new user). When you add
+or change a feature, update `docs/HOWTO.md` (and the tour/video script if the UI moved).
+
 ## Layout (the Forge folder)
 - `server/` - Node server (port 8770, 127.0.0.1 only): `index.js` (routes), `progress.js` (state machine),
   `assess.js`, `build.js` + `checks.js` (mission checks), `jobs.js` + `scheduler.js` (daily jobs),

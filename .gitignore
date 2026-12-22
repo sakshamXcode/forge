@@ -12,3 +12,5 @@ curriculum/reference/backend/*.egg-info/
 curriculum/reference/backend/.coverage
 *.tmp
 programs/
+media/
+tools/tutorial/voices/
