@@ -137,7 +137,7 @@ export async function renderNav(active) {
   head.innerHTML = `<div class="crumbs"><span id="progName">Forge</span><span>/</span><b>${title}</b></div><div class="topstat" id="topstat"><span class="skeleton" style="width:220px;height:24px;display:inline-block"></span></div>`;
   document.body.prepend(side);
   const tb = side.querySelector('#themeBtn');
-  const paintTheme = () => { const p = window.forgeTheme?.get() || 'dark'; tb.innerHTML = `${ICONS[p === 'system' ? 'monitor' : p === 'light' ? 'sun' : 'moon']}<span>${p === 'system' ? 'System theme' : p === 'light' ? 'Light theme' : 'Dark theme'}</span>`; };
+  const paintTheme = () => { const p = window.forgeTheme?.get() || 'light'; tb.innerHTML = `${ICONS[p === 'system' ? 'monitor' : p === 'light' ? 'sun' : 'moon']}<span>${p === 'system' ? 'System theme' : p === 'light' ? 'Light theme' : 'Dark theme'}</span>`; };
   tb.onclick = () => { window.forgeTheme?.cycle(); paintTheme(); };
   document.addEventListener('forge-theme', paintTheme);
   paintTheme();
@@ -153,8 +153,10 @@ export async function renderNav(active) {
     if (s.program?.trackLabels) Object.assign(TRACK_LABEL, Object.fromEntries(Object.entries(s.program.trackLabels).map(([k, v]) => [k, String(v).toUpperCase()])));
     shellState = s;
     paintTop(s);
+    revealSoon();
     return s;
   } catch (e) {
+    revealSoon();
     document.getElementById('topstat').innerHTML = `<span class="pill bad">server offline</span>`;
     throw e;
   }
@@ -170,7 +172,7 @@ export function paintTop(s) {
   if (card) {
     const pct = s.total ? s.completed / s.total : 0;
     card.innerHTML = `<div class="row between"><span class="tiny faint">PROGRESS</span><span class="tiny faint">${Math.round(pct * 100)}%</span></div>
-      <div class="row" style="align-items:baseline;gap:6px;margin:4px 0 8px"><span class="big">${s.completed}</span><span class="faint small">/ ${s.total} days</span></div>
+      <div class="row" style="align-items:baseline;gap:6px;margin:4px 0 8px"><span class="big" data-odo="${s.completed}">${s.completed}</span><span class="faint small">/ ${s.total} days</span></div>
       <div class="bar"><i style="width:${pct * 100}%"></i></div>
       <div class="row between tiny" style="margin-top:9px"><span class="muted">${ICONS.flame.replace('<svg', '<svg style="width:13px;height:13px;vertical-align:-2px;color:var(--accent)"')} ${s.streak} day streak</span><span class="faint">${s.today.projectedFinish ? `ends ${fmtDate(s.today.projectedFinish)}` : ''}</span></div>`;
   }
@@ -353,7 +355,7 @@ export function ring(pct, size = 64, color = 'var(--accent)') {
   return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="5" style="stroke:rgba(var(--fg-rgb),.08)"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"
-      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})" style="transition:stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1)"/>
+      class="ring-p" data-off="${c * (1 - p)}" stroke-dasharray="${c}" stroke-dashoffset="${c}" transform="rotate(-90 ${size / 2} ${size / 2})" style="transition:stroke-dashoffset 1.1s cubic-bezier(.6,0,.2,1)"/>
     <text x="50%" y="55%" text-anchor="middle" style="fill:var(--text)" font-size="${size / 4.6}" font-weight="700" font-family="Inter, sans-serif">${Math.round(p * 100)}%</text></svg>`;
 }
 
@@ -370,4 +372,132 @@ export function daySelector(current, n, onPick) {
   wrap.querySelector('#dNext').onclick = () => onPick(n + 1);
   wrap.querySelector('#dSel').onchange = (e) => onPick(Number(e.target.value));
   return wrap;
+}
+
+// ---------------- motion: odometer digits, tile transitions, text scramble, grid cell, card spotlight ----------------
+const STILL = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Rolling digits (like a split-flap / odometer). odometer(el, '09') - call again with a new value to roll.
+export function odometer(el, value, opts = {}) {
+  const str = String(value);
+  if (!el.classList.contains('odo')) el.classList.add('odo');
+  if (opts.peek) el.classList.add('peek');
+  if (el.dataset.len !== String(str.length)) {
+    el.dataset.len = String(str.length);
+    el.innerHTML = [...str].map((ch) => (/\d/.test(ch)
+      ? `<span class="od"><span>${'0123456789'.split('').map((d) => `<i>${d}</i>`).join('')}</span></span>`
+      : `<span class="os">${esc(ch)}</span>`)).join('');
+    el.setAttribute('aria-label', str);
+    if (opts.from !== undefined || !STILL) {
+      // start from zero so the first paint rolls up to the value
+      el.querySelectorAll('.od > span').forEach((s) => { s.style.transition = 'none'; s.style.transform = 'translateY(0)'; });
+      void el.offsetWidth;
+      el.querySelectorAll('.od > span').forEach((s) => { s.style.transition = ''; });
+    }
+  }
+  el.setAttribute('aria-label', str);
+  const strips = el.querySelectorAll('.od > span');
+  let k = 0;
+  const go = () => [...str].forEach((ch) => { if (/\d/.test(ch)) { strips[k].style.transform = `translateY(-${Number(ch)}em)`; k += 1; } });
+  if (opts.delay) setTimeout(go, opts.delay); else requestAnimationFrame(() => requestAnimationFrame(go));
+}
+
+// Headline "decode": characters shuffle and settle left to right.
+const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&';
+export function scramble(el, ms = 650) {
+  if (STILL || el.dataset.scr || el.children.length) return;
+  const final = el.textContent;
+  if (!final.trim() || final.length > 90) return;
+  el.dataset.scr = '1';
+  const t0 = performance.now();
+  const tick = (now) => {
+    const p = Math.min(1, (now - t0) / ms);
+    const settled = Math.floor(p * final.length);
+    el.textContent = final.slice(0, settled) + [...final.slice(settled)].map((c) => (c === ' ' ? ' ' : GLYPHS[(Math.random() * GLYPHS.length) | 0])).join('');
+    if (p < 1) requestAnimationFrame(tick); else el.textContent = final;
+  };
+  requestAnimationFrame(tick);
+}
+
+// Tile grid that dissolves in random order (page enter) or fills in (page leave).
+function tileLayer() {
+  const cell = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell')) || 72;
+  const cols = Math.ceil(innerWidth / cell);
+  const rows = Math.ceil(innerHeight / cell);
+  const layer = document.createElement('div');
+  layer.className = 'tiles';
+  layer.style.setProperty('--cols', cols);
+  layer.innerHTML = '<i></i>'.repeat(cols * rows);
+  // random order, slightly biased top-left -> bottom-right so it reads as a sweep
+  [...layer.children].forEach((t, i) => { const x = i % cols; const y = Math.floor(i / cols); t.style.transitionDelay = `${Math.round(((x / cols + y / rows) * 0.5 + Math.random() * 0.75) * 300)}ms`; });
+  document.body.appendChild(layer);
+  return layer;
+}
+let revealed = false;
+function reveal() {
+  if (revealed) return;
+  revealed = true;
+  const root = document.documentElement;
+  if (STILL || !root.hasAttribute('data-enter')) { root.removeAttribute('data-enter'); stagger(); return; }
+  const layer = tileLayer();
+  layer.classList.add('cover');
+  root.removeAttribute('data-enter');
+  stagger();
+  requestAnimationFrame(() => requestAnimationFrame(() => { layer.classList.remove('cover'); layer.classList.add('clear'); }));
+  setTimeout(() => layer.remove(), 900);
+}
+function revealSoon() { requestAnimationFrame(() => requestAnimationFrame(reveal)); }
+// pages without the shell (setup) reveal on load; the shell pages reveal as soon as their data is painted
+window.addEventListener('DOMContentLoaded', () => setTimeout(() => { if (!document.body.classList.contains('has-shell')) reveal(); }, 30));
+setTimeout(reveal, 1400);
+window.addEventListener('pageshow', (e) => { if (e.persisted) { document.querySelectorAll('.tiles').forEach((t) => t.remove()); document.documentElement.removeAttribute('data-enter'); } });
+
+let leaving = false;
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href]');
+  if (!a || STILL || leaving || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (a.target === '_blank' || a.hasAttribute('download')) return;
+  const url = new URL(a.href, location.href);
+  if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  if (url.pathname === location.pathname && url.search === location.search) return; // same page / hash links
+  e.preventDefault();
+  leaving = true;
+  const layer = tileLayer();
+  layer.classList.add('clear');
+  requestAnimationFrame(() => requestAnimationFrame(() => { layer.classList.remove('clear'); layer.classList.add('cover'); }));
+  setTimeout(() => { location.href = url.href; }, 430);
+});
+
+// Cards rise in sequence; headings decode; rings and numbers roll.
+function stagger() {
+  [...document.querySelectorAll('main .card')].slice(0, 14).forEach((c, i) => { c.style.setProperty('--i', i); c.classList.add('in'); });
+  document.querySelectorAll('main h1, main .eyebrow').forEach((h) => scramble(h));
+}
+function animateBits(root) {
+  if (!root.querySelectorAll) return;
+  const rings = root.matches?.('.ring-p[data-off]') ? [root] : [...root.querySelectorAll('.ring-p[data-off]')];
+  if (rings.length) requestAnimationFrame(() => requestAnimationFrame(() => rings.forEach((r) => { r.setAttribute('stroke-dashoffset', r.dataset.off); r.removeAttribute('data-off'); })));
+  root.querySelectorAll('[data-odo]').forEach((el) => { const v = el.dataset.odo; el.removeAttribute('data-odo'); odometer(el, v); });
+}
+new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) animateBits(n); }).observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener('DOMContentLoaded', () => animateBits(document));
+
+// Grid cell under the pointer (light theme) + spotlight inside the hovered card.
+if (!STILL && window.matchMedia('(pointer: fine)').matches) {
+  const cellEl = document.createElement('div');
+  cellEl.className = 'gridcell';
+  let raf = 0;
+  document.addEventListener('pointermove', (e) => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      if (!cellEl.isConnected) document.body.appendChild(cellEl);
+      const cell = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell')) || 72;
+      cellEl.style.transform = `translate(${Math.floor(e.clientX / cell) * cell}px, ${Math.floor(e.clientY / cell) * cell}px)`;
+      cellEl.classList.add('on');
+      const card = e.target.closest?.('.card');
+      if (card) { const r = card.getBoundingClientRect(); card.style.setProperty('--mx', `${e.clientX - r.left}px`); card.style.setProperty('--my', `${e.clientY - r.top}px`); }
+    });
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => cellEl.classList.remove('on'));
 }
