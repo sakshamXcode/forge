@@ -56,6 +56,7 @@ const VENDOR = {
   '/vendor/marked.js': path.join(ROOT, 'node_modules', 'marked', 'lib', 'marked.esm.js'),
   '/vendor/hljs.js': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'highlight.min.js'),
   '/vendor/hljs.css': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'styles', 'github-dark.min.css'),
+  '/vendor/hljs-light.css': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'styles', 'github.min.css'),
   '/fonts/inter.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2'),
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
   '/fonts/jbmono-600.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-600-normal.woff2'),

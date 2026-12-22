@@ -106,6 +106,9 @@ export const ICONS = {
   cal: I('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
   clock: I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   flame: I('<path d="M12 2s5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 1-3.5S9 11 11 11c0-4 1-9 1-9z"/>'),
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  monitor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
   logo: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4 4 14l6 6 10-10"/><path d="m14 4 6 6"/><path d="M3 21l4-4"/></svg>',
   arrow: I('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   timer: I('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>'),
@@ -127,12 +130,17 @@ export async function renderNav(active) {
     <button class="search-btn" id="openCmdk">${ICONS.search}<span>Search or jump…</span><kbd>Ctrl K</kbd></button>
     ${NAV.map(([g, items]) => `<div class="nav-label">${g}</div>${items.map(([h, l, ic]) => `<a class="nav-item ${active === h ? 'active' : ''}" href="${h}">${ICONS[ic]}<span>${l}</span></a>`).join('')}`).join('')}
     <div class="side-card" id="sideCard"><div class="skeleton" style="height:58px"></div></div>
-    <div class="side-foot"><div class="tiny faint" id="sideFoot">127.0.0.1 · local only</div></div>`;
+    <div class="side-foot"><button class="theme-btn" id="themeBtn" title="Switch theme"></button><div class="tiny faint" id="sideFoot" style="margin-top:8px">127.0.0.1 · local only</div></div>`;
   const head = document.createElement('div');
   head.className = 'pagehead';
   const title = NAV.flatMap(([, i]) => i).find(([h]) => h === active)?.[1] || '';
   head.innerHTML = `<div class="crumbs"><span id="progName">Forge</span><span>/</span><b>${title}</b></div><div class="topstat" id="topstat"><span class="skeleton" style="width:220px;height:24px;display:inline-block"></span></div>`;
   document.body.prepend(side);
+  const tb = side.querySelector('#themeBtn');
+  const paintTheme = () => { const p = window.forgeTheme?.get() || 'dark'; tb.innerHTML = `${ICONS[p === 'system' ? 'monitor' : p === 'light' ? 'sun' : 'moon']}<span>${p === 'system' ? 'System theme' : p === 'light' ? 'Light theme' : 'Dark theme'}</span>`; };
+  tb.onclick = () => { window.forgeTheme?.cycle(); paintTheme(); };
+  document.addEventListener('forge-theme', paintTheme);
+  paintTheme();
   const main = document.querySelector('main');
   const col = document.createElement('div');
   col.style.minWidth = '0';
@@ -196,6 +204,9 @@ function openPalette() {
     { group: 'Actions', label: 'Run build checks', icon: 'build', run: () => { location.href = '/build'; } },
     { group: 'Actions', label: 'Start the next assessment round', icon: 'assess', run: () => { location.href = '/assess'; } },
     { group: 'Actions', label: 'Ask the mentor…', icon: 'mentor', run: () => { location.href = '/admin'; } },
+    { group: 'Theme', label: 'Light theme', icon: 'sun', run: () => window.forgeTheme?.set('light') },
+    { group: 'Theme', label: 'Dark theme', icon: 'moon', run: () => window.forgeTheme?.set('dark') },
+    { group: 'Theme', label: 'Match system theme', icon: 'monitor', run: () => window.forgeTheme?.set('system') },
     { group: 'Actions', label: 'Toggle focus timer', icon: 'clock', run: () => document.getElementById('timerBtn')?.click() },
   ];
   const back = document.createElement('div');
@@ -340,10 +351,10 @@ export function ring(pct, size = 64, color = 'var(--accent)') {
   const c = 2 * Math.PI * r;
   const p = Math.max(0, Math.min(1, pct));
   return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="5"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="5" style="stroke:rgba(var(--fg-rgb),.08)"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"
       stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})" style="transition:stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1)"/>
-    <text x="50%" y="55%" text-anchor="middle" fill="#f4f5f6" font-size="${size / 4.6}" font-weight="700" font-family="Inter, sans-serif">${Math.round(p * 100)}%</text></svg>`;
+    <text x="50%" y="55%" text-anchor="middle" style="fill:var(--text)" font-size="${size / 4.6}" font-weight="700" font-family="Inter, sans-serif">${Math.round(p * 100)}%</text></svg>`;
 }
 
 export function daySelector(current, n, onPick) {
