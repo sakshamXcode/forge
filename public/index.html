@@ -13,7 +13,7 @@
 <body>
 <main id="app"><p class="muted">Loading…</p></main>
 <script type="module">
-import { api, renderNav, setMd, esc, statusPill, ring, fmtMs, fmtDate, ICONS } from '/app.js';
+import { api, renderNav, setMd, esc, statusPill, fmtMs, fmtDate, ICONS, odometer } from '/app.js';
 
 const s = await renderNav('/');
 const app = document.getElementById('app');
@@ -26,14 +26,6 @@ const pct = (a, b) => (b ? a / b : 0);
 const ic = (k, c = 'var(--muted)') => ICONS[k].replace('<svg', `<svg style="width:17px;height:17px;color:${c}"`);
 const endHour = s.schedule.dayStartHour;
 
-function closesIn() {
-  const now = new Date();
-  const close = new Date(now);
-  close.setHours(endHour, 0, 0, 0);
-  if (close <= now) close.setDate(close.getDate() + 1);
-  const ms = close - now;
-  return `${Math.floor(ms / 3600000)}h ${String(Math.floor((ms % 3600000) / 60000)).padStart(2, '0')}m`;
-}
 
 const target = !t.started ? `Starts ${fmtDate(s.schedule.startDate)} at ${String(endHour).padStart(2, '0')}:00 - you can begin early.`
   : t.state === 'graduated' ? 'Programme complete.'
@@ -42,9 +34,9 @@ const target = !t.started ? `Starts ${fmtDate(s.schedule.startDate)} at ${String
   : `Finish <b>day ${t.targetTonight}</b> tonight${t.remainingToday > 1 ? ` (${t.remainingToday} days to finish)` : ''}.`;
 
 const tracks = [
-  { k: 'learn', label: 'Learn', href: '/learn', icon: 'learn', color: 'var(--blue)', p: pct(e.learn.done, e.learn.total), sub: `${e.learn.done} of ${e.learn.total} lessons` },
-  { k: 'build', label: 'Build', href: '/build', icon: 'build', color: 'var(--accent)', p: pct(e.build.passed, e.build.total), sub: `${e.build.passed} of ${e.build.total} required checks` },
-  { k: 'assess', label: 'Assess', href: '/assess', icon: 'assess', color: 'var(--teal)', p: pct(e.assess.passed, e.assess.total || 1), sub: e.assess.available ? `${e.assess.passed} of 3 rounds` : 'questions pending' },
+  { k: 'learn', label: 'Learn', href: '/learn', icon: 'learn', color: 'var(--blue)', count: `${e.learn.done}/${e.learn.total}`, p: pct(e.learn.done, e.learn.total), sub: `${e.learn.done} of ${e.learn.total} lessons` },
+  { k: 'build', label: 'Build', href: '/build', icon: 'build', color: 'var(--accent)', count: `${e.build.passed}/${e.build.total}`, p: pct(e.build.passed, e.build.total), sub: `${e.build.passed} of ${e.build.total} required checks` },
+  { k: 'assess', label: 'Assess', href: '/assess', icon: 'assess', color: 'var(--teal)', count: `${e.assess.passed}/3`, p: pct(e.assess.passed, e.assess.total || 1), sub: e.assess.available ? `${e.assess.passed} of 3 rounds` : 'questions pending' },
 ];
 
 app.innerHTML = `
@@ -59,11 +51,17 @@ app.innerHTML = `
     <div class="small muted" style="margin-top:4px">${s.missed.map((m) => `${fmtDate(m.date)}: needed day ${m.target}, had ${m.completed}`).join(' · ')}</div></div>
     <div class="row"><a class="btn primary sm" href="/learn">Catch up now</a><a class="btn sm" href="/admin?ask=${encodeURIComponent('I fell behind. Look at my progress and propose a realistic catch-up plan (pace, pauses or merging days). Apply it after I confirm.')}">Re-plan with mentor</a></div></div></div>` : ''}
 
+  <div class="card dayclock" style="margin-bottom:16px">
+    <div class="dc-top"><span class="dc-brand">${ICONS.clock} ${t.started ? 'Today closes in' : 'Day clock'}</span><span class="tiny faint">day ${s.currentDay} of ${s.total} · closes ${String(endHour).padStart(2, '0')}:00</span></div>
+    <div class="dc-digits" role="timer" aria-label="time until today's work is judged"><span class="grp"><small>hours</small><span class="big" id="ch"></span></span><span class="colon">:</span><span class="grp"><small>minutes</small><span class="big" id="cm"></span></span><span class="colon">:</span><span class="grp"><small>seconds</small><span class="sec" id="cs"></span></span></div>
+    <div class="dc-row" id="events"></div>
+  </div>
+
   <div class="grid side">
     <div class="stack">
       <div class="card hero">
         <div class="row between"><div class="eyebrow">Day ${s.currentDay} of ${s.total}${d.kind === 'review' ? ' · Sprint review' : ''}</div>
-          <span class="pill plain tip" data-tip="when today's work is judged" id="countdown">${ic('clock', 'var(--accent-2)')} closes in ${closesIn()}</span></div>
+          <span class="pill plain">${esc(s.phase?.title || '')}</span></div>
         <h1 style="margin-top:8px">${esc(d.title)}</h1>
         <p class="muted" style="margin-top:-2px;font-size:1rem">${esc(d.tagline || '')}</p>
         <div class="md" id="summary" style="max-width:760px"></div>
@@ -73,8 +71,12 @@ app.innerHTML = `
 
       ${d.mentor_notes_md || d.remedial_md ? `<div class="card note"><h3>${ic('mentor', 'var(--violet)')} From your mentor</h3><div class="md" id="mnotes"></div></div>` : ''}
 
-      <div class="grid g3">${tracks.map((x) => `<a class="card" href="${x.href}">
-        <div class="row between"><div><div class="row" style="gap:8px">${ic(x.icon, x.color)}<b>${x.label}</b></div><div class="small muted" style="margin-top:6px">${x.sub}</div></div>${ring(x.p, 58, x.color)}</div></a>`).join('')}</div>
+      <div class="card flow" id="flow">
+        <div class="row between"><h3 style="margin:0">${ic('mentor', 'var(--accent)')} Today's flow</h3><button class="btn ghost sm" id="replay" title="Play the walkthrough again">Replay</button></div>
+        <div class="flow-chat" id="chat" aria-live="polite"></div>
+        <div class="track-rail" id="rail"><div class="rail"><i id="railFill"></i></div><span class="marble" id="marble"></span>
+          ${tracks.map((x, i) => `<a class="stn ${x.p >= 1 ? 'done' : ''}" href="${x.href}" style="left:${[8, 50, 92][i]}%"><span class="pin">${ICONS[x.icon]}</span><span>${x.label} · ${x.count}</span></a>`).join('')}</div>
+      </div>
 
       ${s.missing.length && !e.complete ? `<div class="card tight"><div class="row" style="gap:8px;align-items:flex-start"><span class="small" style="white-space:nowrap;font-weight:650">Still to do</span>
         <div class="row" style="gap:6px">${s.missing.map((m) => `<span class="pill plain">${esc(m)}</span>`).join('')}</div></div></div>` : ''}
@@ -94,7 +96,7 @@ app.innerHTML = `
     <div class="stack">
       <div class="card">
         <div class="row between"><span class="tiny faint" style="font-weight:700;letter-spacing:.08em">PROGRESS</span><span class="pill plain">pace ${s.schedule.pace}×</span></div>
-        <div class="row" style="align-items:baseline;gap:8px;margin:10px 0"><span class="kpi">${s.completed}</span><span class="muted">/ ${s.total} days</span></div>
+        <div class="row" style="align-items:baseline;gap:8px;margin:10px 0"><span class="kpi" data-odo="${s.completed}">${s.completed}</span><span class="muted">/ ${s.total} days</span></div>
         <div class="bar"><i style="width:${(100 * s.completed) / s.total}%"></i></div>
         <div class="grid g2" style="margin-top:16px;gap:10px">
           <div class="stat"><span class="lbl">Streak</span><b>${ic('flame', 'var(--accent)')} ${s.streak} day${s.streak === 1 ? '' : 's'}</b></div>
@@ -103,8 +105,8 @@ app.innerHTML = `
           <div class="stat"><span class="lbl">Finish</span><b>${t.projectedFinish ? fmtDate(t.projectedFinish) : '—'}</b></div></div>
       </div>
       <div class="card">
-        <h3>${ic('clock')} Today's rhythm</h3>
-        <div class="small" style="display:grid;gap:8px;margin-top:6px">${[[s.schedule.times.morning, 'Morning brief'], [s.schedule.times.evening, 'Evening nudge'], [s.schedule.times.finalCall, 'Final call'], [s.schedule.times.sync, 'Auto commit & push'], [`${String(endHour).padStart(2, '0')}:00`, 'Day closes']].map(([tm, l]) => `<div class="row between"><span class="muted">${l}</span><span class="mono">${tm}</span></div>`).join('')}</div>
+        <h3>${ic('clock')} Alerts</h3>
+        <div class="small muted">The morning brief, evening nudge and final call on the day clock above are also sent to your phone.</div>
         <div class="divider"></div>
         <div class="small">Phone alerts: ${s.telegram?.connected ? `<span class="pill ok">Telegram · @${esc(s.telegram.bot)}</span>` : '<a href="/admin#notify">connect Telegram →</a>'}</div>
       </div>
@@ -119,7 +121,87 @@ app.innerHTML = `
 setMd(document.getElementById('summary'), d.summary_md || '');
 const mn = document.getElementById('mnotes');
 if (mn) setMd(mn, [d.mentor_notes_md, d.remedial_md && `**Extra practice**\n\n${d.remedial_md}`].filter(Boolean).join('\n\n'));
-setInterval(() => { const c = document.getElementById('countdown'); if (c) c.innerHTML = `${ic('clock', 'var(--accent-2)')} closes in ${closesIn()}`; }, 30000);
+// ---- day clock: rolling digits + the day's events (dot = next up) ----
+const pad = (n) => String(n).padStart(2, '0');
+const toMin = (hm) => { const [h, m] = hm.split(':').map(Number); return (h * 60 + m - endHour * 60 + 1440) % 1440; };
+const events = [[s.schedule.times.morning, 'Morning brief'], [s.schedule.times.evening, 'Evening nudge'], [s.schedule.times.finalCall, 'Final call'], [s.schedule.times.sync, 'Commit & push'], [`${pad(endHour)}:00`, 'Day closes']]
+  .map(([tm, l]) => ({ tm, l, m: l === 'Day closes' ? 1440 : toMin(tm) })).sort((a, b) => a.m - b.m);
+const evBox = document.getElementById('events');
+evBox.style.setProperty('--n', events.length);
+function tickClock() {
+  const now = new Date();
+  const close = new Date(now);
+  close.setHours(endHour, 0, 0, 0);
+  if (close <= now) close.setDate(close.getDate() + 1);
+  const sec = Math.floor((close - now) / 1000);
+  odometer(document.getElementById('ch'), pad(Math.floor(sec / 3600)));
+  odometer(document.getElementById('cm'), pad(Math.floor((sec % 3600) / 60)));
+  odometer(document.getElementById('cs'), pad(sec % 60), { peek: true });
+  const nowM = (now.getHours() * 60 + now.getMinutes() - endHour * 60 + 1440) % 1440;
+  const next = events.find((x) => x.m > nowM);
+  evBox.innerHTML = events.map((x) => `<div class="dc-ev ${x === next ? 'next' : x.m <= nowM ? 'past' : ''}" title="${x === next ? 'next up' : x.m <= nowM ? 'done for today' : 'later today'}">${esc(x.l)}<b>${x.tm}</b></div>`).join('');
+}
+tickClock();
+setInterval(tickClock, 1000);
+
+// ---- today's flow: mentor walkthrough bubbles + marble rolling to where you are ----
+const stage = !e.learn.ok ? 0 : !e.build.ok ? 1 : !e.complete ? 2 : 3;
+const stops = [8, 50, 92, 100];
+const dayInfo = await api.get(`/api/day/${s.currentDay}`).then((r) => r.day).catch(() => null);
+const lessons = (dayInfo?.lessons || []).map((l) => l.title);
+const cta = [
+  `${e.learn.done}/${e.learn.total} lessons done → <a href="/learn">continue learning</a>`,
+  `Lessons done. ${e.build.passed}/${e.build.total} checks pass → <a href="/build">open the mission</a>`,
+  `Mission passes. Round ${Math.min(3, e.assess.passed + 1)} of 3 is next → <a href="/assess">start it</a>`,
+  `Day ${s.currentDay} complete. Day ${s.currentDay + 1} unlocks at ${pad(endHour)}:00 - or <a href="/learn?day=${s.currentDay + 1}">peek ahead</a>`,
+][stage];
+const script = [
+  ['bot', `Day ${s.currentDay}: <b>${esc(d.title)}</b>. ${esc(d.tagline || '')}`],
+  ['me', t.started ? "Let's go." : 'Can I start early?'],
+  lessons.length ? ['bot', `Learn first - ${lessons.map((x) => esc(x)).join(' · ')}.`] : null,
+  dayInfo?.mission?.title ? ['bot', `Then ship it: <b>${esc(dayInfo.mission.title)}</b>.`] : null,
+  ['bot', `Clear 3 rounds (easy → hard) to qualify for day ${s.currentDay + 1}.`],
+  ['cta', cta],
+].filter(Boolean);
+const chat = document.getElementById('chat');
+const marble = document.getElementById('marble');
+const fill = document.getElementById('railFill');
+let run = 0;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function play() {
+  const id = ++run;
+  chat.innerHTML = '';
+  marble.style.transition = 'none'; marble.style.left = '0%'; fill.style.transition = 'none'; fill.style.width = '0%';
+  document.querySelectorAll('#rail .stn').forEach((x) => x.classList.remove('cur'));
+  void marble.offsetWidth;
+  marble.style.transition = ''; fill.style.transition = '';
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const [who, html] of script) {
+    if (id !== run) return;
+    if (who === 'bot' && !still) {
+      const typing = document.createElement('div');
+      typing.className = 'bub bot typing';
+      typing.innerHTML = '<i></i><i></i><i></i>';
+      chat.appendChild(typing);
+      await wait(520);
+      typing.remove();
+      if (id !== run) return;
+    }
+    const b = document.createElement('div');
+    b.className = `bub ${who}`;
+    b.innerHTML = `${who === 'bot' ? '<span class="who">Mentor</span>' : ''}${html}`;
+    chat.appendChild(b);
+    if (who === 'cta') {
+      marble.classList.remove('roll'); void marble.offsetWidth; marble.classList.add('roll');
+      marble.style.left = `${stops[stage]}%`;
+      fill.style.width = `${stops[stage]}%`;
+      document.querySelectorAll('#rail .stn')[stage]?.classList.add('cur');
+    }
+    if (!still) await wait(who === 'me' ? 420 : 360);
+  }
+}
+document.getElementById('replay').onclick = play;
+new IntersectionObserver((ents, ob) => { if (ents.some((x) => x.isIntersecting)) { ob.disconnect(); setTimeout(play, 350); } }, { threshold: 0.35 }).observe(document.getElementById('flow'));
 
 api.get('/api/plan').then((p) => {
   const heat = document.getElementById('heat');
