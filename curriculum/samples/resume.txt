@@ -1,0 +1,9 @@
+Full Stack Developer building AI products.
+
+Skills: Python, FastAPI, React, TypeScript, Next.js, Redux, Tailwind CSS, MongoDB, Redis, Celery,
+PostgreSQL, MySQL, Git, Linux, Docker, LLM APIs.
+
+Experience:
+- Built an LLM report-review system (Python, Celery, Redis) that matched human QA.
+- Built a sales analytics dashboard (React, Recharts) and SSE streaming endpoints (FastAPI).
+- Shipped a Next.js app with Prisma on Postgres.

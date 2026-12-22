@@ -1,0 +1,86 @@
+[
+  {
+    "id": "job-001",
+    "title": "Senior Backend Engineer (Python)",
+    "company": "Nimbus Labs",
+    "location": "Bangalore, India (Hybrid)",
+    "text": "Nimbus Labs builds AI copilots for logistics teams. You will design FastAPI services, own our PostgreSQL schema and run Celery workers on Redis. Must have: Python, FastAPI, PostgreSQL, Redis, Docker. Nice to have: Kubernetes, AWS. Salary: $90k - $120k + equity."
+  },
+  {
+    "id": "job-002",
+    "title": "Founding Full-Stack Engineer",
+    "company": "Kite Health",
+    "location": "Remote (India)",
+    "text": "Seed-stage healthtech. Stack: TypeScript, React, Next.js, Node.js, Postgres (Prisma), Tailwind. You will ship features end to end, talk to clinicians every week and set up CI on GitHub Actions. Remote-first team. Compensation: INR 40L-60L + ESOPs."
+  },
+  {
+    "id": "job-003",
+    "title": "AI Engineer - LLM Applications",
+    "company": "Orbital AI",
+    "location": "San Francisco, CA / Remote",
+    "text": "Build RAG pipelines and evals for enterprise search. Python, LLM APIs (OpenAI, Anthropic, Gemini), vector search with pgvector, FastAPI and React. Experience with LLM evaluation (LLM-as-judge) is a big plus. Base: $150,000-$190,000."
+  },
+  {
+    "id": "job-004",
+    "title": "Frontend Engineer (React)",
+    "company": "Pixelwise",
+    "location": "Berlin, Germany",
+    "text": "Own our design system and analytics dashboard. React 19, TypeScript, TanStack Query, Tailwind CSS, Recharts, Vitest and Playwright. €70k–€85k. Hybrid: two days a week in the office."
+  },
+  {
+    "id": "job-005",
+    "title": "Data Platform Engineer",
+    "company": "Ledgerline",
+    "location": "London, UK",
+    "text": "Fintech scale-up. Python, SQL, Airflow, Kafka, Snowflake, dbt and AWS. You will build reliable data pipelines that finance teams trust. Strong SQL required. £75k-£95k."
+  },
+  {
+    "id": "job-006",
+    "title": "Backend Engineer (Go)",
+    "company": "Relay Systems",
+    "location": "Remote (EU)",
+    "text": "Go (golang), gRPC, PostgreSQL, Redis, Kubernetes on GCP. Shared on-call rotation. REMOTE across EU time zones. 120k-150k USD."
+  },
+  {
+    "id": "job-007",
+    "title": "Full Stack Developer - Django/React",
+    "company": "Farmlink",
+    "location": "Pune, India (Hybrid)",
+    "text": "Agritech startup connecting farmers to buyers. Python, Django, Django REST Framework, React.js, MySQL, Celery and Docker. 2+ years of experience. Hybrid in Pune."
+  },
+  {
+    "id": "job-008",
+    "title": "Machine Learning Engineer",
+    "company": "Sentiq",
+    "location": "Remote (US)",
+    "text": "PyTorch, Python, MLOps, Docker, Kubernetes and AWS SageMaker. Fine-tune and serve LLMs; build evaluation harnesses for model quality. $130k."
+  },
+  {
+    "id": "job-009",
+    "title": "Platform / DevOps Engineer",
+    "company": "Cobalt Ops",
+    "location": "Hyderabad, India",
+    "text": "Linux, Docker, Kubernetes (k8s), Terraform, AWS, GitHub Actions and Prometheus. Own CI/CD, infrastructure as code and observability for 40 services."
+  },
+  {
+    "id": "job-010",
+    "title": "Junior Software Engineer (Python)",
+    "company": "Brightpath Edu",
+    "location": "Remote",
+    "text": "EdTech startup. Python, Flask, SQL, Git and REST APIs. Great for early-career engineers who love teaching. Remote-friendly with mentorship from senior engineers."
+  },
+  {
+    "id": "job-011",
+    "title": "Senior Rust Engineer",
+    "company": "Ferrous Labs",
+    "location": "Amsterdam, Netherlands",
+    "text": "Rust, C++, Linux and distributed systems. Build low-latency market data infrastructure. €110k – €140k plus bonus."
+  },
+  {
+    "id": "job-012",
+    "title": "Product Engineer (Next.js + AI)",
+    "company": "Quillmate",
+    "location": "Remote",
+    "text": "Next.js, React, TypeScript, Tailwind, Node.js, MongoDB and LLM features (OpenAI / Gemini) shipped on Vercel. You will prototype AI writing tools in days, not months. Remote-first, async team. $110k - $140k."
+  }
+]

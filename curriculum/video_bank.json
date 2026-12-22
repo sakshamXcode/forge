@@ -1,0 +1,1271 @@
+{
+ "note": "Every entry verified against YouTube oEmbed on 2026-12-22. Prefer these; verify anything new with tools/verify_links.mjs.",
+ "videos": [
+  {
+   "id": "eMlx5fFNoYc",
+   "url": "https://www.youtube.com/watch?v=eMlx5fFNoYc",
+   "title": "Attention in transformers, step-by-step | Deep Learning Chapter 6",
+   "channel": "3Blue1Brown"
+  },
+  {
+   "id": "aircAruvnKk",
+   "url": "https://www.youtube.com/watch?v=aircAruvnKk",
+   "title": "But what is a neural network? | Deep learning chapter 1",
+   "channel": "3Blue1Brown"
+  },
+  {
+   "id": "9-Jl0dxWQs8",
+   "url": "https://www.youtube.com/watch?v=9-Jl0dxWQs8",
+   "title": "How might LLMs store facts | Deep Learning Chapter 7",
+   "channel": "3Blue1Brown"
+  },
+  {
+   "id": "LPZh9BOjkQs",
+   "url": "https://www.youtube.com/watch?v=LPZh9BOjkQs",
+   "title": "Large Language Models explained briefly",
+   "channel": "3Blue1Brown"
+  },
+  {
+   "id": "wjZofJX0v4M",
+   "url": "https://www.youtube.com/watch?v=wjZofJX0v4M",
+   "title": "Transformers, the tech behind LLMs | Deep Learning Chapter 5",
+   "channel": "3Blue1Brown"
+  },
+  {
+   "id": "7NBt0V8ebGk",
+   "url": "https://www.youtube.com/watch?v=7NBt0V8ebGk",
+   "title": "Window Functions in MySQL | Intermediate MySQL",
+   "channel": "Alex The Analyst"
+  },
+  {
+   "id": "zjkBMFhNj_g",
+   "url": "https://www.youtube.com/watch?v=zjkBMFhNj_g",
+   "title": "[1hr Talk] Intro to Large Language Models",
+   "channel": "Andrej Karpathy"
+  },
+  {
+   "id": "7xTGNNLPyMI",
+   "url": "https://www.youtube.com/watch?v=7xTGNNLPyMI",
+   "title": "Deep Dive into LLMs like ChatGPT",
+   "channel": "Andrej Karpathy"
+  },
+  {
+   "id": "EWvNQjAaOHw",
+   "url": "https://www.youtube.com/watch?v=EWvNQjAaOHw",
+   "title": "How I use LLMs",
+   "channel": "Andrej Karpathy"
+  },
+  {
+   "id": "kCc8FmEb1nY",
+   "url": "https://www.youtube.com/watch?v=kCc8FmEb1nY",
+   "title": "Let's build GPT: from scratch, in code, spelled out.",
+   "channel": "Andrej Karpathy"
+  },
+  {
+   "id": "Vj-iU-8_xLs",
+   "url": "https://www.youtube.com/watch?v=Vj-iU-8_xLs",
+   "title": "Do We Still Need Dataclasses? // PYDANTIC Tutorial",
+   "channel": "ArjanCodes"
+  },
+  {
+   "id": "SORiTsvnU28",
+   "url": "https://www.youtube.com/watch?v=SORiTsvnU28",
+   "title": "How to Use FastAPI: A Detailed Python Tutorial",
+   "channel": "ArjanCodes"
+  },
+  {
+   "id": "ULxMQ57engo",
+   "url": "https://www.youtube.com/watch?v=ULxMQ57engo",
+   "title": "How To Write Unit Tests For Existing Python Code // Part 1 of 2",
+   "channel": "ArjanCodes"
+  },
+  {
+   "id": "vRVVyl9uaZc",
+   "url": "https://www.youtube.com/watch?v=vRVVyl9uaZc",
+   "title": "If You’re Not Using Python DATA CLASSES Yet, You Should 🚀",
+   "channel": "ArjanCodes"
+  },
+  {
+   "id": "GpqAQxH1Afc",
+   "url": "https://www.youtube.com/watch?v=GpqAQxH1Afc",
+   "title": "Next-Level Concurrent Programming In Python With Asyncio",
+   "channel": "ArjanCodes"
+  },
+  {
+   "id": "dGAgxozNWFE",
+   "url": "https://www.youtube.com/watch?v=dGAgxozNWFE",
+   "title": "Cache Systems Every Developer Should Know",
+   "channel": "ByteByteGo"
+  },
+  {
+   "id": "0chZFIZLR_0",
+   "url": "https://www.youtube.com/watch?v=0chZFIZLR_0",
+   "title": "Git MERGE vs REBASE: Everything You Need to Know",
+   "channel": "ByteByteGo"
+  },
+  {
+   "id": "ZV5yTm4pT8g",
+   "url": "https://www.youtube.com/watch?v=ZV5yTm4pT8g",
+   "title": "OAuth 2 Explained In Simple Terms",
+   "channel": "ByteByteGo"
+  },
+  {
+   "id": "i7twT3x5yv8",
+   "url": "https://www.youtube.com/watch?v=i7twT3x5yv8",
+   "title": "System Design Interview: A Step-By-Step Guide",
+   "channel": "ByteByteGo"
+  },
+  {
+   "id": "-mN3VyJuCjM",
+   "url": "https://www.youtube.com/watch?v=-mN3VyJuCjM",
+   "title": "What Is REST API? Examples And How To Use It: Crash Course System Design #3",
+   "channel": "ByteByteGo"
+  },
+  {
+   "id": "L5l9lSnNMxg",
+   "url": "https://www.youtube.com/watch?v=L5l9lSnNMxg",
+   "title": "Cracking Websites with Cross Site Scripting - Computerphile",
+   "channel": "Computerphile"
+  },
+  {
+   "id": "ciNHn38EyRc",
+   "url": "https://www.youtube.com/watch?v=ciNHn38EyRc",
+   "title": "Running an SQL Injection Attack - Computerphile",
+   "channel": "Computerphile"
+  },
+  {
+   "id": "swU3c34d2NQ",
+   "url": "https://www.youtube.com/watch?v=swU3c34d2NQ",
+   "title": "Programming Terms: Closures - How to Use Them and Why They Are Useful",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "kr0mpwqttM0",
+   "url": "https://www.youtube.com/watch?v=kr0mpwqttM0",
+   "title": "Programming Terms: First-Class Functions",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "fKl2JW_qrso",
+   "url": "https://www.youtube.com/watch?v=fKl2JW_qrso",
+   "title": "Python Multiprocessing Tutorial: Run Code in Parallel Using the Multiprocessing Module",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "ZDa-Z5JzLYM",
+   "url": "https://www.youtube.com/watch?v=ZDa-Z5JzLYM",
+   "title": "Python OOP Tutorial 1: Classes and Instances",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "BJ-VvGyQxho",
+   "url": "https://www.youtube.com/watch?v=BJ-VvGyQxho",
+   "title": "Python OOP Tutorial 2: Class Variables",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "rq8cL2XMM5M",
+   "url": "https://www.youtube.com/watch?v=rq8cL2XMM5M",
+   "title": "Python OOP Tutorial 3: classmethods and staticmethods",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "RSl87lqOXDE",
+   "url": "https://www.youtube.com/watch?v=RSl87lqOXDE",
+   "title": "Python OOP Tutorial 4: Inheritance - Creating Subclasses",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "3ohzBxoFHAY",
+   "url": "https://www.youtube.com/watch?v=3ohzBxoFHAY",
+   "title": "Python OOP Tutorial 5: Special (Magic/Dunder) Methods",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "jCzT9XFZ5bw",
+   "url": "https://www.youtube.com/watch?v=jCzT9XFZ5bw",
+   "title": "Python OOP Tutorial 6: Property Decorators - Getters, Setters, and Deleters",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "tb8gHvYlCFs",
+   "url": "https://www.youtube.com/watch?v=tb8gHvYlCFs",
+   "title": "Python Requests Tutorial: Request Web Pages, Download Images, POST Data, Read JSON, and More",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "IEEhzQoKtQU",
+   "url": "https://www.youtube.com/watch?v=IEEhzQoKtQU",
+   "title": "Python Threading Tutorial: Run Code Concurrently Using the Threading Module",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "YYXdXT2l-Gg",
+   "url": "https://www.youtube.com/watch?v=YYXdXT2l-Gg",
+   "title": "Python Tutorial for Beginners 1: Install and Setup for Mac and Windows",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "k9TUPpGqYTo",
+   "url": "https://www.youtube.com/watch?v=k9TUPpGqYTo",
+   "title": "Python Tutorial for Beginners 2: Strings - Working with Textual Data",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "khKv-8q7YmY",
+   "url": "https://www.youtube.com/watch?v=khKv-8q7YmY",
+   "title": "Python Tutorial for Beginners 3: Integers and Floats - Working with Numeric Data",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "W8KRzm-HUcc",
+   "url": "https://www.youtube.com/watch?v=W8KRzm-HUcc",
+   "title": "Python Tutorial for Beginners 4: Lists, Tuples, and Sets",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "daefaLgNkw0",
+   "url": "https://www.youtube.com/watch?v=daefaLgNkw0",
+   "title": "Python Tutorial for Beginners 5: Dictionaries - Working with Key-Value Pairs",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "DZwmZ8Usvnk",
+   "url": "https://www.youtube.com/watch?v=DZwmZ8Usvnk",
+   "title": "Python Tutorial for Beginners 6: Conditionals and Booleans - If, Else, and Elif Statements",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "6iF8Xb7Z3wQ",
+   "url": "https://www.youtube.com/watch?v=6iF8Xb7Z3wQ",
+   "title": "Python Tutorial for Beginners 7: Loops and Iterations - For/While Loops",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "9Os0o3wzS_I",
+   "url": "https://www.youtube.com/watch?v=9Os0o3wzS_I",
+   "title": "Python Tutorial for Beginners 8: Functions",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "CqvZ3vGoGs0",
+   "url": "https://www.youtube.com/watch?v=CqvZ3vGoGs0",
+   "title": "Python Tutorial for Beginners 9: Import Modules and Exploring The Standard Library",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "3dt4OGnU5sM",
+   "url": "https://www.youtube.com/watch?v=3dt4OGnU5sM",
+   "title": "Python Tutorial: Comprehensions - How they work and why you should be using them",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "-aKFBoZpiqA",
+   "url": "https://www.youtube.com/watch?v=-aKFBoZpiqA",
+   "title": "Python Tutorial: Context Managers - Efficiently Managing Resources",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "eirjjyP2qcQ",
+   "url": "https://www.youtube.com/watch?v=eirjjyP2qcQ",
+   "title": "Python Tutorial: Datetime Module - How to work with Dates, Times, Timedeltas, and Timezones",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "FsAPt_9Bf3U",
+   "url": "https://www.youtube.com/watch?v=FsAPt_9Bf3U",
+   "title": "Python Tutorial: Decorators - Dynamically Alter The Functionality Of Your Functions",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "Uh2ebFW8OYM",
+   "url": "https://www.youtube.com/watch?v=Uh2ebFW8OYM",
+   "title": "Python Tutorial: File Objects - Reading and Writing to Files",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "bD05uGo_sVI",
+   "url": "https://www.youtube.com/watch?v=bD05uGo_sVI",
+   "title": "Python Tutorial: Generators - How to use them and the benefits you receive",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "sugvnHA7ElY",
+   "url": "https://www.youtube.com/watch?v=sugvnHA7ElY",
+   "title": "Python Tutorial: if __name__ == '__main__'",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "jTYiNjvnHZY",
+   "url": "https://www.youtube.com/watch?v=jTYiNjvnHZY",
+   "title": "Python Tutorial: Iterators and Iterables - What Are They and How Do They Work?",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "jxmzY9soFXg",
+   "url": "https://www.youtube.com/watch?v=jxmzY9soFXg",
+   "title": "Python Tutorial: Logging Advanced - Loggers, Handlers, and Formatters",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "-ARI4Cz-awo",
+   "url": "https://www.youtube.com/watch?v=-ARI4Cz-awo",
+   "title": "Python Tutorial: Logging Basics - Logging to Files, Setting Levels, and Formatting",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "K8L6KVGG-7o",
+   "url": "https://www.youtube.com/watch?v=K8L6KVGG-7o",
+   "title": "Python Tutorial: re Module - How to Write and Match Regular Expressions (Regex)",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "ajrtAuDg3yw",
+   "url": "https://www.youtube.com/watch?v=ajrtAuDg3yw",
+   "title": "Python Tutorial: Slicing Lists and Strings",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "D3JvDWO-BY4",
+   "url": "https://www.youtube.com/watch?v=D3JvDWO-BY4",
+   "title": "Python Tutorial: Sorting Lists, Tuples, and Objects",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "5cvM-crlDvg",
+   "url": "https://www.youtube.com/watch?v=5cvM-crlDvg",
+   "title": "Python Tutorial: str() vs repr()",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "6tNS--WetLI",
+   "url": "https://www.youtube.com/watch?v=6tNS--WetLI",
+   "title": "Python Tutorial: Unit Testing Your Code with the unittest Module",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "NIWwJbo-9_8",
+   "url": "https://www.youtube.com/watch?v=NIWwJbo-9_8",
+   "title": "Python Tutorial: Using Try/Except Blocks for Error Handling",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "QVdf0LgmICw",
+   "url": "https://www.youtube.com/watch?v=QVdf0LgmICw",
+   "title": "Python Tutorial: Variable Scope - Understanding the LEGB rule and global/nonlocal statements",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "APOPm01BVrk",
+   "url": "https://www.youtube.com/watch?v=APOPm01BVrk",
+   "title": "Python Tutorial: VENV (Windows) - How to Use Virtual Environments with the Built-In venv Module",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "9N6a-VLBa2I",
+   "url": "https://www.youtube.com/watch?v=9N6a-VLBa2I",
+   "title": "Python Tutorial: Working with JSON Data using the json Module",
+   "channel": "Corey Schafer"
+  },
+  {
+   "id": "TNhaISOUy6Q",
+   "url": "https://www.youtube.com/watch?v=TNhaISOUy6Q",
+   "title": "10 React Hooks Explained // Plus Build your own from Scratch",
+   "channel": "Fireship"
+  },
+  {
+   "id": "rIrNIzy6U_g",
+   "url": "https://www.youtube.com/watch?v=rIrNIzy6U_g",
+   "title": "100+ Docker Concepts you Need to Know",
+   "channel": "Fireship"
+  },
+  {
+   "id": "erEgovG9WBs",
+   "url": "https://www.youtube.com/watch?v=erEgovG9WBs",
+   "title": "100+ Web Development Things you Should Know",
+   "channel": "Fireship"
+  },
+  {
+   "id": "ecK3EnyGD8o",
+   "url": "https://www.youtube.com/watch?v=ecK3EnyGD8o",
+   "title": "13 Advanced (but useful) Git Techniques and Shortcuts",
+   "channel": "Fireship"
+  },
+  {
+   "id": "eB0nUzAI7M8",
+   "url": "https://www.youtube.com/watch?v=eB0nUzAI7M8",
+   "title": "5 Ways to DevOps-ify your App - Github Actions Tutorial",
+   "channel": "Fireship"
+  },
+  {
+   "id": "4YOpILi9Oxs",
+   "url": "https://www.youtube.com/watch?v=4YOpILi9Oxs",
+   "title": "7 Security risks you should never take as a developer",
+   "channel": "Fireship"
+  },
+  {
+   "id": "I4EWvMFj37g",
+   "url": "https://www.youtube.com/watch?v=I4EWvMFj37g",
+   "title": "Bash in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "g2o22C3CRfU",
+   "url": "https://www.youtube.com/watch?v=g2o22C3CRfU",
+   "title": "Big-O Notation in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "HyzlYwjoXOQ",
+   "url": "https://www.youtube.com/watch?v=HyzlYwjoXOQ",
+   "title": "Claude's Model Context Protocol is here... Let's test it",
+   "channel": "Fireship"
+  },
+  {
+   "id": "4KHiSt0oLJ0",
+   "url": "https://www.youtube.com/watch?v=4KHiSt0oLJ0",
+   "title": "CORS in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "scEDHsr3APg",
+   "url": "https://www.youtube.com/watch?v=scEDHsr3APg",
+   "title": "DevOps CI/CD Explained in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "Gjnup-PuquQ",
+   "url": "https://www.youtube.com/watch?v=Gjnup-PuquQ",
+   "title": "Docker in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "vAoB4VbhRzM",
+   "url": "https://www.youtube.com/watch?v=vAoB4VbhRzM",
+   "title": "Firebase in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "hwP7WQkmECE",
+   "url": "https://www.youtube.com/watch?v=hwP7WQkmECE",
+   "title": "Git Explained in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "eIQh02xuVw4",
+   "url": "https://www.youtube.com/watch?v=eIQh02xuVw4",
+   "title": "GraphQL Explained in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "DHjqpvDnNGE",
+   "url": "https://www.youtube.com/watch?v=DHjqpvDnNGE",
+   "title": "JavaScript in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "PziYflu8cB8",
+   "url": "https://www.youtube.com/watch?v=PziYflu8cB8",
+   "title": "Kubernetes Explained in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "42iQKuQodW4",
+   "url": "https://www.youtube.com/watch?v=42iQKuQodW4",
+   "title": "Linux Directories Explained in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "-bt_y4Loofg",
+   "url": "https://www.youtube.com/watch?v=-bt_y4Loofg",
+   "title": "MongoDB in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "Sklc_fQBmcs",
+   "url": "https://www.youtube.com/watch?v=Sklc_fQBmcs",
+   "title": "Next.js in 100 Seconds // Plus Full Beginner's Tutorial",
+   "channel": "Fireship"
+  },
+  {
+   "id": "JKxlsvZXG7c",
+   "url": "https://www.youtube.com/watch?v=JKxlsvZXG7c",
+   "title": "NGINX Explained in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "ENrzD9HAZK4",
+   "url": "https://www.youtube.com/watch?v=ENrzD9HAZK4",
+   "title": "Node.js Ultimate Beginner’s Guide in 7 Easy Steps",
+   "channel": "Fireship"
+  },
+  {
+   "id": "n2Fluyr3lbc",
+   "url": "https://www.youtube.com/watch?v=n2Fluyr3lbc",
+   "title": "PostgreSQL in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "x7X9w_GIm1s",
+   "url": "https://www.youtube.com/watch?v=x7X9w_GIm1s",
+   "title": "Python in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "Tn6-PIqc4UM",
+   "url": "https://www.youtube.com/watch?v=Tn6-PIqc4UM",
+   "title": "React in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "novnyCaa7To",
+   "url": "https://www.youtube.com/watch?v=novnyCaa7To",
+   "title": "React Query in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "rf60MejMz3E",
+   "url": "https://www.youtube.com/watch?v=rf60MejMz3E",
+   "title": "Recursion in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "G1rOthIU-uo",
+   "url": "https://www.youtube.com/watch?v=G1rOthIU-uo",
+   "title": "Redis in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "_shA5Xwe8_4",
+   "url": "https://www.youtube.com/watch?v=_shA5Xwe8_4",
+   "title": "Redux in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "-MTSQjw5DrM",
+   "url": "https://www.youtube.com/watch?v=-MTSQjw5DrM",
+   "title": "RESTful APIs in 100 Seconds // Build an API from Scratch with Node.js Express",
+   "channel": "Fireship"
+  },
+  {
+   "id": "5C_HPTJg5ek",
+   "url": "https://www.youtube.com/watch?v=5C_HPTJg5ek",
+   "title": "Rust in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "UBUNrFtufWo",
+   "url": "https://www.youtube.com/watch?v=UBUNrFtufWo",
+   "title": "Session vs Token Authentication in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "zsjvFFKOm3c",
+   "url": "https://www.youtube.com/watch?v=zsjvFFKOm3c",
+   "title": "SQL Explained in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "zBZgdTb-dns",
+   "url": "https://www.youtube.com/watch?v=zBZgdTb-dns",
+   "title": "Supabase in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "mr15Xzb1Ook",
+   "url": "https://www.youtube.com/watch?v=mr15Xzb1Ook",
+   "title": "Tailwind in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "vn3tm0quoqE",
+   "url": "https://www.youtube.com/watch?v=vn3tm0quoqE",
+   "title": "The Async Await Episode I Promised",
+   "channel": "Fireship"
+  },
+  {
+   "id": "zQnBQ4tB3ZA",
+   "url": "https://www.youtube.com/watch?v=zQnBQ4tB3ZA",
+   "title": "TypeScript in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "klTvEwg3oJ4",
+   "url": "https://www.youtube.com/watch?v=klTvEwg3oJ4",
+   "title": "Vector databases are so hot right now. WTF are they?",
+   "channel": "Fireship"
+  },
+  {
+   "id": "KCrXgy8qtjM",
+   "url": "https://www.youtube.com/watch?v=KCrXgy8qtjM",
+   "title": "Vite in 100 Seconds",
+   "channel": "Fireship"
+  },
+  {
+   "id": "1BfCnjr_Vjg",
+   "url": "https://www.youtube.com/watch?v=1BfCnjr_Vjg",
+   "title": "WebSockets in 100 Seconds & Beyond with Socket.io",
+   "channel": "Fireship"
+  },
+  {
+   "id": "RBSGKlAvoiM",
+   "url": "https://www.youtube.com/watch?v=RBSGKlAvoiM",
+   "title": "Data Structures Easy to Advanced Course - Full Tutorial from a Google Engineer",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "tLKKmouUams",
+   "url": "https://www.youtube.com/watch?v=tLKKmouUams",
+   "title": "FastAPI Course for Beginners",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "RGOj5yH7evk",
+   "url": "https://www.youtube.com/watch?v=RGOj5yH7evk",
+   "title": "Git and GitHub for Beginners - Crash Course",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "sWbUDq4S6Y8",
+   "url": "https://www.youtube.com/watch?v=sWbUDq4S6Y8",
+   "title": "Introduction to Linux – Full Course for Beginners",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "jS4aFq5-91M",
+   "url": "https://www.youtube.com/watch?v=jS4aFq5-91M",
+   "title": "JavaScript Programming - Full Course",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "9zUHg7xjIqQ",
+   "url": "https://www.youtube.com/watch?v=9zUHg7xjIqQ",
+   "title": "Learn Docker - DevOps with Node.js & Express",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "PkZNo7MFNFg",
+   "url": "https://www.youtube.com/watch?v=PkZNo7MFNFg",
+   "title": "Learn JavaScript - Full Course for Beginners",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "qw--VYLpxG4",
+   "url": "https://www.youtube.com/watch?v=qw--VYLpxG4",
+   "title": "Learn PostgreSQL Tutorial - Full Course for Beginners",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "rfscVS0vtbw",
+   "url": "https://www.youtube.com/watch?v=rfscVS0vtbw",
+   "title": "Learn Python - Full Course for Beginners [Tutorial]",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "sVcwVQRHIc8",
+   "url": "https://www.youtube.com/watch?v=sVcwVQRHIc8",
+   "title": "Learn RAG From Scratch – Python AI Tutorial from a LangChain Engineer",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "30LWjhZzg50",
+   "url": "https://www.youtube.com/watch?v=30LWjhZzg50",
+   "title": "Learn TypeScript – Full Tutorial",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "i_LwzRVP7bg",
+   "url": "https://www.youtube.com/watch?v=i_LwzRVP7bg",
+   "title": "Machine Learning for Everybody – Full Course",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "E-1xI85Zog8",
+   "url": "https://www.youtube.com/watch?v=E-1xI85Zog8",
+   "title": "MongoDB with Python Crash Course - Tutorial for Beginners",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "gtjxAH8uaP0",
+   "url": "https://www.youtube.com/watch?v=gtjxAH8uaP0",
+   "title": "Pandas & Python for Data Analysis by Example – Full Course for Beginners",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "cHYq1MRoyI0",
+   "url": "https://www.youtube.com/watch?v=cHYq1MRoyI0",
+   "title": "Pytest Tutorial – How to Test Python Code",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "0sOvCWFmrtA",
+   "url": "https://www.youtube.com/watch?v=0sOvCWFmrtA",
+   "title": "Python API Development - Comprehensive Course for Beginners",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "F5mRW0jo-U4",
+   "url": "https://www.youtube.com/watch?v=F5mRW0jo-U4",
+   "title": "Python Django Web Framework - Full Course for Beginners",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "bMknfKXIFA8",
+   "url": "https://www.youtube.com/watch?v=bMknfKXIFA8",
+   "title": "React Course - Beginner's Tutorial for React JavaScript Library [2022]",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "XCsS_NVAa1g",
+   "url": "https://www.youtube.com/watch?v=XCsS_NVAa1g",
+   "title": "Redis Course - In-Memory Database Tutorial",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "HXV3zeQKqGY",
+   "url": "https://www.youtube.com/watch?v=HXV3zeQKqGY",
+   "title": "SQL Tutorial - Full Database Course for Beginners",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "m8Icp_Cid5o",
+   "url": "https://www.youtube.com/watch?v=m8Icp_Cid5o",
+   "title": "System Design for Beginners Course",
+   "channel": "freeCodeCamp.org"
+  },
+  {
+   "id": "4HlNv1qpZFY",
+   "url": "https://www.youtube.com/watch?v=4HlNv1qpZFY",
+   "title": "Server-Sent Events Crash Course",
+   "channel": "Hussein Nasser"
+  },
+  {
+   "id": "F8NKVhkZZWI",
+   "url": "https://www.youtube.com/watch?v=F8NKVhkZZWI",
+   "title": "What are AI Agents?",
+   "channel": "IBM Technology"
+  },
+  {
+   "id": "xErwDaOc-Gs",
+   "url": "https://www.youtube.com/watch?v=xErwDaOc-Gs",
+   "title": "What is a Message Queue?",
+   "channel": "IBM Technology"
+  },
+  {
+   "id": "eur8dUO9mvE",
+   "url": "https://www.youtube.com/watch?v=eur8dUO9mvE",
+   "title": "What is MCP? Integrate AI Agents with Databases & APIs",
+   "channel": "IBM Technology"
+  },
+  {
+   "id": "T-D1OfcDW1M",
+   "url": "https://www.youtube.com/watch?v=T-D1OfcDW1M",
+   "title": "What is Retrieval-Augmented Generation (RAG)?",
+   "channel": "IBM Technology"
+  },
+  {
+   "id": "8aGhZQkoFbQ",
+   "url": "https://www.youtube.com/watch?v=8aGhZQkoFbQ",
+   "title": "What the heck is the event loop anyway? | Philip Roberts | JSConf EU",
+   "channel": "JSConf"
+  },
+  {
+   "id": "2uvysYbKdjM",
+   "url": "https://www.youtube.com/watch?v=2uvysYbKdjM",
+   "title": "Complete Python Pandas Data Science Tutorial! (2025 Updated Edition)",
+   "channel": "Keith Galli"
+  },
+  {
+   "id": "vmEHCJofslg",
+   "url": "https://www.youtube.com/watch?v=vmEHCJofslg",
+   "title": "Complete Python Pandas Data Science Tutorial! (Reading CSV/Excel files, Sorting, Filtering, Groupby)",
+   "channel": "Keith Galli"
+  },
+  {
+   "id": "eMOA1pPVUc4",
+   "url": "https://www.youtube.com/watch?v=eMOA1pPVUc4",
+   "title": "Solving real world data science tasks with Python Pandas!",
+   "channel": "Keith Galli"
+  },
+  {
+   "id": "eiC58R16hb8",
+   "url": "https://www.youtube.com/watch?v=eiC58R16hb8",
+   "title": "JavaScript Visualized - Event Loop, Web APIs, (Micro)task Queue",
+   "channel": "Lydia Hallie"
+  },
+  {
+   "id": "m_a0fN48Alw",
+   "url": "https://www.youtube.com/watch?v=m_a0fN48Alw",
+   "title": "Diagnose slow Python code. (Feat. async/await)",
+   "channel": "mCoding"
+  },
+  {
+   "id": "ftmdDlwMwwQ",
+   "url": "https://www.youtube.com/watch?v=ftmdDlwMwwQ",
+   "title": "Intro to async Python | Writing a Web Crawler",
+   "channel": "mCoding"
+  },
+  {
+   "id": "vBH6GRJ1REM",
+   "url": "https://www.youtube.com/watch?v=vBH6GRJ1REM",
+   "title": "Python dataclasses will save you HOURS, also featuring attrs",
+   "channel": "mCoding"
+  },
+  {
+   "id": "s7AvT7cGdSo",
+   "url": "https://www.youtube.com/watch?v=s7AvT7cGdSo",
+   "title": "Backtracking: Permutations - Leetcode 46 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "s4DPM8ct1pI",
+   "url": "https://www.youtube.com/watch?v=s4DPM8ct1pI",
+   "title": "Binary Search - Leetcode 704 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "6ZnyEApgFYg",
+   "url": "https://www.youtube.com/watch?v=6ZnyEApgFYg",
+   "title": "Binary Tree Level Order Traversal - BFS - Leetcode 102",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "Y0lT9Fck7qI",
+   "url": "https://www.youtube.com/watch?v=Y0lT9Fck7qI",
+   "title": "Climbing Stairs - Dynamic Programming - Leetcode 70 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "GBKI9VSKdGg",
+   "url": "https://www.youtube.com/watch?v=GBKI9VSKdGg",
+   "title": "Combination Sum - Backtracking - Leetcode 39 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "3OamzN90kPg",
+   "url": "https://www.youtube.com/watch?v=3OamzN90kPg",
+   "title": "Contains Duplicate - Leetcode 217 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "EgI5nU9etnU",
+   "url": "https://www.youtube.com/watch?v=EgI5nU9etnU",
+   "title": "Course Schedule - Graph Adjacency List - Leetcode 207",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "cTBiBSnjO3c",
+   "url": "https://www.youtube.com/watch?v=cTBiBSnjO3c",
+   "title": "Daily Temperatures - Monotonic Stack - Leetcode 739 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "XYi2-LPrwm4",
+   "url": "https://www.youtube.com/watch?v=XYi2-LPrwm4",
+   "title": "Edit Distance - Dynamic Programming - Leetcode 72 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "73r3KWiEvyk",
+   "url": "https://www.youtube.com/watch?v=73r3KWiEvyk",
+   "title": "House Robber -  Leetcode 198 - Python Dynamic Programming",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "cjWnW0hdF1Y",
+   "url": "https://www.youtube.com/watch?v=cjWnW0hdF1Y",
+   "title": "Longest Increasing Subsequence - Dynamic Programming - Leetcode 300",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "wiGpQwVHdE0",
+   "url": "https://www.youtube.com/watch?v=wiGpQwVHdE0",
+   "title": "Longest Substring Without Repeating Characters - Leetcode 3 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "hTM3phVI6YQ",
+   "url": "https://www.youtube.com/watch?v=hTM3phVI6YQ",
+   "title": "Maximum Depth of Binary Tree - 3 Solutions - Leetcode 104 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "XIdigk956u0",
+   "url": "https://www.youtube.com/watch?v=XIdigk956u0",
+   "title": "Merge Two Sorted Lists - Leetcode 21 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "pV2kpPD66nE",
+   "url": "https://www.youtube.com/watch?v=pV2kpPD66nE",
+   "title": "NUMBER OF ISLANDS - Leetcode 200 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "FXWRE67PLL0",
+   "url": "https://www.youtube.com/watch?v=FXWRE67PLL0",
+   "title": "Redundant Connection - Union Find - Leetcode 684 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "G0_I-ZF0S38",
+   "url": "https://www.youtube.com/watch?v=G0_I-ZF0S38",
+   "title": "Reverse Linked List - Iterative AND Recursive - Leetcode 206 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "REOH22Xwdkk",
+   "url": "https://www.youtube.com/watch?v=REOH22Xwdkk",
+   "title": "Subsets - Backtracking - Leetcode 78",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "YPTqKIgVk-k",
+   "url": "https://www.youtube.com/watch?v=YPTqKIgVk-k",
+   "title": "Top K Frequent Elements - Bucket Sort - Leetcode 347 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "KLlXCFG5TnA",
+   "url": "https://www.youtube.com/watch?v=KLlXCFG5TnA",
+   "title": "Two Sum - Leetcode 1 - HashMap - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "9UtInBqnCgA",
+   "url": "https://www.youtube.com/watch?v=9UtInBqnCgA",
+   "title": "Valid Anagram - Leetcode 242 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "jJXJ16kPFWg",
+   "url": "https://www.youtube.com/watch?v=jJXJ16kPFWg",
+   "title": "Valid Palindrome - Leetcode 125 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "WTzjTskDFMg",
+   "url": "https://www.youtube.com/watch?v=WTzjTskDFMg",
+   "title": "Valid Parentheses - Stack - Leetcode 20 - Python",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "s6ATEkipzow",
+   "url": "https://www.youtube.com/watch?v=s6ATEkipzow",
+   "title": "Validate Binary Search Tree - Depth First Search - Leetcode 98",
+   "channel": "NeetCode"
+  },
+  {
+   "id": "gd7BXuUQ91w",
+   "url": "https://www.youtube.com/watch?v=gd7BXuUQ91w",
+   "title": "60 Linux Commands you NEED to know (in 10 minutes)",
+   "channel": "NetworkChuck"
+  },
+  {
+   "id": "996OiexHze0",
+   "url": "https://www.youtube.com/watch?v=996OiexHze0",
+   "title": "OAuth 2.0 and OpenID Connect (in plain English)",
+   "channel": "OktaDev"
+  },
+  {
+   "id": "XIdQ6gO3Anc",
+   "url": "https://www.youtube.com/watch?v=XIdQ6gO3Anc",
+   "title": "Pydantic Tutorial • Solving Python's Biggest Problem",
+   "channel": "pixegami"
+  },
+  {
+   "id": "iWS9ogMPOI0",
+   "url": "https://www.youtube.com/watch?v=iWS9ogMPOI0",
+   "title": "Python FastAPI Tutorial: Build a REST API in 15 Minutes",
+   "channel": "pixegami"
+  },
+  {
+   "id": "pTFZFxd4hOI",
+   "url": "https://www.youtube.com/watch?v=pTFZFxd4hOI",
+   "title": "Docker Tutorial for Beginners",
+   "channel": "Programming with Mosh"
+  },
+  {
+   "id": "8JJ101D3knE",
+   "url": "https://www.youtube.com/watch?v=8JJ101D3knE",
+   "title": "Git Tutorial for Beginners: Learn Git in 1 Hour",
+   "channel": "Programming with Mosh"
+  },
+  {
+   "id": "W6NZfCO5SIk",
+   "url": "https://www.youtube.com/watch?v=W6NZfCO5SIk",
+   "title": "JavaScript Course for Beginners – Your First Step to Web Development",
+   "channel": "Programming with Mosh"
+  },
+  {
+   "id": "_uQrJ0TkZlc",
+   "url": "https://www.youtube.com/watch?v=_uQrJ0TkZlc",
+   "title": "Python Full Course for Beginners",
+   "channel": "Programming with Mosh"
+  },
+  {
+   "id": "SqcY0GlETPk",
+   "url": "https://www.youtube.com/watch?v=SqcY0GlETPk",
+   "title": "React Tutorial for Beginners",
+   "channel": "Programming with Mosh"
+  },
+  {
+   "id": "7S_tz1z_5bA",
+   "url": "https://www.youtube.com/watch?v=7S_tz1z_5bA",
+   "title": "SQL Course for Beginners [Full Course]",
+   "channel": "Programming with Mosh"
+  },
+  {
+   "id": "d56mG7DezGs",
+   "url": "https://www.youtube.com/watch?v=d56mG7DezGs",
+   "title": "TypeScript Tutorial for Beginners",
+   "channel": "Programming with Mosh"
+  },
+  {
+   "id": "aywZrzNaKjs",
+   "url": "https://www.youtube.com/watch?v=aywZrzNaKjs",
+   "title": "LangChain Explained in 13 Minutes | QuickStart Tutorial for Beginners",
+   "channel": "Rabbitmetrics"
+  },
+  {
+   "id": "9yeOJ0ZMUYw",
+   "url": "https://www.youtube.com/watch?v=9yeOJ0ZMUYw",
+   "title": "SQL Joins Explained  |¦| Joins in SQL |¦| SQL Tutorial",
+   "channel": "Socratica"
+  },
+  {
+   "id": "Xz0x-8-cgaQ",
+   "url": "https://www.youtube.com/watch?v=Xz0x-8-cgaQ",
+   "title": "Bootstrapping Main Ideas!!!",
+   "channel": "StatQuest with Josh Starmer"
+  },
+  {
+   "id": "TqOeMYtOc1w",
+   "url": "https://www.youtube.com/watch?v=TqOeMYtOc1w",
+   "title": "Confidence Intervals, Clearly Explained!!!",
+   "channel": "StatQuest with Josh Starmer"
+  },
+  {
+   "id": "EuBBz3bI-aA",
+   "url": "https://www.youtube.com/watch?v=EuBBz3bI-aA",
+   "title": "Machine Learning Fundamentals: Bias and Variance",
+   "channel": "StatQuest with Josh Starmer"
+  },
+  {
+   "id": "vP06aMoz4v8",
+   "url": "https://www.youtube.com/watch?v=vP06aMoz4v8",
+   "title": "Machine Learning Fundamentals: Sensitivity and Specificity",
+   "channel": "StatQuest with Josh Starmer"
+  },
+  {
+   "id": "Kdsp6soqA7o",
+   "url": "https://www.youtube.com/watch?v=Kdsp6soqA7o",
+   "title": "Machine Learning Fundamentals: The Confusion Matrix",
+   "channel": "StatQuest with Josh Starmer"
+  },
+  {
+   "id": "xZ_z8KWkhXE",
+   "url": "https://www.youtube.com/watch?v=xZ_z8KWkhXE",
+   "title": "Pearson's Correlation, Clearly Explained!!!",
+   "channel": "StatQuest with Josh Starmer"
+  },
+  {
+   "id": "4jRBRDbJemM",
+   "url": "https://www.youtube.com/watch?v=4jRBRDbJemM",
+   "title": "ROC and AUC, Clearly Explained!",
+   "channel": "StatQuest with Josh Starmer"
+  },
+  {
+   "id": "viZrOnJclY0",
+   "url": "https://www.youtube.com/watch?v=viZrOnJclY0",
+   "title": "Word Embedding and Word2Vec, Clearly Explained!!!",
+   "channel": "StatQuest with Josh Starmer"
+  },
+  {
+   "id": "t5Bo1Je9EmE",
+   "url": "https://www.youtube.com/watch?v=t5Bo1Je9EmE",
+   "title": "Python Asynchronous Programming - AsyncIO & Async/Await",
+   "channel": "Tech With Tim"
+  },
+  {
+   "id": "MVIcrmeV_6c",
+   "url": "https://www.youtube.com/watch?v=MVIcrmeV_6c",
+   "title": "Docker Compose Tutorial - Docker in Practice || Docker Tutorial 9",
+   "channel": "TechWorld with Nana"
+  },
+  {
+   "id": "3c-iBn73dDE",
+   "url": "https://www.youtube.com/watch?v=3c-iBn73dDE",
+   "title": "Docker Tutorial for Beginners [FULL COURSE in 3 Hours]",
+   "channel": "TechWorld with Nana"
+  },
+  {
+   "id": "R8_veQiYBjI",
+   "url": "https://www.youtube.com/watch?v=R8_veQiYBjI",
+   "title": "GitHub Actions Tutorial - Basic Concepts and CI/CD Pipeline with Docker",
+   "channel": "TechWorld with Nana"
+  },
+  {
+   "id": "X48VuDVv0do",
+   "url": "https://www.youtube.com/watch?v=X48VuDVv0do",
+   "title": "Kubernetes Tutorial for Beginners [FULL COURSE in 4 Hours]",
+   "channel": "TechWorld with Nana"
+  },
+  {
+   "id": "SXwC9fSwct8",
+   "url": "https://www.youtube.com/watch?v=SXwC9fSwct8",
+   "title": "Ultimate Docker Compose Tutorial",
+   "channel": "TechWorld with Nana"
+  },
+  {
+   "id": "iYM2zFP3Zn0",
+   "url": "https://www.youtube.com/watch?v=iYM2zFP3Zn0",
+   "title": "HTTP Crash Course & Exploration",
+   "channel": "Traversy Media"
+  },
+  {
+   "id": "Y6KDk5iyrYE",
+   "url": "https://www.youtube.com/watch?v=Y6KDk5iyrYE",
+   "title": "Next.js 13 Crash Course | App Directory, React Server Components & More",
+   "channel": "Traversy Media"
+  },
+  {
+   "id": "LDB4uaJ87e0",
+   "url": "https://www.youtube.com/watch?v=LDB4uaJ87e0",
+   "title": "React Crash Course",
+   "channel": "Traversy Media"
+  },
+  {
+   "id": "UBOj6rqRUME",
+   "url": "https://www.youtube.com/watch?v=UBOj6rqRUME",
+   "title": "Tailwind CSS Crash Course",
+   "channel": "Traversy Media"
+  },
+  {
+   "id": "R8rmfD9Y5-c",
+   "url": "https://www.youtube.com/watch?v=R8rmfD9Y5-c",
+   "title": "8 Must Know JavaScript Array Methods",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "FgnxcUQ5vho",
+   "url": "https://www.youtube.com/watch?v=FgnxcUQ5vho",
+   "title": "Introduction To Testing In JavaScript With Jest",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "cRHQNNcYf6s",
+   "url": "https://www.youtube.com/watch?v=cRHQNNcYf6s",
+   "title": "JavaScript ES6 Modules",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "DHvZLI7Db8E",
+   "url": "https://www.youtube.com/watch?v=DHvZLI7Db8E",
+   "title": "JavaScript Promises In 10 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "6ThXsUwLWvc",
+   "url": "https://www.youtube.com/watch?v=6ThXsUwLWvc",
+   "title": "Learn Custom Hooks In 10 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "cuEtnrL9-H0",
+   "url": "https://www.youtube.com/watch?v=cuEtnrL9-H0",
+   "title": "Learn Fetch API In 6 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "r8Dg0KVnfMA",
+   "url": "https://www.youtube.com/watch?v=r8Dg0KVnfMA",
+   "title": "Learn React Query In 50 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "Ul3y1LXxzdU",
+   "url": "https://www.youtube.com/watch?v=Ul3y1LXxzdU",
+   "title": "Learn React Router v6 In 45 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "Rh3tobg7hEo",
+   "url": "https://www.youtube.com/watch?v=Rh3tobg7hEo",
+   "title": "Learn React With This One Project",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "p3qvj9hO_Bo",
+   "url": "https://www.youtube.com/watch?v=p3qvj9hO_Bo",
+   "title": "Learn SQL In 60 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "_AyFP5s69N4",
+   "url": "https://www.youtube.com/watch?v=_AyFP5s69N4",
+   "title": "Learn useCallback In 8 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "5LrDIWkK_Bc",
+   "url": "https://www.youtube.com/watch?v=5LrDIWkK_Bc",
+   "title": "Learn useContext In 13 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "0ZJgIjIuY7U",
+   "url": "https://www.youtube.com/watch?v=0ZJgIjIuY7U",
+   "title": "Learn useEffect In 13 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "THL1OPn72vo",
+   "url": "https://www.youtube.com/watch?v=THL1OPn72vo",
+   "title": "Learn useMemo In 10 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "kK_Wqx3RnHk",
+   "url": "https://www.youtube.com/watch?v=kK_Wqx3RnHk",
+   "title": "Learn useReducer In 20 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "t2ypzz6gJm0",
+   "url": "https://www.youtube.com/watch?v=t2ypzz6gJm0",
+   "title": "Learn useRef in 11 Minutes",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "O6P86uwfdR0",
+   "url": "https://www.youtube.com/watch?v=O6P86uwfdR0",
+   "title": "Learn useState In 15 Minutes - React Hooks Explained",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "ofme2o29ngU",
+   "url": "https://www.youtube.com/watch?v=ofme2o29ngU",
+   "title": "MongoDB Crash Course",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "jgpVdJB2sKQ",
+   "url": "https://www.youtube.com/watch?v=jgpVdJB2sKQ",
+   "title": "Redis Crash Course",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "7Q17ubqLfaM",
+   "url": "https://www.youtube.com/watch?v=7Q17ubqLfaM",
+   "title": "What Is JWT and Why Should You Use JWT",
+   "channel": "Web Dev Simplified"
+  },
+  {
+   "id": "NIq3qLaHCIs",
+   "url": "https://www.youtube.com/watch?v=NIq3qLaHCIs",
+   "title": "Why Is Array/Object Destructuring So Useful And How To Use It",
+   "channel": "Web Dev Simplified"
+  }
+ ]
+}
