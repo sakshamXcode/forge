@@ -25,7 +25,17 @@ export function md(text) {
 }
 export function highlight(root = document) {
   if (!window.hljs) return;
-  root.querySelectorAll('pre code:not(.hljs)').forEach((el) => { try { window.hljs.highlightElement(el); } catch { /* ignore */ } });
+  root.querySelectorAll('pre code:not(.hljs)').forEach((el) => {
+    try { window.hljs.highlightElement(el); } catch { /* ignore */ }
+    const pre = el.parentElement;
+    if (pre && !pre.querySelector('.copy')) {
+      const b = document.createElement('button');
+      b.className = 'btn sm copy';
+      b.textContent = 'Copy';
+      b.onclick = () => { navigator.clipboard.writeText(el.innerText); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1200); };
+      pre.appendChild(b);
+    }
+  });
 }
 export function setMd(el, text) {
   el.innerHTML = md(text);
@@ -82,20 +92,58 @@ export function statusPill(t) {
 
 export const TRACK_LABEL = { python: 'PYTHON', react: 'REACT / TS', stack: 'STACK', career: 'CAREER' }; // overridden by programme track_labels
 
+// ---------------- icons (Lucide-style, inline) ----------------
+const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+export const ICONS = {
+  today: I('<path d="M3 12h4l3-8 4 16 3-8h4"/>'),
+  learn: I('<path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>'),
+  build: I('<path d="m14.7 6.3 3 3"/><path d="M5 19 16.5 7.5a2.1 2.1 0 0 0-3-3L2 16v3z"/><path d="M14 20h8"/>'),
+  assess: I('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'),
+  plan: I('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+  code: I('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7.5 11 16M16 7.5 13 16M8.5 6h7"/>'),
+  mentor: I('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+  search: I('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+  cal: I('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+  clock: I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  flame: I('<path d="M12 2s5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 1-3.5S9 11 11 11c0-4 1-9 1-9z"/>'),
+  logo: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4 4 14l6 6 10-10"/><path d="m14 4 6 6"/><path d="M3 21l4-4"/></svg>',
+  arrow: I('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  timer: I('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>'),
+};
+
+const NAV = [
+  ['Practice', [['/', 'Today', 'today'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess']]],
+  ['Project', [['/plan', 'Plan', 'plan'], ['/codemap', 'Code Map', 'code']]],
+  ['Mentor', [['/admin', 'Mentor & Admin', 'mentor']]],
+];
+
 let timerTick = null;
+let shellState = null;
 export async function renderNav(active) {
-  const links = [['/', 'Today'], ['/learn', 'Learn'], ['/build', 'Build'], ['/assess', 'Assess'], ['/plan', 'Plan'], ['/admin', 'Mentor & Admin']];
-  const bar = document.createElement('header');
-  bar.className = 'topbar';
-  bar.innerHTML = `<div class="inner">
-    <a class="brand" href="/"><span class="logo">⚒</span>FORGE<span class="faint small" style="font-weight:600" id="brandSub"></span></a>
-    <nav class="nav">${links.map(([h, l]) => `<a href="${h}" class="${active === h ? 'active' : ''}">${l}</a>`).join('')}</nav>
-    <div class="topstat" id="topstat"><span class="faint">loading…</span></div></div>`;
-  document.body.prepend(bar);
+  document.body.classList.add('has-shell');
+  const side = document.createElement('aside');
+  side.className = 'sidebar';
+  side.innerHTML = `<a class="brand" href="/"><span class="logo">${ICONS.logo}</span>Forge <small id="brandSub"></small></a>
+    <button class="search-btn" id="openCmdk">${ICONS.search}<span>Search or jump…</span><kbd>Ctrl K</kbd></button>
+    ${NAV.map(([g, items]) => `<div class="nav-label">${g}</div>${items.map(([h, l, ic]) => `<a class="nav-item ${active === h ? 'active' : ''}" href="${h}">${ICONS[ic]}<span>${l}</span></a>`).join('')}`).join('')}
+    <div class="side-card" id="sideCard"><div class="skeleton" style="height:58px"></div></div>
+    <div class="side-foot"><div class="tiny faint" id="sideFoot">127.0.0.1 · local only</div></div>`;
+  const head = document.createElement('div');
+  head.className = 'pagehead';
+  const title = NAV.flatMap(([, i]) => i).find(([h]) => h === active)?.[1] || '';
+  head.innerHTML = `<div class="crumbs"><span id="progName">Forge</span><span>/</span><b>${title}</b></div><div class="topstat" id="topstat"><span class="skeleton" style="width:220px;height:24px;display:inline-block"></span></div>`;
+  document.body.prepend(side);
+  const main = document.querySelector('main');
+  const col = document.createElement('div');
+  col.style.minWidth = '0';
+  main.parentNode.insertBefore(col, main);
+  col.append(head, main);
+  side.querySelector('#openCmdk').onclick = () => openPalette();
   try {
     const s = await api.get('/api/state');
     if (!s.setupComplete && location.pathname !== '/setup') { location.href = '/setup'; return new Promise(() => {}); }
     if (s.program?.trackLabels) Object.assign(TRACK_LABEL, Object.fromEntries(Object.entries(s.program.trackLabels).map(([k, v]) => [k, String(v).toUpperCase()])));
+    shellState = s;
     paintTop(s);
     return s;
   } catch (e) {
@@ -105,15 +153,24 @@ export async function renderNav(active) {
 }
 
 export function paintTop(s) {
+  shellState = s;
   const sub = document.getElementById('brandSub');
-  if (sub) sub.textContent = s.total || '';
+  if (sub) sub.textContent = s.total ? `${s.total}` : '';
+  const pn = document.getElementById('progName');
+  if (pn && s.program?.name) pn.textContent = s.program.name;
+  const card = document.getElementById('sideCard');
+  if (card) {
+    const pct = s.total ? s.completed / s.total : 0;
+    card.innerHTML = `<div class="row between"><span class="tiny faint">PROGRESS</span><span class="tiny faint">${Math.round(pct * 100)}%</span></div>
+      <div class="row" style="align-items:baseline;gap:6px;margin:4px 0 8px"><span class="big">${s.completed}</span><span class="faint small">/ ${s.total} days</span></div>
+      <div class="bar"><i style="width:${pct * 100}%"></i></div>
+      <div class="row between tiny" style="margin-top:9px"><span class="muted">${ICONS.flame.replace('<svg', '<svg style="width:13px;height:13px;vertical-align:-2px;color:var(--accent)"')} ${s.streak} day streak</span><span class="faint">${s.today.projectedFinish ? `ends ${fmtDate(s.today.projectedFinish)}` : ''}</span></div>`;
+  }
   const el = document.getElementById('topstat');
   if (!el) return;
-  el.innerHTML = `
-    <span class="pill warn">Day ${s.currentDay}/${s.total}</span>
+  el.innerHTML = `<span class="pill warn plain">Day ${s.currentDay} of ${s.total}</span>
     ${statusPill(s.today)}
-    ${s.streak ? `<span class="pill" title="days in a row you hit the target">🔥 ${s.streak}</span>` : ''}
-    <button class="btn sm ${s.timer.running ? 'teal' : 'ghost'}" id="timerBtn" title="Focus timer">⏱ <span id="timerVal">${fmtMs(s.timer.todayMs)}</span></button>`;
+    <button class="btn sm ${s.timer.running ? 'teal' : ''}" id="timerBtn" title="Focus timer - tracks your study time">${ICONS.timer.replace('<svg', '<svg style="width:14px;height:14px"')}<span id="timerVal">${fmtMs(s.timer.todayMs)}</span></button>`;
   const btn = document.getElementById('timerBtn');
   btn.onclick = async () => {
     const t = await api.post('/api/timer', { action: s.timer.running ? 'stop' : 'start' });
@@ -129,27 +186,175 @@ export function paintTop(s) {
   }
 }
 
+// ---------------- command palette (Ctrl/Cmd + K) ----------------
+function openPalette() {
+  if (document.querySelector('.cmdk-back')) return;
+  const s = shellState;
+  const items = [
+    ...NAV.flatMap(([g, list]) => list.map(([h, l, ic]) => ({ group: 'Go to', label: l, icon: ic, run: () => { location.href = h; } }))),
+    ...(s ? Array.from({ length: Math.min(s.total, s.currentDay + 2) }, (_, i) => i + 1).reverse().map((d) => ({ group: 'Days', label: `Day ${d}${d === s.currentDay ? ' · current' : d > s.currentDay ? ' · preview' : ''}`, icon: 'learn', hint: 'lessons', run: () => { location.href = `/learn?day=${d}`; } })) : []),
+    { group: 'Actions', label: 'Run build checks', icon: 'build', run: () => { location.href = '/build'; } },
+    { group: 'Actions', label: 'Start the next assessment round', icon: 'assess', run: () => { location.href = '/assess'; } },
+    { group: 'Actions', label: 'Ask the mentor…', icon: 'mentor', run: () => { location.href = '/admin'; } },
+    { group: 'Actions', label: 'Toggle focus timer', icon: 'clock', run: () => document.getElementById('timerBtn')?.click() },
+  ];
+  const back = document.createElement('div');
+  back.className = 'cmdk-back';
+  back.innerHTML = `<div class="cmdk"><input placeholder="Search pages, days and actions…" autofocus><div class="list"></div></div>`;
+  document.body.appendChild(back);
+  const input = back.querySelector('input');
+  const list = back.querySelector('.list');
+  let sel = 0;
+  let shown = items;
+  const paint = () => {
+    const q = input.value.trim().toLowerCase();
+    shown = items.filter((x) => !q || x.label.toLowerCase().includes(q) || x.group.toLowerCase().includes(q)).slice(0, 40);
+    sel = Math.min(sel, Math.max(0, shown.length - 1));
+    let g = '';
+    list.innerHTML = shown.map((x, i) => `${x.group !== g ? `<div class="grp">${(g = x.group)}</div>` : ''}<div class="it ${i === sel ? 'on' : ''}" data-i="${i}">${ICONS[x.icon] || ''}<span>${esc(x.label)}</span>${x.hint ? `<span class="hint">${x.hint}</span>` : ''}</div>`).join('') || '<div class="it faint">No matches</div>';
+    list.querySelectorAll('.it[data-i]').forEach((el) => { el.onclick = () => { close(); shown[Number(el.dataset.i)].run(); }; });
+  };
+  const close = () => back.remove();
+  back.onclick = (e) => { if (e.target === back) close(); };
+  input.onkeydown = (e) => {
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowDown') { sel = Math.min(shown.length - 1, sel + 1); paint(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); paint(); e.preventDefault(); }
+    else if (e.key === 'Enter' && shown[sel]) { close(); shown[sel].run(); }
+  };
+  input.oninput = () => { sel = 0; paint(); };
+  paint();
+  input.focus();
+}
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); } });
+
+// ---------------- custom date & time pickers (replace native inputs automatically) ----------------
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function closePops(except) { document.querySelectorAll('.picker.open').forEach((p) => { if (p !== except) { p.classList.remove('open'); p.querySelector('.pop')?.remove(); } }); }
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('.picker')) closePops(); });
+
+function enhanceDate(input) {
+  const wrap = document.createElement('span');
+  wrap.className = 'picker';
+  input.parentNode.insertBefore(wrap, input);
+  input.type = 'hidden';
+  wrap.appendChild(input);
+  const trig = document.createElement('button');
+  trig.type = 'button';
+  trig.className = 'trigger';
+  wrap.prepend(trig);
+  const label = () => {
+    trig.innerHTML = `${ICONS.cal}${input.value ? `<span>${new Date(`${input.value}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>` : '<span class="ph">Pick a date</span>'}`;
+  };
+  label();
+  let view = input.value ? new Date(`${input.value}T12:00:00`) : new Date();
+  trig.onclick = () => {
+    if (wrap.classList.contains('open')) { closePops(); return; }
+    closePops(wrap);
+    wrap.classList.add('open');
+    view = input.value ? new Date(`${input.value}T12:00:00`) : new Date();
+    const pop = document.createElement('div');
+    pop.className = 'pop cal';
+    wrap.appendChild(pop);
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const draw = () => {
+      const y = view.getFullYear();
+      const m = view.getMonth();
+      const first = new Date(y, m, 1);
+      const start = new Date(y, m, 1 - ((first.getDay() + 6) % 7));
+      const todayIso = iso(new Date());
+      let cells = '';
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        const v = iso(d);
+        cells += `<button type="button" data-v="${v}" class="${d.getMonth() !== m ? 'out' : ''} ${v === todayIso ? 'today' : ''} ${v === input.value ? 'sel' : ''}">${d.getDate()}</button>`;
+      }
+      pop.innerHTML = `<div class="cal-head"><button type="button" data-nav="-1">‹</button><span>${MONTHS[m]} ${y}</span><button type="button" data-nav="1">›</button></div>
+        <div class="cal-grid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => `<span class="dow">${d}</span>`).join('')}${cells}</div>
+        <div class="cal-foot"><button type="button" class="btn sm ghost" data-clear>Clear</button><button type="button" class="btn sm" data-today>Today</button></div>`;
+      pop.querySelectorAll('[data-nav]').forEach((b) => { b.onclick = () => { view = new Date(y, m + Number(b.dataset.nav), 1); draw(); }; });
+      pop.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => set(b.dataset.v); });
+      pop.querySelector('[data-today]').onclick = () => set(iso(new Date()));
+      pop.querySelector('[data-clear]').onclick = () => set('');
+    };
+    const set = (v) => { input.value = v; label(); closePops(); input.dispatchEvent(new Event('change', { bubbles: true })); };
+    draw();
+  };
+  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  Object.defineProperty(input, 'value', { get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); label(); }, configurable: true });
+}
+
+function enhanceTime(input) {
+  const wrap = document.createElement('span');
+  wrap.className = 'picker';
+  wrap.style.minWidth = '130px';
+  input.parentNode.insertBefore(wrap, input);
+  input.type = 'hidden';
+  wrap.appendChild(input);
+  const trig = document.createElement('button');
+  trig.type = 'button';
+  trig.className = 'trigger';
+  wrap.prepend(trig);
+  const fmt12 = (v) => { if (!v) return ''; const [h, m] = v.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  const label = () => { trig.innerHTML = `${ICONS.clock}${input.value ? `<span class="mono">${fmt12(input.value)}</span>` : '<span class="ph">--:--</span>'}`; };
+  label();
+  trig.onclick = () => {
+    if (wrap.classList.contains('open')) { closePops(); return; }
+    closePops(wrap);
+    wrap.classList.add('open');
+    const [h0, m0] = (input.value || '09:00').split(':').map(Number);
+    let h = h0;
+    let m = m0;
+    const pop = document.createElement('div');
+    pop.className = 'pop';
+    wrap.appendChild(pop);
+    const draw = () => {
+      pop.innerHTML = `<div class="time-pop"><div class="time-col"><div class="lbl">HOUR</div>${Array.from({ length: 24 }, (_, i) => `<button type="button" data-h="${i}" class="${i === h ? 'sel' : ''}">${String(i).padStart(2, '0')}</button>`).join('')}</div>
+        <div class="time-col"><div class="lbl">MIN</div>${Array.from({ length: 12 }, (_, i) => i * 5).concat(m % 5 ? [m] : []).sort((a, b) => a - b).map((i) => `<button type="button" data-m="${i}" class="${i === m ? 'sel' : ''}">${String(i).padStart(2, '0')}</button>`).join('')}</div></div>
+        <div class="cal-foot"><span class="tiny faint" style="align-self:center">${fmt12(`${h}:${m}`)}</span><button type="button" class="btn sm primary" data-ok>Set</button></div>`;
+      pop.querySelectorAll('[data-h]').forEach((b) => { b.onclick = () => { h = Number(b.dataset.h); draw(); }; });
+      pop.querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { m = Number(b.dataset.m); draw(); }; });
+      pop.querySelector('[data-ok]').onclick = () => { input.value = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; label(); closePops(); input.dispatchEvent(new Event('change', { bubbles: true })); };
+      pop.querySelector('.time-col .sel')?.scrollIntoView({ block: 'center' });
+    };
+    draw();
+  };
+  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  Object.defineProperty(input, 'value', { get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); label(); }, configurable: true });
+}
+
+function enhance(root = document) {
+  root.querySelectorAll?.('input[type=date]:not([data-native])').forEach(enhanceDate);
+  root.querySelectorAll?.('input[type=time]:not([data-native])').forEach(enhanceTime);
+}
+new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) enhance(n); }).observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener('DOMContentLoaded', () => enhance());
+
 export function ytThumb(url) {
   const m = String(url).match(/[?&]v=([\w-]{11})/) || String(url).match(/youtu\.be\/([\w-]{11})/);
   return m ? `https://i.ytimg.com/vi/${m[1]}/mqdefault.jpg` : null;
 }
 
-export function ring(pct, size = 64, color = 'var(--fire)') {
-  const r = (size - 8) / 2;
+export function ring(pct, size = 64, color = 'var(--accent)') {
+  const r = (size - 7) / 2;
   const c = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(1, pct));
   return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#1f2937" stroke-width="7"/>
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round"
-      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.max(0, Math.min(1, pct)))}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
-    <text x="50%" y="54%" text-anchor="middle" fill="#e6edf7" font-size="${size / 4.4}" font-weight="800" font-family="Segoe UI">${Math.round(pct * 100)}%</text></svg>`;
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="5"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"
+      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})" style="transition:stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1)"/>
+    <text x="50%" y="55%" text-anchor="middle" fill="#f4f5f6" font-size="${size / 4.6}" font-weight="700" font-family="Inter, sans-serif">${Math.round(p * 100)}%</text></svg>`;
 }
 
 export function daySelector(current, n, onPick) {
+  const total = shellState?.total || 84;
+  const last = Math.min(total, current + 2);
   const wrap = document.createElement('div');
   wrap.className = 'row';
-  wrap.innerHTML = `<button class="btn sm" id="dPrev" ${n <= 1 ? 'disabled' : ''}>← ${n > 1 ? `Day ${n - 1}` : 'Prev'}</button>
-    <select id="dSel">${Array.from({ length: Math.min(84, current + 2) }, (_, i) => i + 1).map((d) => `<option value="${d}" ${d === n ? 'selected' : ''}>Day ${d}${d === current ? ' (current)' : d > current ? ' (preview)' : ''}</option>`).join('')}</select>
-    <button class="btn sm" id="dNext" ${n >= Math.min(84, current + 2) ? 'disabled' : ''}>Day ${n + 1} →</button>`;
+  wrap.style.gap = '6px';
+  wrap.innerHTML = `<button class="btn sm" id="dPrev" ${n <= 1 ? 'disabled' : ''}>‹</button>
+    <select id="dSel" style="height:28px;font-size:.8rem">${Array.from({ length: last }, (_, i) => i + 1).map((d) => `<option value="${d}" ${d === n ? 'selected' : ''}>Day ${d}${d === current ? ' · current' : d > current ? ' · preview' : ''}</option>`).join('')}</select>
+    <button class="btn sm" id="dNext" ${n >= last ? 'disabled' : ''}>›</button>`;
   wrap.querySelector('#dPrev').onclick = () => onPick(n - 1);
   wrap.querySelector('#dNext').onclick = () => onPick(n + 1);
   wrap.querySelector('#dSel').onchange = (e) => onPick(Number(e.target.value));

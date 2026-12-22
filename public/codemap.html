@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · Code Map</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/vendor/hljs.css">
+<script src="/vendor/hljs.js"></script>
+</head>
+<body>
+<main id="app"><p class="muted">Loading…</p></main>
+<script type="module">
+import { api, renderNav, esc, toast, highlight } from '/app.js';
+
+await renderNav('/codemap');
+const app = document.getElementById('app');
+const data = await api.get('/api/codemap');
+const COLORS = { py: '#5ea2ff', ts: '#35d0b6', test: '#8b7cff', mission: '#f5c451' };
+let filter = 'app';
+let selected = null;
+let query = '';
+
+if (data.missing || !data.nodes.length) {
+  app.innerHTML = `<div class="card hero" style="text-align:center;padding:56px 24px">
+    <div class="eyebrow">Code Map</div><h1>Your code map appears as you build</h1>
+    <p class="muted" style="max-width:560px;margin:8px auto 18px">Every file you add to <span class="mono">${esc(data.repo || 'your project')}</span> shows up here with its functions and the files it imports, so you can see how data flows through the product. Today's mission files are highlighted.</p>
+    <a class="btn primary" href="/build">Open today's mission →</a></div>`;
+  throw new Error('empty');
+}
+
+const byId = new Map(data.nodes.map((n) => [n.id, n]));
+const visible = () => data.nodes.filter((n) => (filter === 'all' || (filter === 'app' ? !n.test : n.test)) && (!query || n.id.toLowerCase().includes(query)));
+
+app.innerHTML = `
+  <div class="row between" style="margin-bottom:14px">
+    <div><div class="eyebrow">Code Map · day ${data.day}</div><h1 style="margin:2px 0">How your code fits together</h1>
+      <div class="muted small">${data.stats.files} files · ${data.stats.edges} import links · ${data.stats.lines.toLocaleString()} lines · arrows point from a file to what it uses</div></div>
+    <div class="row"><input id="q" placeholder="Filter files…" style="width:200px"><div class="seg" id="seg"><button data-f="app" class="on">App</button><button data-f="test">Tests</button><button data-f="all">All</button></div></div>
+  </div>
+  <div class="legend" style="margin-bottom:10px"><span><i style="background:${COLORS.py}"></i>Python</span><span><i style="background:${COLORS.ts}"></i>TypeScript / JS</span><span><i style="background:${COLORS.test}"></i>Test</span><span><i style="border:1.5px dashed ${COLORS.mission}"></i>Today's mission</span><span class="faint">scroll to zoom · drag to pan · click a file</span></div>
+  <div class="cmap">
+    <div class="pane tree" id="tree"></div>
+    <div class="pane" style="position:relative"><svg class="graph" id="g"><g id="vp"></g></svg>
+      <div class="row" style="position:absolute;right:10px;bottom:10px;gap:6px"><button class="btn sm" id="zin">+</button><button class="btn sm" id="zout">−</button><button class="btn sm" id="fit">Fit</button></div></div>
+    <div class="pane" id="detail" style="padding:16px"><div class="muted small">Select a file to see what it defines, what it uses and who uses it.</div></div>
+  </div>`;
+
+const svg = document.getElementById('g');
+const vp = document.getElementById('vp');
+let view = { x: 20, y: 20, k: 1 };
+const applyView = () => vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
+
+function layout(nodes) {
+  const ids = new Set(nodes.map((n) => n.id));
+  const linked = nodes.filter((n) => n.imports.some((t) => ids.has(t)) || n.importedBy.some((t) => ids.has(t)));
+  const lonely = nodes.filter((n) => !linked.includes(n));
+  const level = new Map();
+  const lv = (id, seen = new Set()) => {
+    if (level.has(id)) return level.get(id);
+    if (seen.has(id)) return 0;
+    seen.add(id);
+    const deps = byId.get(id).imports.filter((t) => ids.has(t));
+    const l = deps.length ? 1 + Math.max(...deps.map((t) => lv(t, seen))) : 0;
+    level.set(id, l);
+    return l;
+  };
+  linked.forEach((n) => lv(n.id));
+  const max = Math.max(0, ...linked.map((n) => level.get(n.id)));
+  const cols = Array.from({ length: max + 1 }, () => []);
+  linked.forEach((n) => cols[max - level.get(n.id)].push(n));
+  const pos = new Map();
+  const W = 220;
+  const ROWS = 9; // split tall columns so the graph stays wide rather than tall
+  let x = 0;
+  let maxY = 0;
+  for (const col of cols) {
+    col.sort((a, b) => a.dir.localeCompare(b.dir) || a.name.localeCompare(b.name));
+    const chunks = Math.max(1, Math.ceil(col.length / ROWS));
+    col.forEach((n, ri) => {
+      const sub = Math.floor(ri / ROWS);
+      const y = (ri % ROWS) * 46;
+      pos.set(n.id, { x: x + sub * W, y, w: Math.max(118, Math.min(196, n.name.length * 7.4 + 30)) });
+      maxY = Math.max(maxY, y);
+    });
+    x += chunks * W + 40;
+  }
+  // files with no local imports either way: a compact grid under the graph
+  const top = linked.length ? maxY + 90 : 0;
+  lonely.sort((a, b) => a.dir.localeCompare(b.dir) || a.name.localeCompare(b.name)).forEach((n, i) => {
+    pos.set(n.id, { x: (i % 5) * W, y: top + Math.floor(i / 5) * 46, w: Math.max(118, Math.min(196, n.name.length * 7.4 + 30)) });
+  });
+  pos.lonelyTop = lonely.length ? top : null;
+  return pos;
+}
+
+function draw() {
+  const nodes = visible();
+  const pos = layout(nodes);
+  const ids = new Set(nodes.map((n) => n.id));
+  const nb = selected ? new Set([selected, ...byId.get(selected).imports, ...byId.get(selected).importedBy]) : null;
+  let edges = '';
+  for (const n of nodes) for (const t of n.imports) {
+    if (!ids.has(t)) continue;
+    const a = pos.get(n.id);
+    const b = pos.get(t);
+    const x1 = a.x + a.w; const y1 = a.y + 15; const x2 = b.x; const y2 = b.y + 15;
+    const hot = selected && (n.id === selected || t === selected);
+    edges += `<path class="edge ${hot ? 'hot' : nb ? 'dim' : ''}" d="M${x1},${y1} C${x1 + 60},${y1} ${x2 - 60},${y2} ${x2},${y2}" marker-end="url(#arr${hot ? 'h' : ''})"/>`;
+  }
+  const boxes = nodes.map((n) => {
+    const p = pos.get(n.id);
+    const c = n.test ? COLORS.test : COLORS[n.kind];
+    return `<g class="node ${n.id === selected ? 'on' : ''} ${nb && !nb.has(n.id) ? 'dim' : ''} ${n.mission ? 'mission' : ''}" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})" style="cursor:pointer">
+      <rect width="${p.w}" height="30"/><circle cx="12" cy="15" r="4" fill="${c}"/><text x="22" y="19">${esc(n.name)}</text>
+      <title>${esc(n.id)} · ${n.lines} lines · ${n.symbols.length} symbols</title></g>`;
+  }).join('');
+  const lbl = pos.lonelyTop != null ? `<text x="0" y="${pos.lonelyTop - 18}" fill="#5f646d" style="font:700 11px Inter;letter-spacing:.08em">NOT CONNECTED YET</text>` : '';
+  vp.innerHTML = `<defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="rgba(255,255,255,.3)"/></marker>
+    <marker id="arrh" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#ff7a2f"/></marker></defs>${lbl}${edges}${boxes}`;
+  vp.querySelectorAll('.node').forEach((g) => { g.onclick = (e) => { e.stopPropagation(); select(g.dataset.id); }; });
+  drawTree(nodes);
+}
+
+function drawTree(nodes) {
+  const dirs = new Map();
+  for (const n of nodes) { if (!dirs.has(n.dir)) dirs.set(n.dir, []); dirs.get(n.dir).push(n); }
+  document.getElementById('tree').innerHTML = [...dirs.entries()].sort().map(([d, list]) => `<div class="dir">${esc(d === '.' ? '/' : d)}</div>${list.sort((a, b) => a.name.localeCompare(b.name)).map((n) => `<div class="f ${n.id === selected ? 'on' : ''}" data-id="${esc(n.id)}"><span class="dot" style="background:${n.test ? COLORS.test : COLORS[n.kind]}"></span>${esc(n.name)}${n.mission ? ' <span class="pill warn plain" style="padding:0 6px;font-size:.62rem">today</span>' : ''}</div>`).join('')}`).join('');
+  document.querySelectorAll('#tree .f').forEach((el) => { el.onclick = () => select(el.dataset.id); });
+}
+
+async function select(id) {
+  selected = id;
+  draw();
+  const n = byId.get(id);
+  const det = document.getElementById('detail');
+  const link = (x) => `<a href="#" data-go="${esc(x)}" class="mono small">${esc(x)}</a>`;
+  const groups = {};
+  for (const s of n.symbols) (groups[s.type] ||= []).push(s);
+  det.innerHTML = `<div class="row" style="gap:6px"><span class="track ${n.test ? 'career' : n.kind === 'py' ? 'python' : 'react'}">${n.test ? 'test' : n.kind === 'py' ? 'python' : 'ts / js'}</span>${n.mission ? '<span class="pill warn plain">in today\'s mission</span>' : ''}</div>
+    <h3 class="mono" style="margin:10px 0 2px;font-size:.95rem">${esc(n.name)}</h3><div class="faint tiny mono">${esc(n.id)} · ${n.lines} lines</div>
+    <div class="row" style="margin:12px 0"><a class="btn sm primary" href="/admin?ask=${encodeURIComponent(`Explain ${n.id} in my project: what it does, how data flows into and out of it (who calls it, what it calls), and one thing I could improve. Keep it short.`)}">Explain this file</a>
+      <a class="btn sm" href="vscode://file/${encodeURI(`${data.repo.replace(/\\/g, '/')}/${n.id}`)}">Open in VS Code</a></div>
+    ${Object.entries(groups).map(([t, list]) => `<div class="nav-label" style="padding-left:0">${t}s</div>${list.map((s) => `<div class="small mono" style="padding:2px 0"><a href="#" data-line="${s.line}">${esc(s.name)}</a> <span class="faint">:${s.line}</span></div>`).join('')}`).join('') || '<div class="faint small">No top-level symbols found.</div>'}
+    <div class="nav-label" style="padding-left:0">Uses (${n.imports.length})</div>${n.imports.map(link).join('<br>') || '<span class="faint small">nothing local</span>'}
+    <div class="nav-label" style="padding-left:0">Used by (${n.importedBy.length})</div>${n.importedBy.map(link).join('<br>') || '<span class="faint small">nobody yet</span>'}
+    <div class="nav-label" style="padding-left:0">Source</div><div class="md"><pre style="max-height:420px"><code class="language-${n.kind === 'py' ? 'python' : 'typescript'}">loading…</code></pre></div>`;
+  det.querySelectorAll('[data-go]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); select(a.dataset.go); }; });
+  try {
+    const f = await api.get(`/api/codemap/file?path=${encodeURIComponent(id)}`);
+    const code = det.querySelector('pre code');
+    code.textContent = f.content;
+    highlight(det);
+    det.querySelectorAll('[data-line]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); const pre = det.querySelector('pre'); pre.scrollTop = (Number(a.dataset.line) - 3) * 20.5; }; });
+  } catch (e) { det.querySelector('pre code').textContent = e.message; }
+}
+
+function fit() {
+  const b = vp.getBBox();
+  const r = svg.getBoundingClientRect();
+  if (!b.width) return;
+  view.k = Math.min(1.3, Math.max(0.55, Math.min((r.width - 40) / b.width, (r.height - 40) / b.height)));
+  view.x = 20 - b.x * view.k;
+  view.y = 20 - b.y * view.k;
+  applyView();
+}
+svg.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const r = svg.getBoundingClientRect();
+  const mx = e.clientX - r.left; const my = e.clientY - r.top;
+  const k2 = Math.min(2.5, Math.max(0.2, view.k * (e.deltaY < 0 ? 1.12 : 0.89)));
+  view.x = mx - ((mx - view.x) * k2) / view.k; view.y = my - ((my - view.y) * k2) / view.k; view.k = k2;
+  applyView();
+}, { passive: false });
+let drag = null;
+svg.addEventListener('mousedown', (e) => { drag = { x: e.clientX - view.x, y: e.clientY - view.y }; });
+window.addEventListener('mousemove', (e) => { if (drag) { view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; applyView(); } });
+window.addEventListener('mouseup', () => { drag = null; });
+svg.addEventListener('click', () => { if (selected) { selected = null; draw(); } });
+document.getElementById('zin').onclick = () => { view.k = Math.min(2.5, view.k * 1.2); applyView(); };
+document.getElementById('zout').onclick = () => { view.k = Math.max(0.2, view.k / 1.2); applyView(); };
+document.getElementById('fit').onclick = fit;
+document.querySelectorAll('#seg button').forEach((b) => { b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('#seg button').forEach((x) => x.classList.toggle('on', x === b)); draw(); fit(); }; });
+document.getElementById('q').oninput = (e) => { query = e.target.value.toLowerCase(); draw(); };
+draw();
+applyView();
+requestAnimationFrame(fit);
+
+</script>
+</body>
+</html>

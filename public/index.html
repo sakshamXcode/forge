@@ -12,7 +12,7 @@
 <body>
 <main id="app"><p class="muted">Loading…</p></main>
 <script type="module">
-import { api, renderNav, setMd, esc, statusPill, ring, fmtMs, fmtDate, toast } from '/app.js';
+import { api, renderNav, setMd, esc, statusPill, ring, fmtMs, fmtDate, ICONS } from '/app.js';
 
 const s = await renderNav('/');
 const app = document.getElementById('app');
@@ -22,90 +22,109 @@ const d = s.day;
 const e = d.eval;
 const t = s.today;
 const pct = (a, b) => (b ? a / b : 0);
+const ic = (k, c = 'var(--muted)') => ICONS[k].replace('<svg', `<svg style="width:17px;height:17px;color:${c}"`);
+const endHour = s.schedule.dayStartHour;
 
-const targetLine = () => {
-  if (!t.started) return `Day 1 starts on <b>${fmtDate(s.schedule.startDate)}</b> at ${String(s.schedule.dayStartHour).padStart(2, '0')}:00 — you can begin early.`;
-  if (t.state === 'graduated') return 'All 84 days complete.';
-  if (!t.active) return t.paused ? `Paused today (${esc(t.paused.reason || 'rest')}).` : 'Rest day — optional warm-up only.';
-  if (t.remainingToday === 0) return `Today's target (day ${t.targetTonight}) is done. Anything more puts you ahead.`;
-  return `Tonight's target: finish <b>day ${t.targetTonight}</b>${t.remainingToday > 1 ? ` (${t.remainingToday} days to finish)` : ''}. The day closes at ${String(s.schedule.dayStartHour).padStart(2, '0')}:00.`;
-};
+function closesIn() {
+  const now = new Date();
+  const close = new Date(now);
+  close.setHours(endHour, 0, 0, 0);
+  if (close <= now) close.setDate(close.getDate() + 1);
+  const ms = close - now;
+  return `${Math.floor(ms / 3600000)}h ${String(Math.floor((ms % 3600000) / 60000)).padStart(2, '0')}m`;
+}
+
+const target = !t.started ? `Starts ${fmtDate(s.schedule.startDate)} at ${String(endHour).padStart(2, '0')}:00 - you can begin early.`
+  : t.state === 'graduated' ? 'Programme complete.'
+  : !t.active ? (t.paused ? `Paused today (${esc(t.paused.reason || 'rest')}).` : 'Rest day - optional warm-up only.')
+  : t.remainingToday === 0 ? `Tonight's target is done. Anything more puts you ahead.`
+  : `Finish <b>day ${t.targetTonight}</b> tonight${t.remainingToday > 1 ? ` (${t.remainingToday} days to finish)` : ''}.`;
+
+const tracks = [
+  { k: 'learn', label: 'Learn', href: '/learn', icon: 'learn', color: 'var(--blue)', p: pct(e.learn.done, e.learn.total), sub: `${e.learn.done} of ${e.learn.total} lessons` },
+  { k: 'build', label: 'Build', href: '/build', icon: 'build', color: 'var(--accent)', p: pct(e.build.passed, e.build.total), sub: `${e.build.passed} of ${e.build.total} required checks` },
+  { k: 'assess', label: 'Assess', href: '/assess', icon: 'assess', color: 'var(--teal)', p: pct(e.assess.passed, e.assess.total || 1), sub: e.assess.available ? `${e.assess.passed} of 3 rounds` : 'questions pending' },
+];
 
 app.innerHTML = `
-  <div class="row between" style="margin-bottom:14px">
+  <div class="row between" style="margin-bottom:18px">
     <div><div class="eyebrow">${greet}, ${esc(s.user.name)}</div>
-      <div class="muted small">${fmtDate(t.today)} · week ${d.week} · ${esc(s.phase?.title || '')}</div></div>
-    <div class="row">${statusPill(t)}<span class="pill">Finish ≈ ${t.projectedFinish ? fmtDate(t.projectedFinish) : '—'}</span></div>
+      <div class="muted small" style="margin-top:3px">${fmtDate(t.today)} · week ${d.week} · ${esc(s.phase?.title || '')}</div></div>
+    <div class="row">${statusPill(t)}<span class="pill plain tip" data-tip="at your current pace">${ic('cal')} finish ${t.projectedFinish ? fmtDate(t.projectedFinish) : '—'}</span></div>
   </div>
 
-  ${s.missed.length && t.state === 'behind' ? `<div class="card warn" style="margin-bottom:16px">
-    <h3>⚠ You missed ${s.missed.length === 1 ? 'a target' : `${s.missed.length} targets`} — ${t.behind} day${t.behind > 1 ? 's' : ''} behind</h3>
-    <div class="small muted">${s.missed.map((m) => `${fmtDate(m.date)}: needed day ${m.target}, had ${m.completed}`).join(' · ')}</div>
-    <div class="row" style="margin-top:10px"><a class="btn primary sm" href="/learn">Catch up now</a>
-      <a class="btn sm" href="/admin?ask=${encodeURIComponent('I fell behind. Look at my progress and propose a realistic catch-up plan (pace, pauses or merging days). Apply it after I confirm.')}">Ask the mentor to re-plan</a></div></div>` : ''}
+  ${s.missed.length && t.state === 'behind' ? `<div class="card warn" style="margin-bottom:16px"><div class="row between"><div>
+    <h3 style="margin:0">You missed ${s.missed.length === 1 ? 'a target' : `${s.missed.length} targets`} · ${t.behind} day${t.behind > 1 ? 's' : ''} behind</h3>
+    <div class="small muted" style="margin-top:4px">${s.missed.map((m) => `${fmtDate(m.date)}: needed day ${m.target}, had ${m.completed}`).join(' · ')}</div></div>
+    <div class="row"><a class="btn primary sm" href="/learn">Catch up now</a><a class="btn sm" href="/admin?ask=${encodeURIComponent('I fell behind. Look at my progress and propose a realistic catch-up plan (pace, pauses or merging days). Apply it after I confirm.')}">Re-plan with mentor</a></div></div></div>` : ''}
 
   <div class="grid side">
     <div class="stack">
       <div class="card hero">
-        <div class="eyebrow">Day ${s.currentDay} of ${s.total}${d.kind === 'review' ? ' · Sprint review' : ''}</div>
-        <h1>${esc(d.title)}</h1>
-        <p class="muted" style="margin-top:-4px">${esc(d.tagline || '')}</p>
-        <div class="md" id="summary"></div>
-        <p class="small">${targetLine()}</p>
-        <div class="row"><a class="btn primary" href="/learn">Start learning →</a><a class="btn" href="/build">Build</a><a class="btn" href="/assess">Assess</a>
-          <span class="faint small">≈ ${(d.minutes?.learn || 0) + (d.minutes?.build || 0) + (d.minutes?.assess || 0)} min today</span></div>
+        <div class="row between"><div class="eyebrow">Day ${s.currentDay} of ${s.total}${d.kind === 'review' ? ' · Sprint review' : ''}</div>
+          <span class="pill plain tip" data-tip="when today's work is judged" id="countdown">${ic('clock', 'var(--accent-2)')} closes in ${closesIn()}</span></div>
+        <h1 style="margin-top:8px">${esc(d.title)}</h1>
+        <p class="muted" style="margin-top:-2px;font-size:1rem">${esc(d.tagline || '')}</p>
+        <div class="md" id="summary" style="max-width:760px"></div>
+        <div class="row" style="margin-top:14px"><a class="btn primary" href="/learn">Start learning ${ICONS.arrow.replace('<svg', '<svg style="width:15px;height:15px"')}</a><a class="btn" href="/build">Open mission</a><a class="btn ghost" href="/codemap">Code map</a>
+          <span class="faint small" style="margin-left:auto">${target} · ≈ ${(d.minutes?.learn || 0) + (d.minutes?.build || 0) + (d.minutes?.assess || 0)} min</span></div>
       </div>
 
-      ${d.mentor_notes_md || d.remedial_md ? `<div class="card note"><h3>🧭 From your mentor</h3><div class="md" id="mnotes"></div></div>` : ''}
+      ${d.mentor_notes_md || d.remedial_md ? `<div class="card note"><h3>${ic('mentor', 'var(--violet)')} From your mentor</h3><div class="md" id="mnotes"></div></div>` : ''}
 
-      <div class="grid g3">
-        <a class="card" href="/learn" style="color:inherit;text-decoration:none">
-          <div class="row between"><h3>📘 Learn</h3>${ring(pct(e.learn.done, e.learn.total), 56, 'var(--blue)')}</div>
-          <div class="small muted">${e.learn.done}/${e.learn.total} lessons done</div></a>
-        <a class="card" href="/build" style="color:inherit;text-decoration:none">
-          <div class="row between"><h3>🛠 Build</h3>${ring(pct(e.build.passed, e.build.total), 56, 'var(--fire)')}</div>
-          <div class="small muted">${e.build.passed}/${e.build.total} required checks</div></a>
-        <a class="card" href="/assess" style="color:inherit;text-decoration:none">
-          <div class="row between"><h3>🧪 Assess</h3>${ring(pct(e.assess.passed, e.assess.total || 1), 56, 'var(--teal)')}</div>
-          <div class="small muted">${e.assess.available ? `${e.assess.passed}/3 rounds passed` : 'questions pending'}</div></a>
-      </div>
+      <div class="grid g3">${tracks.map((x) => `<a class="card" href="${x.href}">
+        <div class="row between"><div><div class="row" style="gap:8px">${ic(x.icon, x.color)}<b>${x.label}</b></div><div class="small muted" style="margin-top:6px">${x.sub}</div></div>${ring(x.p, 58, x.color)}</div></a>`).join('')}</div>
 
-      ${s.missing.length && !e.complete ? `<div class="card tight"><b class="small">Still to do today:</b> <span class="small muted">${s.missing.map(esc).join(' · ')}</span></div>` : ''}
-      ${s.graduated ? `<div class="card good"><h3>🎓 All ${s.total} days complete — you graduated Forge 84</h3></div>` : ''}
+      ${s.missing.length && !e.complete ? `<div class="card tight"><div class="row" style="gap:8px;align-items:flex-start"><span class="small" style="white-space:nowrap;font-weight:650">Still to do</span>
+        <div class="row" style="gap:6px">${s.missing.map((m) => `<span class="pill plain">${esc(m)}</span>`).join('')}</div></div></div>` : ''}
+      ${s.graduated ? `<div class="card good"><h3>All ${s.total} days complete - you graduated</h3></div>` : ''}
 
       <div class="card">
-        <div class="row between"><h3>Last 7 days · next 7</h3><a class="small" href="/plan">full plan →</a></div>
-        <div class="strip">${s.week.map((w) => `<div class="d ${w.today ? 'today' : ''} ${w.hit === true ? 'hit' : w.hit === false ? 'miss' : ''} ${!w.active ? 'off' : ''}" title="${w.label}${w.paused ? ' (paused)' : ''}${w.closed ? ` · target ${w.target}` : ''}">
-          ${esc(w.label.split(' ')[0].replace(',', ''))}<b>${w.label.split(' ')[1]}</b>${w.hit === true ? '✓' : w.hit === false ? '✗' : w.paused ? '‖' : w.today ? '●' : '·'}</div>`).join('')}</div>
-        <div class="tiny faint" style="margin-top:6px">✓ target hit · ✗ missed · ‖ paused</div>
+        <div class="row between"><h3 style="margin:0">${ic('plan')} Two-week window</h3><a class="small" href="/plan">Full plan →</a></div>
+        <div class="strip" style="margin-top:14px">${s.week.map((w) => `<div class="d ${w.today ? 'today' : ''} ${w.hit === true ? 'hit' : w.hit === false ? 'miss' : ''} ${!w.active ? 'off' : ''}" title="${w.label}${w.paused ? ' (paused)' : ''}${w.closed ? ` · target ${w.target}` : ''}">
+          ${esc(w.label.split(' ')[0].replace(',', ''))}<b>${w.label.split(' ')[1]}</b>${w.hit === true ? '✓' : w.hit === false ? '✕' : w.paused ? '‖' : w.today ? '●' : '·'}</div>`).join('')}</div>
+        <div class="legend" style="margin-top:10px"><span><i style="background:var(--green)"></i>target hit</span><span><i style="background:var(--red)"></i>missed</span><span><i style="background:#2a2c31"></i>upcoming / paused</span></div>
       </div>
+
+      <div class="card"><div class="row between"><h3 style="margin:0">${ic('today')} Programme heatmap</h3><span class="small muted" id="heatInfo"></span></div>
+        <div style="overflow-x:auto;margin-top:14px"><div class="heat" id="heat"></div></div></div>
     </div>
 
     <div class="stack">
       <div class="card">
-        <h3>📈 Schedule</h3>
-        <div class="row"><div class="kpi">${s.completed}</div><div class="muted small">of ${s.total} days complete<br>pace ${s.schedule.pace} day/day</div></div>
-        <div class="bar" style="margin:10px 0"><i style="width:${(100 * s.completed) / s.total}%"></i></div>
-        <div class="small muted">🔥 Streak: <b>${s.streak}</b> day${s.streak === 1 ? '' : 's'} · Focus today: <b>${fmtMs(s.timer.todayMs)}</b></div>
+        <div class="row between"><span class="tiny faint" style="font-weight:700;letter-spacing:.08em">PROGRESS</span><span class="pill plain">pace ${s.schedule.pace}×</span></div>
+        <div class="row" style="align-items:baseline;gap:8px;margin:10px 0"><span class="kpi">${s.completed}</span><span class="muted">/ ${s.total} days</span></div>
+        <div class="bar"><i style="width:${(100 * s.completed) / s.total}%"></i></div>
+        <div class="grid g2" style="margin-top:16px;gap:10px">
+          <div class="stat"><span class="lbl">Streak</span><b>${ic('flame', 'var(--accent)')} ${s.streak} day${s.streak === 1 ? '' : 's'}</b></div>
+          <div class="stat"><span class="lbl">Focus today</span><b>${fmtMs(s.timer.todayMs)}</b></div>
+          <div class="stat"><span class="lbl">Warm-up due</span><b>${s.warmupDue ? `<a href="/assess#warmup">${s.warmupDue} question${s.warmupDue > 1 ? 's' : ''}</a>` : '0'}</b></div>
+          <div class="stat"><span class="lbl">Finish</span><b>${t.projectedFinish ? fmtDate(t.projectedFinish) : '—'}</b></div></div>
       </div>
       <div class="card">
-        <h3>🔔 Alerts</h3>
-        <div class="small">Telegram: ${s.telegram?.connected ? `<span class="pill ok">connected · @${esc(s.telegram.bot)}</span>` : '<span class="pill bad">not connected</span>'}</div>
-        <div class="small muted" style="margin-top:6px">Brief ${s.schedule.times.morning} · nudge ${s.schedule.times.evening} · final call ${s.schedule.times.finalCall} · auto-push ${s.schedule.times.sync}</div>
-        ${!s.telegram?.connected ? '<a class="btn sm" style="margin-top:8px" href="/admin#notify">Connect Telegram</a>' : ''}
+        <h3>${ic('clock')} Today's rhythm</h3>
+        <div class="small" style="display:grid;gap:8px;margin-top:6px">${[[s.schedule.times.morning, 'Morning brief'], [s.schedule.times.evening, 'Evening nudge'], [s.schedule.times.finalCall, 'Final call'], [s.schedule.times.sync, 'Auto commit & push'], [`${String(endHour).padStart(2, '0')}:00`, 'Day closes']].map(([tm, l]) => `<div class="row between"><span class="muted">${l}</span><span class="mono">${tm}</span></div>`).join('')}</div>
+        <div class="divider"></div>
+        <div class="small">Phone alerts: ${s.telegram?.connected ? `<span class="pill ok">Telegram · @${esc(s.telegram.bot)}</span>` : '<a href="/admin#notify">connect Telegram →</a>'}</div>
       </div>
       <div class="card">
-        <h3>🧭 Mentor</h3>
-        <div class="small muted">Claude Code session <b>${esc(s.mentor.sessionName)}</b> · ${esc(s.mentor.state)}${s.mentor.usage?.unifiedWindows?.five_hour ? ` · 5h usage ${Math.round(s.mentor.usage.unifiedWindows.five_hour.utilization * 100)}%` : ''}</div>
-        <a class="btn sm teal" style="margin-top:8px" href="/admin">Talk to your mentor</a>
+        <h3>${ic('mentor', 'var(--violet)')} Mentor</h3>
+        <div class="small muted">${esc(s.mentor.sessionName)} · ${esc(s.mentor.state)}${s.mentor.usage?.unifiedWindows?.five_hour ? ` · plan 5h ${Math.round(s.mentor.usage.unifiedWindows.five_hour.utilization * 100)}%` : ''}</div>
+        <a class="btn sm teal" style="margin-top:10px" href="/admin">Talk to your mentor</a>
       </div>
-      ${s.warmupDue ? `<div class="card"><h3>🔁 Warm-up due</h3><div class="small muted">${s.warmupDue} question(s) you missed earlier are due for review.</div><a class="btn sm" style="margin-top:8px" href="/assess#warmup">Review now</a></div>` : ''}
     </div>
   </div>`;
 
 setMd(document.getElementById('summary'), d.summary_md || '');
 const mn = document.getElementById('mnotes');
 if (mn) setMd(mn, [d.mentor_notes_md, d.remedial_md && `**Extra practice**\n\n${d.remedial_md}`].filter(Boolean).join('\n\n'));
+setInterval(() => { const c = document.getElementById('countdown'); if (c) c.innerHTML = `${ic('clock', 'var(--accent-2)')} closes in ${closesIn()}`; }, 30000);
+
+api.get('/api/plan').then((p) => {
+  const heat = document.getElementById('heat');
+  heat.innerHTML = p.days.map((x) => `<i class="${x.status === 'done' ? 'l3' : x.status === 'current' ? 'l1 cur' : ''}" title="Day ${x.day}: ${esc(x.title)} (${x.status})"></i>`).join('');
+  document.getElementById('heatInfo').textContent = `${p.completed} of ${p.days.length} days · one square per day`;
+});
 </script>
 </body>
 </html>

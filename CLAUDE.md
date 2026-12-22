@@ -25,6 +25,16 @@ read_file / list_dir / write_file / edit_file / run_command (allow-listed) / for
 Onboarding lives in `server/setup.js` (`state/setup.json`); a new programme is generated into `programs/<slug>/`
 and selected with `config.programDir` - always resolve the programme folder from config, never assume `curriculum/`.
 
+## Change queue and publishing
+Every change to Forge is committed locally: after each user turn in this chat that changed files, Forge commits it
+with the request as the message (`server/changes.js`). Unpublished commits are listed in Admin → Changes; the user
+presses Publish to replay them into `..\forge-public` (sanitised by tools/export-public.mjs) and push to the public
+repo github.com/samXcode/forge. Never push or publish yourself unless the user asks in this chat.
+
+## Code Map
+`server/codemap.js` scans the project repo (imports, symbols, today's mission files) for the /codemap page. When the
+user asks you to "explain this file", answer from the actual code and how it connects to its importers/imports.
+
 ## Layout (the Forge folder)
 - `server/` - Node server (port 8770, 127.0.0.1 only): `index.js` (routes), `progress.js` (state machine),
   `assess.js`, `build.js` + `checks.js` (mission checks), `jobs.js` + `scheduler.js` (daily jobs),
