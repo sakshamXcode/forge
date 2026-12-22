@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+// Build a clean, shareable copy of Forge (no personal data) in another folder.
+//   node tools/export-public.mjs [destFolder] [--with-reference]
+// - copies only files git tracks (state/, node_modules etc. are never included)
+// - replaces local paths and the learner's name with placeholders
+// - leaves out day packs built from the learner's resume (they are regenerated from state/profile.md)
+// - leaves out curriculum/reference (solutions) unless --with-reference
+// - fails if any personal marker survives
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const DEST = path.resolve(args.find((a) => !a.startsWith('--')) || path.join(ROOT, '..', 'forge-public'));
+const WITH_REF = args.includes('--with-reference');
+
+// Personal markers live in state/export-markers.json (local only) so this tool contains nothing personal.
+const MK = JSON.parse(fs.readFileSync(path.join(ROOT, 'state', 'export-markers.json'), 'utf8'));
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PERSONAL_DAY = new RegExp(MK.personalDay, 'i');
+const SUBS = MK.subs.map(([from, to]) => [new RegExp(esc(from), 'g'), to]);
+const GATE = new RegExp(MK.gate, 'i');
+const GATE_EXEMPT = new Set(['LICENSE', 'README.md']);
+const TEXT = /\.(js|mjs|json|md|py|pyw|ps1|html|css|txt|tsx?|toml|cfg|ini|gitignore)$|^\.gitignore$/i;
+
+const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
+  .split('\n').filter(Boolean).map((f) => f.replace(/\\/g, '/'));
+
+const skipped = [];
+const personalDays = new Set();
+for (const f of files) {
+  const m = f.match(/^curriculum\/(?:days\/day-|src\/day_)(\d\d)\.(json|py)$/);
+  if (m && PERSONAL_DAY.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))) personalDays.add(m[1]);
+}
+
+fs.rmSync(DEST, { recursive: true, force: true });
+let copied = 0;
+for (const f of files) {
+  if (f === 'README.md' || f === 'README.public.md') continue;
+  if (f.startsWith('curriculum/days/_rejected/')) continue;
+  if (!WITH_REF && f.startsWith('curriculum/reference/')) { skipped.push(f); continue; }
+  const day = f.match(/^curriculum\/(?:days\/day-|src\/day_|overrides\/day-)(\d\d)\./);
+  if (day && personalDays.has(day[1])) { skipped.push(f); continue; }
+  const src = path.join(ROOT, f);
+  if (!fs.existsSync(src)) continue;
+  const out = path.join(DEST, f);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  if (TEXT.test(path.basename(f))) {
+    let s = fs.readFileSync(src, 'utf8');
+    for (const [re, rep] of SUBS) s = s.replace(re, rep);
+    fs.writeFileSync(out, s);
+  } else {
+    fs.copyFileSync(src, out);
+  }
+  copied++;
+}
+fs.copyFileSync(path.join(ROOT, 'README.public.md'), path.join(DEST, 'README.md'));
+
+// gate: no personal markers anywhere except the author credit in README/LICENSE
+const hits = [];
+const walk = (d) => {
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) { if (e.name !== '.git') walk(p); continue; }
+    const rel = path.relative(DEST, p).replace(/\\/g, '/');
+    if (GATE_EXEMPT.has(rel) || !TEXT.test(e.name)) continue;
+    const s = fs.readFileSync(p, 'utf8');
+    const m = s.match(GATE);
+    if (m) hits.push(`${rel}: "${s.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\s+/g, ' ')}"`);
+  }
+};
+walk(DEST);
+if (hits.length) {
+  console.error(`PERSONAL DATA FOUND - export is NOT safe to publish:\n  ${hits.slice(0, 20).join('\n  ')}`);
+  process.exit(1);
+}
+console.log(`Exported ${copied + 1} files to ${DEST}`);
+console.log(`Left out ${skipped.length} files: ${personalDays.size ? `resume-based days ${[...personalDays].join(', ')}; ` : ''}${WITH_REF ? '' : 'reference solutions'}`);
+console.log('Personal-data check: clean');
