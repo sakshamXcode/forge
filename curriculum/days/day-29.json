@@ -1,0 +1,604 @@
+{
+  "day": 29,
+  "week": 5,
+  "phase": 3,
+  "kind": "learn",
+  "title": "Redis & code splitting",
+  "tagline": "The fastest query is the one you never run - and the fastest JavaScript is the chunk you never download.",
+  "summary_md": "Phase 3 starts: StackScout becomes an async system, and Redis is its backbone (cache today, Celery broker\ntomorrow, pub/sub on day 34). You learn cache-aside with TTLs and safe invalidation, the Redis data structures\nstartups actually use, and route-level code splitting in React.\n**Ship:** Redis in `compose.yaml`, a cached `GET /api/skills/top` with an `X-Cache` header, lazy routes, and\nbefore/after bundle numbers in `docs/PERF.md`.",
+  "minutes": {
+    "learn": 65,
+    "build": 85,
+    "assess": 20
+  },
+  "lessons": [
+    {
+      "id": "py",
+      "track": "python",
+      "title": "Redis with redis-py: caching",
+      "minutes": 25,
+      "why_md": "Redis sits in front of almost every startup database: it answers in well under a millisecond, while\nyour aggregate SQL query takes tens of milliseconds and gets slower as data grows. `GET /api/skills/top`\nruns a `GROUP BY` over every job on every dashboard load - today you put a cache-aside layer in front\nof it that can never take the site down.",
+      "body_md": "### 1. Connect\n```powershell\ndocker compose up -d redis                      # after mission step 1\ndocker compose exec redis redis-cli ping        # PONG\ncd C:\\Users\\you\\StackScout\\backend\n.venv\\Scripts\\Activate.ps1\npython -m pip install redis fakeredis\n```\n```python\nimport redis\n\nr = redis.Redis.from_url(\n    \"redis://localhost:6379/0\",\n    decode_responses=True,       # str instead of bytes\n    socket_connect_timeout=1,    # fail fast when Redis is down\n    socket_timeout=1,\n)\nr.ping()                                # True\nr.set(\"greeting\", \"hello\", ex=60)       # SET greeting hello EX 60\nr.get(\"greeting\")                       # 'hello'  (None if missing or expired)\nr.ttl(\"greeting\")                       # 60..1;  -1 = no expiry, -2 = no such key\n```\nThe client keeps a **connection pool**: create it once per process (module level or `lru_cache`),\nnever per request.\n\n### 2. Strings, hashes and TTL\n| Command | redis-py | Use |\n|---|---|---|\n| `SET k v EX 300` | `r.set(k, v, ex=300)` | cached JSON blob with TTL |\n| `INCR k` | `r.incr(k)` | counters (atomic) |\n| `EXPIRE k 60` / `TTL k` | `r.expire(k, 60)` / `r.ttl(k)` | add / inspect expiry |\n| `HSET k f v` / `HGETALL k` | `r.hset(k, mapping={...})` / `r.hgetall(k)` | small objects, partial updates |\n| `UNLINK k1 k2` | `r.unlink(k1, k2)` | delete without blocking (DEL frees memory inline) |\n\n### 3. Cache-aside (lazy loading)\nThe application owns the cache: **read cache -> on a miss read the database -> write the cache with a\nTTL -> return**. The database stays the source of truth.\n```python\nimport json\n\ndef company_profile(r: redis.Redis, company_id: int) -> dict:\n    key = f\"stackscout:v1:company:{company_id}\"\n    cached = r.get(key)\n    if cached is not None:                 # hit\n        return json.loads(cached)\n    profile = load_company_from_db(company_id)   # miss: slow path\n    r.set(key, json.dumps(profile), ex=600)\n    return profile\n```\nYour mission generalises this into `get_or_set(r, key, ttl, compute)` that also reports hit/miss.\n\n### 4. Keys and invalidation\n- **Key = namespace : version : entity : every parameter that changes the answer** -\n  `stackscout:v1:skills:top:10`. Forget a parameter (`n`, or the user id on a per-user endpoint) and\n  you serve one request's answer to another. That is a data leak, not just a stale value.\n- **TTL is the safety net**; explicit invalidation keeps data fresh: delete the key when the\n  underlying data changes, delete by prefix (SCAN + UNLINK), or bump the version (`v1` -> `v2`).\n- **Never `KEYS *` in production** - it is O(N) and blocks the single-threaded server. Use `SCAN`:\n```python\nfor key in r.scan_iter(match=\"stackscout:v1:skills:*\", count=500):\n    r.unlink(key)\n```\n- **Stampede**: a hot key expires and 500 requests recompute it at once. Fixes: a short lock\n  (`r.set(\"lock:\" + key, \"1\", nx=True, ex=10)`), serving the stale value while one worker refreshes,\n  or adding random jitter to TTLs so keys do not all expire together.\n\n### 5. Serialisation\nStore JSON: it is portable, debuggable in `redis-cli` and safe. JSON has no tuples or datetimes:\na tuple comes back as a list, so use `json.dumps(value, default=str)` or Pydantic\n(`model.model_dump_json()` / `Model.model_validate_json(raw)`). **Never `pickle` data you read back from\na shared cache** - unpickling attacker-controlled bytes is remote code execution.\n\n### 6. Fail open\nA cache is an optimisation. If Redis is down, serve from the database and log a warning:\n```python\ntry:\n    cached = r.get(key)\nexcept redis.RedisError as exc:   # ConnectionError, TimeoutError, ...\n    log.warning(\"cache unavailable\", extra={\"key\": key, \"error\": str(exc)})\n    return compute(), False\n```\nWithout short socket timeouts a dead Redis adds seconds to every request even though you catch the\nerror - fail **fast** as well as open.\n\n### Interview angle\n\"How do you keep a cache consistent?\" Name the strategy (cache-aside + TTL + delete-on-write), the\nfailure modes (stale reads between write and delete, stampedes, leaking per-user data through a bad\nkey) and how you measured it (hit rate, p95 before/after).",
+      "key_points": [
+        "Cache-aside: read cache, on miss read DB and write cache with a TTL",
+        "Keys include a namespace, a version and every parameter that changes the result",
+        "Always set a TTL; invalidate explicitly on writes (DEL, SCAN+UNLINK or version bump)",
+        "Never KEYS in production - use SCAN",
+        "Store JSON, never pickle; tuples come back as lists",
+        "Fail open and fast: catch redis.RedisError and use short socket timeouts",
+        "One client (connection pool) per process, not per request"
+      ],
+      "resources": [
+        {
+          "title": "redis-py documentation",
+          "url": "https://redis.readthedocs.io/en/stable/",
+          "kind": "docs"
+        },
+        {
+          "title": "Redis docs - Python client guide (redis-py)",
+          "url": "https://redis.io/docs/latest/develop/clients/redis-py/",
+          "kind": "docs"
+        },
+        {
+          "title": "Redis commands reference",
+          "url": "https://redis.io/docs/latest/commands/",
+          "kind": "docs"
+        },
+        {
+          "title": "AWS - Caching strategies (lazy loading vs write-through)",
+          "url": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html",
+          "kind": "article"
+        },
+        {
+          "title": "fakeredis - in-memory Redis for tests",
+          "url": "https://fakeredis.readthedocs.io/en/latest/",
+          "kind": "tool"
+        }
+      ],
+      "videos": [
+        {
+          "title": "Redis in 100 Seconds",
+          "channel": "Fireship",
+          "url": "https://www.youtube.com/watch?v=G1rOthIU-uo",
+          "minutes": 3,
+          "watch": "Whole video - the mental model."
+        },
+        {
+          "title": "Redis Crash Course",
+          "channel": "Web Dev Simplified",
+          "url": "https://www.youtube.com/watch?v=jgpVdJB2sKQ",
+          "watch": "The caching section (second half) shows cache-aside end to end; skip the install part, you use Docker."
+        },
+        {
+          "title": "Cache Systems Every Developer Should Know",
+          "channel": "ByteByteGo",
+          "url": "https://www.youtube.com/watch?v=dGAgxozNWFE",
+          "watch": "Whole video - where caches sit and the eviction/expiry vocabulary interviewers use."
+        }
+      ],
+      "practice_md": "With Redis running, open `python` in the venv and time it: `time.perf_counter()` around\n`r.get(\"missing\")` vs around your `/api/skills/top` query function. Then `r.set(\"demo\", \"1\", ex=5)`,\nprint `r.ttl(\"demo\")` every second until it returns `-2`."
+    },
+    {
+      "id": "react",
+      "track": "react",
+      "title": "Code splitting & bundle size",
+      "minutes": 20,
+      "why_md": "JavaScript is the most expensive byte on the web: it must be downloaded, parsed, compiled and executed\nbefore the page responds. Startups ship admin pages, charts and editors that most visitors never open -\nroute-level splitting keeps them out of the first load. Today you measure, split, and measure again.",
+      "body_md": "### 1. Dynamic import = a split point\n`import(\"./pages/TrendsPage\")` returns a Promise and tells the bundler \"put this module (and what only\nit uses) in a separate chunk\". `React.lazy` turns that Promise into a component:\n```tsx\nimport { lazy, Suspense } from \"react\";\nimport { Route, Routes } from \"react-router\";\nimport JobsPage from \"./pages/JobsPage\";            // eager: the landing route\n\nconst JobDetailPage = lazy(() => import(\"./pages/JobDetailPage\"));\nconst MePage = lazy(() => import(\"./pages/MePage\"));\n// named export? map it to default:\nconst LoginPage = lazy(() => import(\"./pages/LoginPage\").then((m) => ({ default: m.LoginPage })));\n\nexport default function AppRoutes() {\n  return (\n    <Suspense fallback={<p role=\"status\" className=\"p-6\">Loading...</p>}>\n      <Routes>\n        <Route path=\"/\" element={<JobsPage />} />\n        <Route path=\"/jobs/:id\" element={<JobDetailPage />} />\n        <Route path=\"/me\" element={<MePage />} />\n        <Route path=\"/login\" element={<LoginPage />} />\n      </Routes>\n    </Suspense>\n  );\n}\n```\nPut `<Suspense>` **inside** your layout (around the `<Outlet />` or `<Routes>`), so the header and nav\nstay on screen while a chunk loads. (React Router's data-mode routers also accept a `lazy` property on a\nroute object - same idea, the router loads the module.)\n\n### 2. Measure before you cut\n```powershell\ncd C:\\Users\\you\\StackScout\\frontend\nnpm run build\n```\nVite prints every output file with its raw and gzip size:\n```text\ndist/assets/index-C3d9efgh.js      412.31 kB | gzip: 131.02 kB\ndist/assets/MePage-D1x2y3z4.js      18.40 kB | gzip:   6.12 kB\n```\nThe number that matters for first load is the **entry chunk** (`index-*.js`) plus what it imports\nstatically. Gzip (or brotli) is what actually travels over the network.\n\n### 3. See what is inside: rollup-plugin-visualizer\n```powershell\nnpm install -D rollup-plugin-visualizer\n```\n```ts\n// vite.config.ts\nimport { defineConfig } from \"vite\";\nimport react from \"@vitejs/plugin-react\";\nimport tailwindcss from \"@tailwindcss/vite\";\nimport { visualizer } from \"rollup-plugin-visualizer\";\n\nexport default defineConfig({\n  plugins: [\n    react(),\n    tailwindcss(),\n    visualizer({ filename: \"stats.html\", gzipSize: true, brotliSize: true }), // keep it last\n  ],\n});\n```\n`npm run build` now writes `frontend/stats.html` - a treemap of every module by size. Look for the\ngiants (chart libraries, date libraries, icon packs imported whole). Add `stats.html` to `.gitignore`.\nThe plugin works with Vite's Rollup-compatible plugin API, including the Rolldown-based Vite 8.\n\n### 4. Prefetch on intent\nA split chunk costs one extra round trip when the user navigates. Hide it by starting the download\nwhen they show intent:\n```tsx\nconst loadTrends = () => import(\"./pages/TrendsPage\");\nconst TrendsPage = lazy(loadTrends);\n<Link to=\"/trends\" onMouseEnter={loadTrends} onFocus={loadTrends}>Trends</Link>\n```\nThe module cache makes the second `import()` free.\n\n### Gotchas\n- **`lazy()` inside a component** creates a new component type on every render: the subtree remounts,\n  state is lost and the chunk is re-requested. Always call `lazy` at module top level.\n- **Splitting tiny components** adds requests and loading flashes for no gain - split routes and heavy\n  widgets (charts, editors), not buttons.\n- **Stale chunks after a deploy**: an open tab may request `MePage-OLDHASH.js` that no longer exists.\n  The import rejects; on day 31 your error boundary catches it and offers a reload.\n\n### Interview angle\nYour resume says you cut an admin portal from 1.9 MB to 333 kB. Be ready to say how you **measured**\n(build output + visualizer, gzip numbers), **what** you split (routes, heavy chart code) and what you\nchecked afterwards (no waterfalls, Lighthouse, zero functional regressions).",
+      "key_points": [
+        "`import()` creates a split point; `React.lazy` + `<Suspense>` render it",
+        "Call `lazy` at module top level, never inside a component",
+        "Keep the landing route eager; lazy-load secondary routes and heavy widgets",
+        "Measure the entry chunk's gzip size with `npm run build` before and after",
+        "rollup-plugin-visualizer shows what is inside each chunk",
+        "Prefetch chunks on hover/focus to hide the extra round trip"
+      ],
+      "resources": [
+        {
+          "title": "react.dev - lazy",
+          "url": "https://react.dev/reference/react/lazy",
+          "kind": "docs"
+        },
+        {
+          "title": "react.dev - Suspense",
+          "url": "https://react.dev/reference/react/Suspense",
+          "kind": "docs"
+        },
+        {
+          "title": "Vite - Building for production",
+          "url": "https://vite.dev/guide/build",
+          "kind": "docs"
+        },
+        {
+          "title": "rollup-plugin-visualizer (GitHub)",
+          "url": "https://github.com/btd/rollup-plugin-visualizer",
+          "kind": "tool"
+        },
+        {
+          "title": "web.dev - Reduce JavaScript payloads with code splitting",
+          "url": "https://web.dev/articles/reduce-javascript-payloads-with-code-splitting",
+          "kind": "article"
+        }
+      ],
+      "videos": [
+        {
+          "title": "React.lazy - Code Splitting Your React App",
+          "channel": "Covalence",
+          "url": "https://www.youtube.com/watch?v=Uj8vTPUxXHI",
+          "watch": "Whole video - lazy + Suspense in practice."
+        },
+        {
+          "title": "Real-World React Performance: Code Splitting, Lazy Loading & Beyond",
+          "channel": "Akilesh Rao",
+          "url": "https://www.youtube.com/watch?v=MYV2NU3UaJE",
+          "watch": "The parts on dynamic imports with Vite and reading bundle analysis."
+        },
+        {
+          "title": "Vite in 100 Seconds",
+          "channel": "Fireship",
+          "url": "https://www.youtube.com/watch?v=KCrXgy8qtjM",
+          "minutes": 3,
+          "watch": "Refresher on what Vite does at build time."
+        }
+      ],
+      "practice_md": "Before touching the mission: run `npm run build` and copy the size of the biggest `.js` file. Then\ntemporarily add `import \"recharts\";` to `main.tsx`, rebuild and see how much one careless import costs.\nRevert it."
+    },
+    {
+      "id": "stack",
+      "track": "stack",
+      "title": "Redis data structures & use cases",
+      "minutes": 20,
+      "why_md": "Redis is not \"a key-value cache\" - it is a server of data structures, and each one maps to a classic\nbackend problem: queues, leaderboards, dedup sets, rate limiters, event streams, fan-out. This week\nStackScout uses lists (Celery's queue), sets, sorted sets, pub/sub and TTLs; knowing which to reach for\nis a standard system-design question.",
+      "body_md": "### The toolbox\n| Structure | Commands | StackScout use |\n|---|---|---|\n| String | `SET/GET/INCR/EXPIRE` | cached JSON, counters, locks (`SET NX EX`) |\n| Hash | `HSET/HGET/HGETALL` | a job's hot fields, per-user settings |\n| List | `LPUSH/RPOP/BRPOP` | simple FIFO queues - Celery's Redis broker uses lists |\n| Set | `SADD/SISMEMBER/SCARD` | \"have we seen job hn-123?\" dedup |\n| Sorted set | `ZINCRBY/ZRANGE ... REV/ZREMRANGEBYSCORE` | top skills, sliding-window rate limits (day 38) |\n| Stream | `XADD/XRANGE/XREADGROUP` | durable event log with consumer groups |\n| Pub/Sub | `PUBLISH/SUBSCRIBE` | live progress fan-out to SSE clients (day 34) |\n\n```python\nimport redis\nr = redis.Redis.from_url(\"redis://localhost:6379/0\", decode_responses=True)\n\nfor skill in [\"python\", \"react\", \"python\", \"fastapi\", \"python\"]:\n    r.zincrby(\"skills:demand\", 1, skill)\nr.zrange(\"skills:demand\", 0, 2, desc=True, withscores=True)\n# [('python', 3.0), ('react', 1.0), ('fastapi', 1.0)]  (REV orders ties by member, descending)\n\nr.sadd(\"seen:hn\", \"hn-1\", \"hn-2\")      # 2 (new members added)\nr.sadd(\"seen:hn\", \"hn-2\")              # 0 (already there)\n\nr.lpush(\"queue\", \"job-1\", \"job-2\")     # producer\nr.brpop([\"queue\"], timeout=5)          # ('queue', 'job-1') - consumer blocks up to 5 s\n\nr.xadd(\"ingest:events\", {\"type\": \"progress\", \"done\": \"3\"})   # '1767225600000-0' style id\n```\n\n### Pub/Sub vs Streams vs Lists\n- **Pub/Sub** is fire-and-forget: a message goes to whoever is subscribed *right now*; nothing is\n  stored. Perfect for live progress (a missed tick is fine), wrong for work that must not be lost.\n- **Lists** are a queue: one consumer pops each item. If the consumer crashes after popping, the item\n  is gone - that is why Celery adds acknowledgements on top (day 30).\n- **Streams** keep history, support consumer groups and acknowledgements (`XACK`) - Kafka-like\n  semantics inside Redis.\n\n### Rate limiting preview\nFixed window in five lines (the sliding window with a sorted set comes on day 38):\n```python\ndef allow(r: redis.Redis, user: str, limit: int, window: int, now: float) -> bool:\n    key = f\"rl:{user}:{int(now // window)}\"   # one counter per window\n    count = r.incr(key)\n    if count == 1:\n        r.expire(key, window)                  # counter disappears with its window\n    return count <= limit\n```\nWeakness: a burst at 0:59 and another at 1:00 lets through 2 x limit within two seconds.\n\n### Redis in compose\n```yaml\nservices:\n  redis:\n    image: redis:8-alpine\n    ports: [\"6379:6379\"]\n    healthcheck:\n      test: [\"CMD\", \"redis-cli\", \"ping\"]\n      interval: 5s\n      timeout: 3s\n      retries: 10\n  api:\n    environment:\n      REDIS_URL: redis://redis:6379/0     # service name, not localhost, inside compose\n    depends_on:\n      redis:\n        condition: service_healthy\n```\n\n### Production facts interviewers probe\n- Commands run **one at a time** on a single thread, so each command is atomic; group several with\n  `MULTI/EXEC` (redis-py `pipeline(transaction=True)`) or a Lua script.\n- **Memory policy is per instance**: `allkeys-lru` is right for a pure cache, but on an instance that also\n  holds Celery queues it may evict your tasks - brokers want `noeviction`. Logical DBs (`/0`, `/1`)\n  share memory and policy; they only separate key names.\n- Persistence: RDB snapshots and/or AOF. A cache can lose everything; a broker should not.\n- Licensing: Redis 8 is available under AGPLv3 again (alongside RSALv2/SSPL); **Valkey** is the\n  BSD-licensed Linux Foundation fork - both speak the same protocol and work with redis-py.",
+      "key_points": [
+        "Sorted sets for rankings and time windows; sets for dedup; lists for simple queues",
+        "Pub/Sub stores nothing - only live subscribers get messages",
+        "Streams add history, consumer groups and acks",
+        "Each command is atomic; use MULTI/EXEC pipelines or Lua for multi-step atomicity",
+        "Inside compose use the service name (redis://redis:6379/0), not localhost",
+        "allkeys-lru suits a pure cache; a broker needs noeviction"
+      ],
+      "resources": [
+        {
+          "title": "Redis data types overview",
+          "url": "https://redis.io/docs/latest/develop/data-types/",
+          "kind": "docs"
+        },
+        {
+          "title": "Redis Pub/Sub",
+          "url": "https://redis.io/docs/latest/develop/pubsub/",
+          "kind": "docs"
+        },
+        {
+          "title": "Redis Streams introduction",
+          "url": "https://redis.io/docs/latest/develop/data-types/streams/",
+          "kind": "docs"
+        },
+        {
+          "title": "Key eviction policies",
+          "url": "https://redis.io/docs/latest/develop/reference/eviction/",
+          "kind": "docs"
+        },
+        {
+          "title": "Docker docs - Compose file: services and healthcheck",
+          "url": "https://docs.docker.com/reference/compose-file/services/",
+          "kind": "docs"
+        }
+      ],
+      "videos": [
+        {
+          "title": "Redis Course - In-Memory Database Tutorial",
+          "channel": "freeCodeCamp.org",
+          "url": "https://www.youtube.com/watch?v=XCsS_NVAa1g",
+          "watch": "Use the chapters: data types (lists, sets, sorted sets, hashes) and pub/sub."
+        },
+        {
+          "title": "Ultimate Docker Compose Tutorial",
+          "channel": "TechWorld with Nana",
+          "url": "https://www.youtube.com/watch?v=SXwC9fSwct8",
+          "watch": "Refresher on services, depends_on and healthchecks before you edit compose.yaml."
+        }
+      ],
+      "practice_md": "In `docker compose exec redis redis-cli`: build a top-3 leaderboard with `ZINCRBY`, read it with\n`ZRANGE skills:demand 0 2 REV WITHSCORES`, then open a second terminal with `SUBSCRIBE demo` and\n`PUBLISH demo hello` from the first. Publish again after closing the subscriber - where did it go?"
+    }
+  ],
+  "mission": {
+    "title": "Cache hot endpoints + lazy routes",
+    "goal_md": "Put Redis into the dev stack, cache `GET /api/skills/top` with cache-aside + TTL (logged hits/misses and\nan `X-Cache` header), invalidate it when jobs change, and split the frontend bundle by route - with\nnumbers before and after in `docs/PERF.md`.",
+    "steps": [
+      {
+        "title": "Add Redis to compose",
+        "detail_md": "In `compose.yaml` add a `redis` service (`image: redis:8-alpine`, port `6379:6379`, healthcheck\n`[\"CMD\", \"redis-cli\", \"ping\"]`) and give `api` the env var `REDIS_URL: redis://redis:6379/0` plus\n`depends_on: redis: condition: service_healthy` (see the stack lesson). Then:\n```powershell\ncd C:\\Users\\you\\StackScout\ndocker compose up -d redis\ndocker compose ps                     # redis ... (healthy)\ndocker compose exec redis redis-cli ping\n```"
+      },
+      {
+        "title": "Dependencies and settings",
+        "detail_md": "```powershell\ncd backend\n.venv\\Scripts\\Activate.ps1\npython -m pip install redis fakeredis\n```\nAdd `redis` to your runtime dependencies and `fakeredis` to dev/test dependencies (wherever you keep\nthem since day 12). In your `Settings` class (day 19) add\n`redis_url: str = \"redis://localhost:6379/0\"` and `cache_ttl_seconds: int = 300` - pydantic-settings\nmaps them to the env vars `REDIS_URL` and `CACHE_TTL_SECONDS`. Locally you talk to `localhost`; inside\ncompose to `redis`."
+      },
+      {
+        "title": "Write backend/stackscout/cache.py",
+        "detail_md": "```python\ndef get_redis() -> redis.Redis: ...            # one cached client; decode_responses=True; 1 s timeouts\ndef cache_key(*parts: object, version: str = \"v1\") -> str: ...\ndef get_or_set(r: redis.Redis, key: str, ttl: int, compute: Callable[[], T]) -> tuple[T, bool]: ...\ndef invalidate_prefix(r: redis.Redis, prefix: str) -> int: ...\n```\nHints: decorate `get_redis` with `functools.lru_cache` so the pool is created once; `get_or_set` reads\nwith `r.get`, returns `(json.loads(cached), True)` on a hit, otherwise computes, writes\n`r.set(key, json.dumps(value), ex=ttl)` and returns `(value, False)`. Wrap **both** Redis calls in\n`try/except redis.RedisError` and fall back to `compute()`. Log `\"cache hit\"` / `\"cache miss\"` with\n`extra={\"key\": key}`. `invalidate_prefix` uses `scan_iter(match=prefix + \"*\")` and `unlink`."
+      },
+      {
+        "title": "Cache GET /api/skills/top",
+        "detail_md": "Inject the client and the response in the skills router:\n```python\n@router.get(\"/top\")\ndef top_skills(\n    response: Response,\n    r: Annotated[redis.Redis, Depends(get_redis)],\n    db: Annotated[Session, Depends(get_db)],\n    n: int = Query(10, ge=1, le=50),\n) -> list[SkillCount]:\n    value, hit = get_or_set(r, cache_key(\"skills\", \"top\", n), settings.cache_ttl_seconds,\n                            lambda: [...your existing query, as JSON-ready dicts...])\n    response.headers[\"X-Cache\"] = \"HIT\" if hit else \"MISS\"\n    return value\n```\nThe response shape stays `[{\"skill\": str, \"count\": int}]` - only the speed changes."
+      },
+      {
+        "title": "Invalidate on write",
+        "detail_md": "Wherever jobs are inserted or deleted (your ingest save step from day 22, any seed/import command), call\n`invalidate_prefix(get_redis(), \"stackscout:v1:skills:\")` after the transaction commits - not before,\nor a concurrent request can re-cache the old answer. The TTL still bounds staleness if you miss a\npath."
+      },
+      {
+        "title": "Tests with fakeredis",
+        "detail_md": "Create `backend/tests/test_cache.py` with at least five tests, no real Redis needed:\n1. `cache_key(\"skills\", \"top\", 10) == \"stackscout:v1:skills:top:10\"`;\n2. miss then hit with a `fakeredis.FakeRedis(decode_responses=True)` - `compute` runs once;\n3. a TTL is set (`0 < r.ttl(key) <= ttl`);\n4. a stub client whose `get`/`set` raise `redis.ConnectionError` still returns `(compute(), False)`;\n5. the endpoint returns `X-Cache: MISS` then `HIT` with `app.dependency_overrides[get_redis] = lambda: fake`.\n```powershell\npython -m pytest -q tests/test_cache.py\n```"
+      },
+      {
+        "title": "Split the frontend by route",
+        "detail_md": "1. `npm run build` and write down the entry chunk size (raw + gzip) - this is **before**.\n2. `npm install -D rollup-plugin-visualizer`, add it to `vite.config.ts`, add `stats.html` to\n   `.gitignore`, build and open `frontend/stats.html`.\n3. Turn every route except the landing/jobs list into `lazy(() => import(...))` at module top level and\n   wrap the routes in `<Suspense>` inside your layout.\n4. Build again - **after**. Prefetch one route on hover if you like."
+      },
+      {
+        "title": "Record the numbers",
+        "detail_md": "Append to `docs/PERF.md`:\n```markdown\n## Bundle size (day 29)\n| Build | Entry chunk (raw) | Entry chunk (gzip) | Chunks |\n|---|---|---|---|\n| Before (no splitting) | 412.3 kB | 131.0 kB | 1 |\n| After (lazy routes)   | ...      | ...      | ... |\n\n## Cache (day 29)\nGET /api/skills/top: miss ~__ ms, hit ~__ ms (curl -w \"%{time_total}\").\n```\nUse your real numbers."
+      },
+      {
+        "title": "Try it, commit and push",
+        "detail_md": "```bash\ncurl -s -o /dev/null -D - \"http://localhost:8000/api/skills/top?n=5\" | grep -i x-cache   # MISS\ncurl -s -o /dev/null -D - \"http://localhost:8000/api/skills/top?n=5\" | grep -i x-cache   # HIT\ndocker compose exec redis redis-cli TTL stackscout:v1:skills:top:5\ngit add -A\ngit commit -m \"feat(cache): redis cache-aside for top skills + lazy routes (day 29)\"\ngit push\n```"
+      }
+    ],
+    "contracts_md": "**Config:** `Settings.redis_url` (env `REDIS_URL`, default `redis://localhost:6379/0`) and\n`Settings.cache_ttl_seconds` (env `CACHE_TTL_SECONDS`, default `300`). `compose.yaml` has a `redis` service\n(`redis:8-alpine`, healthcheck `redis-cli ping`); `api` receives `REDIS_URL=redis://redis:6379/0`.\n\n**`backend/stackscout/cache.py`**\n- `get_redis() -> redis.Redis` - one cached client built from `settings.redis_url` with\n  `decode_responses=True`; usable as a FastAPI dependency (tests override it).\n- `cache_key(*parts, version=\"v1\") -> str` - `\"stackscout:\" + version + \":\" + \":\".join(str(p) for p in parts)`;\n  `cache_key(\"skills\", \"top\", 10) == \"stackscout:v1:skills:top:10\"`.\n- `get_or_set(r, key, ttl, compute) -> tuple[value, bool]` - JSON-serialised cache-aside; the bool is `True`\n  on a hit; every write has `ex=ttl`; any `redis.RedisError` falls back to `(compute(), False)` and logs a\n  warning; hits and misses are logged with the key.\n- `invalidate_prefix(r, prefix) -> int` - deletes all keys starting with `prefix` using `SCAN` (never\n  `KEYS`) and returns how many were deleted.\n\n**API:** `GET /api/skills/top?n=10` keeps its shape `[{\"skill\": str, \"count\": int}]`, is cached under\n`cache_key(\"skills\", \"top\", n)` and sets the header `X-Cache: HIT` or `X-Cache: MISS`. Inserting jobs\ninvalidates the prefix `stackscout:v1:skills:`.\n\n**Frontend:** at least two routes are loaded with `React.lazy` inside a `<Suspense>` boundary; the landing\nroute stays eager. `docs/PERF.md` contains a `## Bundle size (day 29)` section with before/after sizes.\n\n**Tests:** `backend/tests/test_cache.py` (fakeredis, no running Redis required).",
+    "checks": [
+      {
+        "id": "files",
+        "type": "files",
+        "label": "Cache module, tests, compose and PERF.md exist",
+        "required": true,
+        "paths": [
+          "backend/stackscout/cache.py",
+          "backend/tests/test_cache.py",
+          "compose.yaml",
+          "docs/PERF.md"
+        ]
+      },
+      {
+        "id": "compose-redis",
+        "type": "grep",
+        "label": "compose.yaml defines a redis service",
+        "required": true,
+        "path": "compose.yaml",
+        "pattern": "^\\s+redis:\\s*$"
+      },
+      {
+        "id": "get-or-set",
+        "type": "grep",
+        "label": "cache.py defines get_or_set()",
+        "required": true,
+        "path": "backend/stackscout/cache.py",
+        "pattern": "def get_or_set\\("
+      },
+      {
+        "id": "fail-open",
+        "type": "grep",
+        "label": "cache.py handles redis.RedisError (fail open)",
+        "required": true,
+        "path": "backend/stackscout/cache.py",
+        "pattern": "RedisError"
+      },
+      {
+        "id": "perf-bundle",
+        "type": "grep",
+        "label": "docs/PERF.md has the bundle-size section",
+        "required": true,
+        "path": "docs/PERF.md",
+        "pattern": "^## Bundle size"
+      },
+      {
+        "id": "tests",
+        "type": "command",
+        "label": "Your cache tests pass (fakeredis)",
+        "required": true,
+        "cmd": "python -m pytest -q tests/test_cache.py",
+        "cwd": "backend"
+      },
+      {
+        "id": "build",
+        "type": "command",
+        "label": "Frontend production build succeeds",
+        "required": true,
+        "cmd": "npm run build",
+        "cwd": "frontend"
+      },
+      {
+        "id": "mentor",
+        "type": "mentor",
+        "label": "Mentor review: caching and code splitting",
+        "required": true,
+        "criteria": [
+          "get_or_set JSON-serialises values, sets a TTL on every write and catches redis.RedisError on both read and write so a Redis outage falls back to the database; the client uses short socket timeouts.",
+          "The /api/skills/top cache key includes every parameter that changes the response (at least n) under the stackscout:v1: namespace, and nothing in the code base calls KEYS (invalidation uses SCAN).",
+          "Code paths that insert or delete jobs call invalidate_prefix for the skills cache after the commit.",
+          "Hits and misses are logged and exposed as X-Cache; tests cover miss->hit, TTL, fail-open and invalidation with fakeredis.",
+          "At least two routes use React.lazy at module top level inside a Suspense boundary (landing route eager), and docs/PERF.md records real before/after entry-chunk sizes including gzip."
+        ]
+      },
+      {
+        "id": "redis-up",
+        "type": "manual",
+        "label": "docker compose ps shows redis (healthy) and two curl calls show X-Cache: MISS then HIT",
+        "required": true
+      },
+      {
+        "id": "commit",
+        "type": "git",
+        "rule": "commit_today",
+        "label": "Committed today",
+        "required": true
+      },
+      {
+        "id": "push",
+        "type": "git",
+        "rule": "pushed",
+        "label": "Pushed to GitHub",
+        "required": true
+      }
+    ],
+    "stretch": [
+      "Stampede protection: take `r.set('lock:' + key, '1', nx=True, ex=10)` before recomputing; other requests briefly wait or serve the stale value.",
+      "Add +/-10% random jitter to TTLs so a batch of keys written together does not expire together.",
+      "Cache `GET /api/jobs/{id}` and invalidate the single key when that job changes.",
+      "Add an `analyze` npm script that builds and opens `stats.html`, and prefetch the most-used lazy route on hover."
+    ],
+    "commit_message": "feat(cache): redis cache-aside for top skills + lazy routes (day 29)",
+    "demo_md": "```text\n> curl -s -D - \"http://localhost:8000/api/skills/top?n=3\" -o NUL | findstr /i x-cache\nx-cache: MISS\n> curl -s -D - \"http://localhost:8000/api/skills/top?n=3\" -o NUL | findstr /i x-cache\nx-cache: HIT\n> docker compose exec redis redis-cli TTL stackscout:v1:skills:top:3\n(integer) 291\n```\n`npm run build` now prints one small entry chunk plus a chunk per lazy page."
+  },
+  "assessment": {
+    "rounds": [
+      {
+        "level": "easy",
+        "ask": 4,
+        "pass": 0.75,
+        "questions": [
+          {
+            "id": "d29-e1",
+            "type": "mcq",
+            "topic": "python",
+            "prompt_md": "A key exists in Redis but was written without an expiry. What does `r.ttl(key)` return?",
+            "options": [
+              "-2",
+              "-1",
+              "0",
+              "None"
+            ],
+            "answer": 1,
+            "explain_md": "`TTL` returns `-1` for a key with no expiry and `-2` for a key that does not exist. `0`/`None` are never returned for an existing persistent key - which is exactly why every cache write should pass `ex=`."
+          },
+          {
+            "id": "d29-e2",
+            "type": "mcq",
+            "topic": "stack",
+            "prompt_md": "Which Redis data structure is the natural fit for \"the 10 most-demanded skills, updated incrementally as jobs arrive\"?",
+            "options": [
+              "List",
+              "Set",
+              "Sorted set",
+              "Hash"
+            ],
+            "answer": 2,
+            "explain_md": "A sorted set keeps members ordered by score: `ZINCRBY skills:demand 1 python` updates a count in O(log n) and `ZRANGE ... REV` returns the top N. A set has no scores; a list has no ordering by value."
+          },
+          {
+            "id": "d29-e3",
+            "type": "mcq",
+            "topic": "react",
+            "prompt_md": "`const Trends = lazy(() => import('./pages/Trends'))` - what must `./pages/Trends` provide?",
+            "options": [
+              "A named export called Trends",
+              "A default export that is a React component",
+              "A loader function",
+              "An index.html file"
+            ],
+            "answer": 1,
+            "explain_md": "`React.lazy` expects the Promise to resolve to a module whose `default` export is a component. For a named export, map it: `import('./x').then(m => ({ default: m.Trends }))`."
+          },
+          {
+            "id": "d29-e4",
+            "type": "mcq",
+            "topic": "python",
+            "prompt_md": "In the cache-aside pattern, who writes a value into the cache?",
+            "options": [
+              "The database, through a trigger",
+              "The application, after a cache miss reads the database",
+              "Redis itself, when the key expires",
+              "The client browser"
+            ],
+            "answer": 1,
+            "explain_md": "Cache-aside (lazy loading) means the application checks the cache, and on a miss reads the source of truth and populates the cache with a TTL. Write-through would instead update the cache on every database write."
+          },
+          {
+            "id": "d29-e5",
+            "type": "fill",
+            "topic": "stack",
+            "prompt_md": "Which Redis command iterates over keys incrementally and is safe to use in production instead of `KEYS pattern`?",
+            "answers": [
+              "SCAN",
+              "scan_iter",
+              "SCAN cursor"
+            ],
+            "match": "ci",
+            "explain_md": "`SCAN` walks the keyspace in small batches with a cursor (redis-py: `scan_iter`). `KEYS` is O(N) in one blocking call and can freeze a busy single-threaded Redis."
+          },
+          {
+            "id": "d29-e6",
+            "type": "multi",
+            "topic": "python",
+            "prompt_md": "`GET /api/skills/top?n=10` returns the same answer for every user. Select all that apply - which belong in its cache key?",
+            "options": [
+              "The value of n",
+              "A namespace and version such as stackscout:v1",
+              "The current user's id",
+              "The request timestamp"
+            ],
+            "answers": [
+              0,
+              1
+            ],
+            "explain_md": "Include every input that changes the result (`n`) plus a namespace/version so you can invalidate by prefix or bump. Adding the user id would fragment a global cache into one copy per user; a timestamp would make every key unique, so nothing would ever hit."
+          }
+        ]
+      },
+      {
+        "level": "medium",
+        "ask": 3,
+        "pass": 0.67,
+        "questions": [
+          {
+            "id": "d29-m1",
+            "type": "output",
+            "topic": "python",
+            "prompt_md": "What does this print?\n\n```python\nimport json\nstore = {}\n\ndef get_or_set(key, compute):\n    if key in store:\n        return json.loads(store[key]), True\n    value = compute()\n    store[key] = json.dumps(value)\n    return value, False\n\nprint(get_or_set(\"k\", lambda: (1, 2)))\nprint(get_or_set(\"k\", lambda: (1, 2)))\n```",
+            "answers": [
+              "((1, 2), False)\n([1, 2], True)"
+            ],
+            "explain_md": "The miss returns the freshly computed tuple. The hit returns what JSON gave back - JSON has no tuple type, so it becomes a list. Cached and uncached paths returning different types is a classic source of 'works on the first request only' bugs; normalise values (or use Pydantic) before caching."
+          },
+          {
+            "id": "d29-m2",
+            "type": "mcq",
+            "topic": "python",
+            "prompt_md": "Redis is down. Your endpoint wraps `r.get` in `try/except redis.RedisError` and falls back to the database, yet each request now takes several seconds. What is the most likely cause?",
+            "options": [
+              "The except block re-raises the error",
+              "The client has no short connect/socket timeout, so each call waits for the network to give up",
+              "JSON decoding is slow",
+              "FastAPI retries failed dependencies automatically"
+            ],
+            "answer": 1,
+            "explain_md": "Failing open only helps if you also fail fast. Without `socket_connect_timeout`/`socket_timeout`, every request waits for the OS-level connect timeout before the exception is raised. Set ~1 s timeouts (and consider a circuit breaker)."
+          },
+          {
+            "id": "d29-m3",
+            "type": "mcq",
+            "topic": "react",
+            "prompt_md": "What is wrong with this component?\n\n```tsx\nfunction Dashboard() {\n  const Chart = lazy(() => import(\"./Chart\"));\n  const [range, setRange] = useState(\"30d\");\n  return <Suspense fallback={<Spinner />}><Chart range={range} /></Suspense>;\n}\n```",
+            "options": [
+              "Nothing - this is the recommended pattern",
+              "lazy() runs on every render, creating a new component type, so Chart remounts and loses its state",
+              "Suspense cannot wrap lazy components",
+              "Dynamic imports only work in vite.config.ts"
+            ],
+            "answer": 1,
+            "explain_md": "Each render calls `lazy` again and returns a brand-new component type, so React unmounts the old `Chart` and mounts a new one (state lost, fallback flashes). Declare `const Chart = lazy(...)` at module top level."
+          },
+          {
+            "id": "d29-m4",
+            "type": "mcq",
+            "topic": "stack",
+            "prompt_md": "One Redis instance serves both as your cache and as the Celery broker. Why is `maxmemory-policy allkeys-lru` dangerous here?",
+            "options": [
+              "LRU makes every command O(n)",
+              "Under memory pressure Redis may evict queued Celery task messages along with cache keys",
+              "LRU disables TTLs",
+              "Celery cannot connect to an LRU instance"
+            ],
+            "answer": 1,
+            "explain_md": "`allkeys-lru` may evict any key, including the lists holding pending tasks - silently losing work. Brokers want `noeviction`. Logical DB numbers do not help: memory and eviction policy are per instance, so separate instances (or a policy that only evicts keys with TTLs, `volatile-lru`) are the fix."
+          },
+          {
+            "id": "d29-m5",
+            "type": "output",
+            "topic": "python",
+            "prompt_md": "What does this print?\n\n```python\ndef cache_key(*parts, version=\"v1\"):\n    return f\"stackscout:{version}:\" + \":\".join(str(p) for p in parts)\n\nprint(cache_key(\"skills\", \"top\", 10))\nprint(cache_key(\"jobs\", None, version=\"v2\"))\n```",
+            "answers": [
+              "stackscout:v1:skills:top:10\nstackscout:v2:jobs:None"
+            ],
+            "explain_md": "`str(None)` is `'None'`, so a missing parameter silently becomes part of the key. Validate inputs before building keys - otherwise `None` and the string `'None'` collide."
+          }
+        ]
+      },
+      {
+        "level": "hard",
+        "ask": 2,
+        "pass": 0.6,
+        "questions": [
+          {
+            "id": "d29-h1",
+            "type": "code",
+            "lang": "python",
+            "topic": "python",
+            "prompt_md": "Implement an in-memory `TTLCache` with an injectable clock (`now` is a number of seconds):\n\n- `set(key, value, ttl, now)` stores the value; it expires when `now >= set_time + ttl`.\n- `get(key, now)` returns the value, or `None` if missing/expired (expired entries are **deleted** on access).\n- `get_or_set(key, ttl, compute, now)` returns `(value, True)` on a hit, otherwise calls `compute()`\n  once, stores the result and returns `(value, False)`. A cached `None` is still a hit.\n- `len(cache)` is the number of stored entries.\n\n```python\nc = TTLCache(); c.set(\"a\", 1, ttl=10, now=0)\nc.get(\"a\", now=9)   # 1\nc.get(\"a\", now=10)  # None (and the entry is gone)\n```",
+            "starter": "class TTLCache:\n    def __init__(self):\n        self._data = {}\n\n    def set(self, key, value, ttl, now):\n        pass\n\n    def get(self, key, now):\n        pass\n\n    def get_or_set(self, key, ttl, compute, now):\n        pass\n\n    def __len__(self):\n        return len(self._data)\n",
+            "tests": [
+              {
+                "name": "get before and at expiry",
+                "code": "c = TTLCache()\nc.set('a', 1, 10, 0)\nassert c.get('a', 9) == 1\nassert c.get('a', 10) is None"
+              },
+              {
+                "name": "expired entries are purged on access",
+                "code": "c = TTLCache()\nc.set('a', 1, 5, 0)\nc.set('b', 2, 50, 0)\nc.get('a', 6)\nassert len(c) == 1"
+              },
+              {
+                "name": "compute runs only on misses",
+                "code": "c = TTLCache()\ncalls = []\ndef compute():\n    calls.append(1)\n    return 'v'\nassert c.get_or_set('k', 10, compute, 0) == ('v', False)\nassert c.get_or_set('k', 10, compute, 5) == ('v', True)\nassert c.get_or_set('k', 10, compute, 10) == ('v', False)\nassert len(calls) == 2"
+              },
+              {
+                "name": "a cached None is a hit",
+                "code": "c = TTLCache()\ncalls = []\ndef compute():\n    calls.append(1)\n    return None\nassert c.get_or_set('n', 10, compute, 0) == (None, False)\nassert c.get_or_set('n', 10, compute, 1) == (None, True)\nassert len(calls) == 1"
+              }
+            ],
+            "solution": "class TTLCache:\n    def __init__(self):\n        self._data = {}\n\n    def set(self, key, value, ttl, now):\n        self._data[key] = (value, now + ttl)\n\n    def _live(self, key, now):\n        item = self._data.get(key)\n        if item is None:\n            return None\n        if now >= item[1]:\n            del self._data[key]\n            return None\n        return item\n\n    def get(self, key, now):\n        item = self._live(key, now)\n        return None if item is None else item[0]\n\n    def get_or_set(self, key, ttl, compute, now):\n        item = self._live(key, now)\n        if item is not None:\n            return item[0], True\n        value = compute()\n        self.set(key, value, ttl, now)\n        return value, False\n\n    def __len__(self):\n        return len(self._data)\n",
+            "explain_md": "Store `(value, expires_at)` so presence and value are separate - that is what lets a cached `None` count as a hit (a plain `get(...) is None` check cannot). Expiry uses `>=` so a TTL of 10 set at 0 is dead at exactly 10, matching Redis semantics. Injecting `now` makes time-based code testable without sleeping."
+          },
+          {
+            "id": "d29-h2",
+            "type": "code",
+            "lang": "javascript",
+            "topic": "react",
+            "prompt_md": "You want PERF.md numbers straight from the build log. Vite prints lines such as:\n\n```text\ndist/index.html                   0.46 kB │ gzip:   0.30 kB\ndist/assets/index-BX12abcd.css   18.20 kB │ gzip:   4.10 kB\ndist/assets/index-C3d9efgh.js   412.31 kB │ gzip: 131.02 kB\ndist/assets/TrendsPage-D1x.js    95.50 kB │ gzip:  28.75 kB\n```\n\nWrite `jsTotals(output)` returning `{ files, kb, gzipKb }` for **`.js` files only**; sums are rounded\nto 2 decimals. Sizes may contain thousands separators (`1,024.00 kB`). Ignore every other line.\nFor the log above: `{ files: 2, kb: 507.81, gzipKb: 159.77 }`.",
+            "starter": "function jsTotals(output) {\n  // your code here\n}\n",
+            "tests": [
+              {
+                "name": "sample log",
+                "code": "const log = 'dist/index.html                   0.46 kB │ gzip:   0.30 kB\\ndist/assets/index-BX12abcd.css   18.20 kB │ gzip:   4.10 kB\\ndist/assets/index-C3d9efgh.js   412.31 kB │ gzip: 131.02 kB\\ndist/assets/TrendsPage-D1x.js    95.50 kB │ gzip:  28.75 kB';\nassert.deepStrictEqual(jsTotals(log), { files: 2, kb: 507.81, gzipKb: 159.77 });"
+              },
+              {
+                "name": "thousands separators",
+                "code": "const log = 'dist/assets/vendor-x.js  1,024.00 kB │ gzip: 300.50 kB\\nvite v8 building for production...';\nassert.deepStrictEqual(jsTotals(log), { files: 1, kb: 1024, gzipKb: 300.5 });"
+              },
+              {
+                "name": "no js files",
+                "code": "assert.deepStrictEqual(jsTotals('dist/index.html  0.46 kB │ gzip: 0.30 kB'), { files: 0, kb: 0, gzipKb: 0 });"
+              }
+            ],
+            "solution": "function jsTotals(output) {\n  const re = /^\\s*(\\S+\\.js)\\s+([\\d,.]+)\\s*kB\\s*\\S*\\s*gzip:\\s*([\\d,.]+)\\s*kB/;\n  let files = 0;\n  let kb = 0;\n  let gzipKb = 0;\n  for (const line of output.split(/\\r?\\n/)) {\n    const m = line.match(re);\n    if (!m) continue;\n    files += 1;\n    kb += Number(m[2].replace(/,/g, ''));\n    gzipKb += Number(m[3].replace(/,/g, ''));\n  }\n  const round = (x) => Math.round(x * 100) / 100;\n  return { files, kb: round(kb), gzipKb: round(gzipKb) };\n}\n",
+            "explain_md": "Parse line by line with one anchored regex: the file name must end in `.js`, then the raw size, then `gzip:` and the gzip size. Strip commas before `Number(...)` (`Number('1,024.00')` is `NaN`), and round only at the end - `412.31 + 95.5` is `507.80999999999995` in floating point."
+          },
+          {
+            "id": "d29-h3",
+            "type": "mcq",
+            "topic": "stack",
+            "prompt_md": "At 09:00 the cached `/api/skills/top` key expires while 2,000 dashboards are open; all of them miss at once and Postgres CPU hits 100% for a minute. Which change fixes the root cause?",
+            "options": [
+              "Double the TTL",
+              "Single-flight the recompute: the first miss takes a short `SET lock NX EX` and recomputes while others wait briefly or get the stale value",
+              "Remove the cache so load is steady",
+              "Increase the database connection pool"
+            ],
+            "answer": 1,
+            "explain_md": "This is a cache stampede (dogpile). A longer TTL only moves the cliff; a bigger pool lets even more queries pile onto the database. Single-flight recomputation (a lock, or serving stale while one worker refreshes early) turns 2,000 recomputes into one. TTL jitter helps when many keys expire together."
+          },
+          {
+            "id": "d29-h4",
+            "type": "mcq",
+            "topic": "python",
+            "prompt_md": "After a deploy, users report seeing *someone else's* job matches on `/api/me/matches`. The code caches the response under `stackscout:v1:matches` for 5 minutes. What is the correct fix?",
+            "options": [
+              "Lower the TTL to 30 seconds",
+              "Include the user id in the key (stackscout:v1:matches:user:<id>) and invalidate that key when the user's data changes",
+              "Disable decode_responses",
+              "Use pickle instead of JSON"
+            ],
+            "answer": 1,
+            "explain_md": "The key omits an input that changes the result - the user - so the first user's answer is served to everyone. A shorter TTL shrinks the window but still leaks data. Per-user keys plus targeted invalidation fix it; pickle would add a security hole on top."
+          }
+        ]
+      }
+    ]
+  }
+}
