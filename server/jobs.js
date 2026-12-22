@@ -1,0 +1,284 @@
+// Daily jobs: morning brief, evening nudge, final call, auto-sync, day close (verdict), mentor review.
+import fs from 'node:fs';
+import { loadConfig, statePath } from './config.js';
+import { readJSON, writeJSON } from './store.js';
+import { getDay, roadmap, totalDays } from './curriculum.js';
+import * as P from './progress.js';
+import * as S from './schedule.js';
+import * as git from './git.js';
+import { notify } from './notify/index.js';
+import { mentor } from './ai/mentor.js';
+import { log } from './log.js';
+
+const SCHED = statePath('scheduler.json');
+export const schedState = () => readJSON(SCHED, { done: {}, closed: {} });
+const saveSched = (s) => writeJSON(SCHED, s);
+
+const fmtMin = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
+const url = () => `http://127.0.0.1:${loadConfig().port}`;
+
+/** Completed-day count as it stood at a given instant (uses completion timestamps). */
+function completedAt(instant) {
+  const p = P.snapshot();
+  let n = 0;
+  while (n < totalDays()) {
+    const c = p.days[String(n + 1)]?.completedAt;
+    if (!c || new Date(c) > instant) break;
+    n++;
+  }
+  return n;
+}
+
+export function streak() {
+  const s = schedState();
+  const dates = Object.keys(s.closed).sort().reverse();
+  let n = 0;
+  for (const d of dates) {
+    const c = s.closed[d];
+    if (!c.active) continue;
+    if (c.hit) n++; else break;
+  }
+  // today counts once the target is already hit
+  const st = S.scheduleStatus(P.completedCount());
+  if (st.active && (st.state === 'done_today' || st.state === 'ahead')) n++;
+  return n;
+}
+
+/** What is still missing for the current day (for nudges). */
+export function missingFor(n) {
+  const e = P.evaluate(n);
+  const day = getDay(n);
+  if (!e || !day) return [];
+  const out = [];
+  if (!e.learn.ok) out.push(`Learn ${e.learn.done}/${e.learn.total} lessons`);
+  if (!e.build.ok) {
+    const bad = e.build.checks.filter((c) => c.required && !c.ok).map((c) => c.label);
+    out.push(`Build: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '...' : ''}`);
+  }
+  if (e.assess.available && !e.assess.ok) {
+    const next = e.assess.rounds.find((r) => !r.passed);
+    out.push(`Assess: ${e.assess.passed}/3 rounds (next: ${next?.level})`);
+  }
+  return out;
+}
+
+// ---------- day close ----------
+export function closeDay(date) {
+  const cfg = loadConfig();
+  const s = schedState();
+  if (s.closed[date]) return s.closed[date];
+  const closeInstant = S.dayStart(S.addDays(date, 1));
+  const active = S.isActive(date);
+  const target = S.expectedBy(date);
+  const completed = completedAt(closeInstant);
+  const startOfDay = S.dayStart(date);
+  const finishedThatDay = Object.entries(P.snapshot().days)
+    .filter(([, r]) => r.completedAt && new Date(r.completedAt) >= startOfDay && new Date(r.completedAt) < closeInstant)
+    .map(([k]) => Number(k));
+  const activity = P.activityOn(date);
+  const rec = {
+    date, active, paused: !!S.isPaused(date), target, completed, hit: active ? completed >= target : null,
+    finished: finishedThatDay, worked: !!activity, activity, focusMs: P.snapshot().focus[date] || 0,
+    closedAt: new Date().toISOString(),
+  };
+  s.closed[date] = rec;
+  saveSched(s);
+  writeJSON(statePath('daily', `${date}.json`), { ...rec, missing: active && !rec.hit ? missingFor(completed + 1) : [] });
+  log('day', `closed ${date}: target ${target}, completed ${completed}, hit=${rec.hit}`);
+  if (active && rec.hit === false && cfg.notify.toast.enabled) {
+    notify({ title: 'Forge: target missed', text: `Day ${completed + 1} was not finished on ${S.fmtDate(date)}. You are now ${target - completed} day(s) behind.`, level: 'alert', phone: false });
+  }
+  return rec;
+}
+
+// ---------- messages ----------
+export function morningBrief() {
+  const cfg = loadConfig();
+  const done = P.completedCount();
+  const st = S.scheduleStatus(done);
+  const n = P.currentDay();
+  const day = getDay(n);
+  const s = schedState();
+  const y = S.addDays(st.today, -1);
+  const yc = s.closed[y];
+  const lines = [];
+  if (P.graduated()) {
+    return { title: 'Forge: you graduated', text: `All ${totalDays()} days complete. Open Forge for your next-90-days plan.\n${url()}` };
+  }
+  if (yc && yc.active) {
+    lines.push(yc.hit ? `Yesterday: target hit (${yc.finished.length ? `finished day ${yc.finished.join(', ')}` : 'on track'}).` : `Yesterday: TARGET MISSED - day ${yc.completed + 1} was not finished.`);
+  }
+  if (!st.started) {
+    lines.push(`${roadmap()?.program?.name || 'Forge'} starts ${S.fmtDate(cfg.schedule.startDate)} at ${String(cfg.schedule.dayStartHour).padStart(2, '0')}:00 with day 1: ${day.title}. You can begin early.`);
+  } else if (!st.active) {
+    lines.push(st.paused ? `Today is paused (${st.paused.reason || 'rest'}). Enjoy it.` : 'Rest day. Optional: warm-up review on the Assess page.');
+  } else {
+    const stateLine = st.state === 'behind' ? `Status: ${st.behind} day(s) BEHIND - today's target is day ${st.targetTonight}.`
+      : st.state === 'ahead' ? `Status: ${st.ahead} day(s) ahead.` : `Status: on track. Target tonight: day ${st.targetTonight}.`;
+    lines.push(stateLine);
+    lines.push('');
+    lines.push(`Day ${n}/${totalDays()} - ${day.title}`);
+    lines.push(`Learn: ${day.lessons.filter((l) => !l.optional).map((l) => l.title).join(' | ')}`);
+    lines.push(`Build: ${day.mission.title}`);
+    lines.push(`Assess: 3 rounds, easy -> hard (~${day.minutes?.assess || 20} min)`);
+    lines.push(`Time: ~${(day.minutes?.learn || 60) + (day.minutes?.build || 75) + (day.minutes?.assess || 20)} min`);
+  }
+  const k = streak();
+  if (k > 1) lines.push(`Streak: ${k} days`);
+  const notes = readMentorSummary(y);
+  if (notes) lines.push('', `Mentor: ${notes}`);
+  if (S.weekday(st.today) === cfg.schedule.weeklyReportWeekday) lines.push('', weeklyReport());
+  lines.push('', url());
+  return { title: `Forge - Day ${n}: ${day.title}`, text: lines.join('\n') };
+}
+
+export function weeklyReport() {
+  const s = schedState();
+  const today = S.programDate();
+  const dates = Array.from({ length: 7 }, (_, i) => S.addDays(today, -7 + i));
+  const closed = dates.map((d) => s.closed[d]).filter(Boolean).filter((c) => c.active);
+  const hits = closed.filter((c) => c.hit).length;
+  const finished = closed.reduce((a, c) => a + c.finished.length, 0);
+  const focus = closed.reduce((a, c) => a + (c.focusMs || 0), 0);
+  return `Week in review: ${hits}/${closed.length} targets hit, ${finished} day(s) finished, ${fmtMin(focus)} focused (timer).`;
+}
+
+function readMentorSummary(date) {
+  try {
+    const t = fs.readFileSync(statePath('mentor', `review-${date}.md`), 'utf8');
+    const m = t.match(/^SUMMARY:\s*(.+)$/m);
+    return m ? m[1].trim().slice(0, 300) : null;
+  } catch { return null; }
+}
+
+// ---------- jobs ----------
+export async function jobMorning() {
+  const b = morningBrief();
+  return notify({ title: b.title, text: b.text, level: 'info' });
+}
+
+export async function jobEvening() {
+  const st = S.scheduleStatus(P.completedCount());
+  if (!st.active || st.remainingToday === 0) return null;
+  const n = P.currentDay();
+  const act = P.activityOn(st.today);
+  const missing = missingFor(n);
+  const text = !act
+    ? `It's evening and you have not started day ${n} yet. ${st.remainingToday > 1 ? `You need ${st.remainingToday} days done tonight to stay on plan. ` : ''}Start with the first lesson now (20 min).\nStill to do: ${missing.join('; ')}\n${url()}`
+    : `Good progress on day ${n}. Still to do: ${missing.join('; ')}.\nThe day closes at ${String(loadConfig().schedule.dayStartHour).padStart(2, '0')}:00.\n${url()}`;
+  return notify({ title: !act ? 'Forge: you have not started today' : 'Forge: keep going', text, level: !act ? 'warn' : 'info' });
+}
+
+export async function jobFinalCall() {
+  const st = S.scheduleStatus(P.completedCount());
+  if (!st.active || st.remainingToday === 0) return null;
+  const n = P.currentDay();
+  const missing = missingFor(n);
+  return notify({
+    title: 'Forge: final call - target not hit yet',
+    text: `Today's target is day ${st.targetTonight} and you are on day ${n}.\nMissing: ${missing.join('; ') || 'finish the day'}\nIf you stop now you will be ${st.targetTonight - st.completed} day(s) behind tomorrow. Ask the mentor to re-plan if life happened.\n${url()}`,
+    level: 'alert',
+  });
+}
+
+/** Local-only safety nets: snapshot Forge's own code/curriculum in its local git repo and back up state files. */
+export async function forgeSnapshot() {
+  const out = {};
+  try {
+    const day = S.programDate();
+    const dir = statePath('backups', day);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of ['progress.json', 'config.json', 'scheduler.json', 'mentor.json']) {
+      const src = statePath(f);
+      if (fs.existsSync(src)) fs.copyFileSync(src, `${dir}/${f}`);
+    }
+    const keep = S.addDays(day, -30);
+    for (const d of fs.readdirSync(statePath('backups'))) if (d < keep) fs.rmSync(statePath('backups', d), { recursive: true, force: true });
+    out.backup = dir;
+  } catch (e) { out.backupError = e.message; }
+  try {
+    const root = statePath('..');
+    if (git.isRepo(root)) {
+      await git.git(root, ['add', '-A']);
+      const c = await git.git(root, ['commit', '-q', '-m', `forge snapshot ${S.programDate()}`]);
+      out.snapshot = c.code === 0 ? 'committed' : 'nothing new';
+    }
+  } catch (e) { out.snapshotError = e.message; }
+  return out;
+}
+
+export async function jobSync(reason = 'nightly') {
+  const cfg = loadConfig();
+  if (reason === 'nightly') forgeSnapshot().then((r) => log('sync', `forge snapshot: ${JSON.stringify(r)}`));
+  if (!cfg.github.autoSync || !fs.existsSync(cfg.repo) || !git.isRepo(cfg.repo)) return { skipped: true };
+  const s = await git.syncStatus(cfg.repo);
+  if (!s.dirty && s.ahead === 0) return { ok: true, nothing: true };
+  const n = P.currentDay();
+  const r = await git.commitAndPush(cfg.repo, `chore(forge): ${reason} autosave - day ${n} (${S.programDate()})`);
+  log('sync', `${reason}: ${r.ok ? 'ok' : 'FAILED'} ${r.log.join(' | ')}`);
+  if (!r.ok) notify({ title: 'Forge: GitHub sync failed', text: `${r.error || 'push failed'}\nOpen the Build page to fix it.`, level: 'warn' });
+  return r;
+}
+
+/** Ask the mentor (Claude) to review a closed day and prepare tomorrow. */
+export async function jobReview(date) {
+  const cfg = loadConfig();
+  if (!cfg.mentor.enabled || !cfg.mentor.autoReview) return { skipped: 'mentor review disabled' };
+  const rec = schedState().closed[date];
+  if (!rec || !rec.active) return { skipped: 'no active closed day' };
+  const n = P.currentDay();
+  const out = statePath('mentor', `review-${date}.md`);
+  const prompt = [
+    `Nightly review for ${date} (program day closed). Read CLAUDE.md "Nightly review" and follow it.`,
+    `Facts: daily record state/daily/${date}.json; progress state/progress.json; learner is now on day ${n} (${getDay(n)?.title}).`,
+    `Target that day: ${rec.target} day(s) complete; actually complete: ${rec.completed}; hit: ${rec.hit}.`,
+    `Write your review to ${out} (markdown, max ~250 words) and make its LAST line "SUMMARY: <one sentence, max 200 chars, for Telegram>".`,
+    `If the learner failed questions on topics, add remedial notes for day ${n} in curriculum/overrides/day-${String(n).padStart(2, '0')}.json (field remedial_md) - keep existing fields.`,
+    'Be brief in your chat reply: 2-4 lines.',
+  ].join('\n');
+  try {
+    const r = await mentor.send(prompt, { source: 'job', title: `Nightly review ${date}` });
+    return { ok: true, cost: r.cost };
+  } catch (e) {
+    log('review', `failed: ${e.message}`);
+    return { ok: false, error: e.message };
+  }
+}
+
+/** On-demand mentor review of a day's mission (Build page "mentor" check). */
+export async function jobMissionReview(n) {
+  const day = getDay(n);
+  const check = day.mission.checks.find((c) => c.type === 'mentor');
+  const file = statePath('reviews', `day-${String(n).padStart(2, '0')}.json`);
+  try { fs.unlinkSync(file); } catch { /* none */ }
+  P.setMentorVerdict(n, { pending: true, summary: 'mentor is reviewing...' });
+  const prompt = [
+    `Mission review for day ${n}: "${day.mission.title}". Follow CLAUDE.md "Mission review".`,
+    `Repo: ${loadConfig().repo}. Contract:\n${day.mission.contracts_md}`,
+    `Criteria to judge (all must hold for a pass):\n${(check?.criteria || ['The mission contract is implemented and tested']).map((c, i) => `${i + 1}. ${c}`).join('\n')}`,
+    `Write the verdict JSON to ${file} exactly as CLAUDE.md describes, then reply with 2-4 lines.`,
+  ].join('\n\n');
+  try {
+    await mentor.send(prompt, { source: 'job', title: `Mission review day ${n}` });
+  } catch (e) {
+    P.setMentorVerdict(n, { verdict: 'error', summary: `review failed: ${e.message}` });
+    return { ok: false, error: e.message };
+  }
+  const v = readJSON(file, null);
+  if (!v || !['pass', 'needs_work'].includes(v.verdict)) {
+    P.setMentorVerdict(n, { verdict: 'error', summary: 'mentor did not write a verdict file - ask again' });
+    return { ok: false };
+  }
+  P.setMentorVerdict(n, { verdict: v.verdict, summary: v.summary, criteria: v.criteria, findings: v.findings });
+  return { ok: true, verdict: v.verdict };
+}
+
+export function dayCompletedMessage({ day: n, title }) {
+  const st = S.scheduleStatus(P.completedCount());
+  const next = getDay(Math.min(totalDays(), n + 1));
+  const extra = st.state === 'ahead' ? ` You are ${st.ahead} day(s) ahead.` : st.state === 'behind' ? ` Still ${st.behind} day(s) behind - keep going.` : '';
+  return {
+    title: `Forge: day ${n} complete`,
+    text: n >= totalDays() ? `You finished all ${totalDays()} days. Graduation!` : `"${title}" is done.${extra}\nUnlocked day ${n + 1}: ${next?.title}.`,
+  };
+}
