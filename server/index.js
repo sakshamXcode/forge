@@ -19,6 +19,7 @@ import * as SETUP from './setup.js';
 import * as AI from './ai/index.js';
 import * as AUTO from './autostart.js';
 import * as CHANGES from './changes.js';
+import * as CODEMAP from './codemap.js';
 
 const VERSION = '1.0.0';
 const STARTED = Date.now();
@@ -50,13 +51,16 @@ async function readBody(req) {
   if (!raw) return {};
   try { return JSON.parse(raw); } catch { throw Object.assign(new Error('invalid JSON'), { status: 400 }); }
 }
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const VENDOR = {
   '/vendor/marked.js': path.join(ROOT, 'node_modules', 'marked', 'lib', 'marked.esm.js'),
   '/vendor/hljs.js': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'highlight.min.js'),
   '/vendor/hljs.css': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'styles', 'github-dark.min.css'),
+  '/fonts/inter.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2'),
+  '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
+  '/fonts/jbmono-600.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-600-normal.woff2'),
 };
-const PAGES = { '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/admin': 'admin.html' };
+const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/admin': 'admin.html' };
 
 function serveStatic(req, res, pathname) {
   let file = VENDOR[pathname] || (PAGES[pathname] ? path.join(PUBLIC, PAGES[pathname]) : path.join(PUBLIC, pathname));
@@ -294,6 +298,8 @@ route('POST', '/api/setup/recommend', async () => SETUP.recommend());
 route('POST', '/api/setup/generate', () => SETUP.startGenerate());
 route('POST', '/api/setup/restart', () => SETUP.restart());
 route('GET', '/api/ai', () => AI.info());
+route('GET', '/api/codemap', () => CODEMAP.scan());
+route('GET', '/api/codemap/file', (_, __, req) => CODEMAP.fileContent(new URL(req.url, 'http://x').searchParams.get('path') || ''));
 route('GET', '/api/changes', () => CHANGES.queue());
 route('POST', '/api/changes/commit', async (_, b) => ({ hash: await CHANGES.commitPending(String(b.message || 'manual change')) }));
 route('POST', '/api/changes/publish', async () => CHANGES.publish());
