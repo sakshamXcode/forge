@@ -539,7 +539,6 @@ h3 > .ic, h2 > .ic, summary > .ic { color: var(--accent); }
 @view-transition { navigation: auto; }
 .mb-panel { view-transition-name: mentor; }
 .sidebar { view-transition-name: sidebar; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
 .mb { position: fixed; inset: 0; z-index: 11000; pointer-events: none; font-size: .95rem; }
 .mb-shade { position: absolute; inset: 0; background: radial-gradient(900px 520px at 58% 0, rgba(168, 124, 34, .34), transparent 70%), rgba(255, 255, 255, .74); opacity: 0; transition: opacity .3s; }
 :root:not([data-theme="light"]) .mb-shade { background: radial-gradient(900px 520px at 58% 0, rgba(168, 124, 34, .3), transparent 70%), rgba(8, 9, 10, .72); }
@@ -655,14 +654,8 @@ html.fo-open { overflow: hidden; }
   --scroll: #3a3220; --btn-hover: #262115; --switch-off: #3a3220; --switch-knob: #f8f2e2; --code-bg: #0c0a06; --inline-code: #ecd083; --node-sel: #2c2413; --t-py: #f8f2e2; --t-react: #f8f2e2; --t-stack: #ecd083; --t-career: #ecd083;
 }
 html { background: var(--bg); } body { background: transparent; font-size: 15px; }
-body::before { content: ""; position: fixed; inset: 0; z-index: -2; background: url("/img/marble.webp") center / cover; opacity: .75; } :root[data-theme="dark"] body::before { filter: invert(1) hue-rotate(180deg) brightness(.62) sepia(.35); opacity: .3; }
-::view-transition { background: var(--foil); }
 
-/* page changes: a band of gold sweeps across and leaves the new page behind it */
-@keyframes gOut { to { clip-path: polygon(130% 0, 130% 0, 100% 100%, 100% 100%); } from { clip-path: polygon(0 0, 130% 0, 100% 100%, -30% 100%); } }
-@keyframes gIn { from { clip-path: polygon(-30% 0, 0 0, -30% 100%, -60% 100%); } to { clip-path: polygon(-30% 0, 130% 0, 100% 100%, -60% 100%); } }
-::view-transition-old(root) { animation: gOut .62s cubic-bezier(.7, 0, .2, 1) both; mix-blend-mode: normal; } ::view-transition-new(root) { animation: gIn .62s .11s cubic-bezier(.7, 0, .2, 1) both; mix-blend-mode: normal; }
-::view-transition-group(mentor), ::view-transition-group(sidebar) { animation-duration: .25s; }
+
 
 /* type */
 main h1 { font: 700 2.5rem/1.08 var(--display); letter-spacing: -.012em; } h2 { letter-spacing: -.02em; } .kpi, .side-card .big { font: 700 2.3rem/1 var(--display); letter-spacing: 0; }
@@ -708,7 +701,6 @@ a.card:hover { border-color: var(--accent); }
 .gridcell { display: none; }
 
 /* today */
-body.immersive::before { display: none; } .world { position: fixed; inset: 0; z-index: -2; overflow: hidden; background: #f0d48c; } .world video { position: absolute; left: 0; top: -2%; width: 100%; height: 138%; object-fit: cover; object-position: 64% 0; } .world::after { content: ""; position: absolute; inset: 0; background: linear-gradient(92deg, rgba(255, 255, 255, .93) 0, rgba(255, 255, 255, .8) 34%, rgba(255, 255, 255, .28) 58%, rgba(255, 255, 255, 0) 76%), linear-gradient(180deg, rgba(255, 255, 255, .5), transparent 22%); } :root[data-theme="dark"] .world::after { background: linear-gradient(92deg, rgba(18, 16, 10, .92) 0, rgba(18, 16, 10, .74) 36%, rgba(18, 16, 10, .15) 66%, transparent 80%), linear-gradient(180deg, rgba(18, 16, 10, .5), transparent 22%); }
 body.immersive .sidebar { background: rgba(255, 255, 255, .58); border-right-color: rgba(255, 255, 255, .6); } :root[data-theme="dark"] body.immersive .sidebar { background: rgba(18, 16, 10, .6); border-right-color: rgba(226, 192, 106, .15); } body.immersive main { max-width: none; padding: 0 0 80px; }
 .stage { position: relative; min-height: calc(100vh - 60px); display: flex; flex-direction: column; justify-content: space-between; padding: 14px 40px 0; } .stage .txt { position: relative; z-index: 2; max-width: 690px; } .stage .hi { font-size: 1.12rem; font-weight: 600; color: var(--text-2); }
 .stage .clock { display: flex; align-items: baseline; font: 600 clamp(84px, 12.6vw, 196px)/1 var(--display); margin: 2px 0 0 -6px; letter-spacing: -.03em; } .stage .clock .odo { font-weight: 600; } .stage .clock b { font-weight: 500; margin: 0 .03em; opacity: .7; transform: translateY(-.07em); } .stage .clock .sec { font-size: .36em; margin-left: .35em; color: var(--accent); }
@@ -773,3 +765,17 @@ html.fuel-open { overflow: hidden; } .fuel-ov { position: fixed; inset: 0; z-ind
 
 /* content fades out under the bar instead of colliding with it */
 .pagehead::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -26px; background: linear-gradient(180deg, var(--bg) 42%, transparent); pointer-events: none; } body.immersive .pagehead::before { background: linear-gradient(180deg, rgba(255, 255, 255, .72), transparent); } :root[data-theme="dark"] body.immersive .pagehead::before { background: linear-gradient(180deg, rgba(18, 16, 10, .8), transparent); }
+
+/* ---------------- the planet: white land, golden water, behind every page ---------------- */
+.world { position: fixed; inset: 0; z-index: -2; overflow: hidden; background: #fff; } :root[data-theme="dark"] .world { background: #12100a; } .world.flat { background: url("/img/marble.webp") center / cover; }
+.earth { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .45s; view-transition-name: earth; } .earth.on { opacity: 1; }
+body.immersive .world::after { content: ""; position: absolute; inset: 0; background: linear-gradient(92deg, rgba(255, 255, 255, .88) 0, rgba(255, 255, 255, .66) 32%, rgba(255, 255, 255, .14) 56%, transparent 72%); } :root[data-theme="dark"] body.immersive .world::after { background: linear-gradient(92deg, rgba(18, 16, 10, .9) 0, rgba(18, 16, 10, .66) 34%, rgba(18, 16, 10, .1) 62%, transparent 76%); }
+/* page changes: only the content moves, the planet turns on underneath and the camera flies to its next view */
+:root { view-transition-name: none; } main { view-transition-name: page; } .pagehead { view-transition-name: head; }
+::view-transition-group(page), ::view-transition-group(head) { animation: none; } ::view-transition-old(page) { animation: pgOut .2s ease-in both; } ::view-transition-new(page) { animation: none; } main > * { animation: pgIn .5s cubic-bezier(.2, .8, .2, 1) both; } ::view-transition-old(earth) { animation: pgFade .5s .6s both; } ::view-transition-new(earth) { animation: none; } ::view-transition-group(mentor), ::view-transition-group(sidebar), ::view-transition-old(sidebar), ::view-transition-new(sidebar), ::view-transition-old(mentor), ::view-transition-new(mentor), ::view-transition-old(head), ::view-transition-new(head) { animation-duration: .2s; }
+@keyframes pgOut { to { opacity: 0; transform: translateY(-14px); } } @keyframes pgIn { from { opacity: 0; transform: translateY(26px); } } @keyframes pgFade { to { opacity: 0; } }
+.sheet { background: rgba(255, 255, 255, .72); } :root[data-theme="dark"] .sheet { background: rgba(18, 16, 10, .72); } .sidebar, body.immersive .sidebar { background: rgba(255, 255, 255, .66); } :root[data-theme="dark"] .sidebar, :root[data-theme="dark"] body.immersive .sidebar { background: rgba(18, 16, 10, .7); }
+.pagehead::before { display: none; }
+/* Fuel and the celebration float in front of the planet too */
+html.fuel-open :is(.sidebar, main, .pagehead, .mb) { visibility: hidden; } .fuel-ov { background: linear-gradient(rgba(255, 255, 255, .6), rgba(255, 255, 255, .6)); } .cheer { background: rgba(255, 255, 255, .72); backdrop-filter: blur(10px); }
+.set-nav, .weeks { background: rgba(255, 255, 255, .74); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px; } .weeks { padding: 16px 18px; } :root[data-theme="dark"] :is(.set-nav, .weeks) { background: rgba(27, 24, 16, .78); } .set { grid-template-columns: 224px minmax(0, 860px); }

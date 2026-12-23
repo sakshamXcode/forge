@@ -1,5 +1,8 @@
 // Shared front-end helpers for every Forge page.
 import { marked } from '/vendor/marked.js';
+import { mountEarth } from '/earth.js';
+
+mountEarth(); // the planet behind every page
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export { esc };
@@ -126,7 +129,12 @@ const NAV = [
 ];
 
 let shellState = null;
-export async function renderNav(active) {
+const CACHE = 'forge.state';
+/** The last known state, so menu, portrait and Mentor bar are there before the page's first paint. */
+export function cachedState() { try { return JSON.parse(sessionStorage.getItem(CACHE) || 'null'); } catch { return null; } }
+/** Menu, top bar and layout. Runs from /shell.js before the first paint; renderNav() then brings fresh data. */
+export function buildShell(active) {
+  if (document.querySelector('.sidebar')) return;
   document.body.classList.add('has-shell');
   const side = document.createElement('aside');
   side.className = 'sidebar';
@@ -149,11 +157,17 @@ export async function renderNav(active) {
   col.style.minWidth = '0';
   main.parentNode.insertBefore(col, main);
   col.append(head, main);
+  const known = cachedState();
+  if (known) paintTop(known);
+}
+export async function renderNav(active) {
+  buildShell(active);
   try {
     const s = await api.get('/api/state');
     if (!s.setupComplete && location.pathname !== '/setup') { location.href = '/setup'; return new Promise(() => {}); }
     if (s.program?.trackLabels) Object.assign(TRACK_LABEL, Object.fromEntries(Object.entries(s.program.trackLabels).map(([k, v]) => [k, String(v).toUpperCase()])));
     shellState = s;
+    try { sessionStorage.setItem(CACHE, JSON.stringify(s)); } catch { /* storage full or private */ }
     paintTop(s);
     revealSoon();
     import('/mentor.js').then((m) => m.mountMentor(s));
