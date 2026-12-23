@@ -21,6 +21,10 @@ import * as HELP from './help.js';
 import * as AUTO from './autostart.js';
 import * as CHANGES from './changes.js';
 import * as CODEMAP from './codemap.js';
+import * as CMD from './command.js';
+import * as FOCUS from './focus.js';
+import * as KIT from './learnkit.js';
+import { usageGuard } from './guard.js';
 
 const VERSION = '1.0.0';
 const STARTED = Date.now();
@@ -63,7 +67,7 @@ const VENDOR = {
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
   '/fonts/jbmono-600.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-600-normal.woff2'),
 };
-const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/admin': 'admin.html', '/howto': 'howto.html' };
+const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html' };
 
 function serveStatic(req, res, pathname) {
   let file = VENDOR[pathname] || (PAGES[pathname] ? path.join(PUBLIC, PAGES[pathname]) : path.join(PUBLIC, pathname));
@@ -121,6 +125,10 @@ function stateVM() {
     mentor: mentor.status(),
     schedule: cfg.schedule,
     warmupDue: P.srsDue(99).length,
+    focus: FOCUS.status(),
+    fuel: KIT.fuelState(),
+    scenes: KIT.scenes(),
+    guard: usageGuard(),
     lastTick,
     phase: roadmap().phases.find((p) => p.weeks.includes(day?.week)) || null,
   };
@@ -222,7 +230,7 @@ route('POST', '/api/config', (_, b) => {
   log('config', `updated: ${Object.keys(patch).join(', ')}`);
   return publicConfig();
 });
-route('POST', '/api/schedule/pause', (_, b) => {
+const pauseDays = (b) => {
   const cfg = loadConfig();
   const from = String(b.from || S.programDate());
   const to = String(b.to || from);
@@ -231,13 +239,15 @@ route('POST', '/api/schedule/pause', (_, b) => {
   saveConfig(cfg);
   log('config', `pause ${from}..${to}`);
   return cfg.schedule;
-});
-route('POST', '/api/schedule/unpause', (_, b) => {
+};
+route('POST', '/api/schedule/pause', (_, b) => pauseDays(b));
+const unpauseDays = (b) => {
   const cfg = loadConfig();
   cfg.schedule.pauses = (cfg.schedule.pauses || []).filter((p) => p.from !== b.from);
   saveConfig(cfg);
   return cfg.schedule;
-});
+};
+route('POST', '/api/schedule/unpause', (_, b) => unpauseDays(b));
 route('POST', '/api/schedule/rebase', () => {
   // Accept the delay: move the start date forward until "expected by yesterday" equals what is completed.
   const cfg = loadConfig();
@@ -268,6 +278,59 @@ route('POST', '/api/telegram/connect', async (_, b) => {
   return r;
 });
 route('POST', '/api/telegram/disconnect', () => { writeSecrets({ telegramToken: null }); patchConfig({ notify: { telegram: { enabled: false, chatId: '', bot: '' } } }); return { ok: true }; });
+
+// ---------------- the Mentor bar: one place that controls the whole app ----------------
+const recentInstant = []; // told to Claude with the next message so it knows what already happened
+let activeClient = null; // the window the learner used last; app-control commands go there
+const say = (reply, links) => mentor.record({ role: 'assistant', text: reply, instant: true, links });
+route('POST', '/api/command', async (_, b) => {
+  const text = String(b.text || '').trim().slice(0, 8000);
+  if (!text) throw Object.assign(new Error('say something first'), { status: 400 });
+  activeClient = String(b.cid || '') || activeClient;
+  const r = b.ai ? null : CMD.instant(text, stateVM(), { pause: pauseDays, unpause: (from) => unpauseDays({ from }) });
+  if (r) {
+    mentor.record({ role: 'user', source: 'user', text, instant: true });
+    if (r.run === 'sync') {
+      const x = await J.jobSync().catch((e) => ({ ok: false, error: e.message }));
+      r.reply = x?.nothing ? 'Nothing new to push. Everything is on GitHub.' : x?.ok ? 'Committed and pushed to GitHub.' : `The push failed: ${x?.error || x?.skipped || 'unknown reason'}.`;
+      r.ui = [{ action: 'refresh' }];
+    }
+    say(r.reply, r.links);
+    recentInstant.push(text);
+    broadcast({ kind: 'instant', cid: b.cid || null, text, reply: r.reply, links: r.links });
+    log('command', `instant: ${text.slice(0, 80)}`);
+    return { instant: true, reply: r.reply, ui: r.ui || [], undo: r.undo || null, links: r.links || [] };
+  }
+  const guard = usageGuard();
+  if (guard.limited && !b.force) return { blocked: true, guard };
+  const context = CMD.screenContext(b.screen || {}, recentInstant.splice(0).slice(-6));
+  mentor.send(text, { source: 'user', context }).catch((e) => log('mentor', `turn failed: ${e.message}`));
+  return { accepted: true, status: mentor.status() };
+});
+route('POST', '/api/ui', (_, b) => {
+  const cmds = (Array.isArray(b.commands) ? b.commands : [b]).slice(0, 8).map((c) => CMD.uiCommand(c));
+  const n = broadcast({ kind: 'ui', commands: cmds }, activeClient);
+  return { sent: cmds, delivered: n, note: n ? undefined : 'no Forge window is open right now' };
+});
+
+// ---------------- focus sessions, notes, runnable lesson code, Fuel ----------------
+route('GET', '/api/focus', () => FOCUS.status());
+route('POST', '/api/focus/:what', ({ what }, b) => {
+  const f = { start: () => FOCUS.start(b), pause: FOCUS.pause, resume: FOCUS.resume, extend: () => FOCUS.extend(b.minutes), stop: () => FOCUS.finish(false) }[what];
+  if (!f) throw Object.assign(new Error('unknown focus action'), { status: 404 });
+  const r = f();
+  broadcast({ kind: 'focus', focus: r });
+  return r;
+});
+FOCUS.setOnDone(({ minutes, label }) => {
+  notify({ title: 'Focus session done', text: `${minutes} minutes${label ? ` on ${label}` : ''}. Stand up, drink water, look far away.`, level: 'info' }).catch(() => {});
+  broadcast({ kind: 'focus', focus: FOCUS.status(), done: { minutes, label } });
+});
+route('GET', '/api/notes/:day', ({ day }) => KIT.notesFor(Number(day)));
+route('POST', '/api/notes/:day', ({ day }, b) => KIT.saveNote(Number(day), b.lesson, b.text));
+route('POST', '/api/run', async (_, b) => KIT.runSnippet(b || {}));
+route('GET', '/api/fuel', () => KIT.fuelState());
+route('POST', '/api/fuel', (_, b) => KIT.setFuel(b || {}));
 
 route('GET', '/api/chat/history', () => ({ entries: mentor.history(400), status: mentor.status() }));
 route('POST', '/api/chat/send', (_, b) => {
@@ -315,6 +378,8 @@ route('POST', '/api/help/ask', async (_, b) => {
   const summary = { name: s.user?.name, programme: s.program?.name, day: s.currentDay, total: s.total, completed: s.completed, status: s.today?.state,
     behind: s.today?.behind, paused: !!s.today?.paused, pace: s.schedule?.pace, times: s.schedule?.times, dayEndsAt: `${s.schedule?.dayStartHour}:00`,
     projectedFinish: s.today?.projectedFinish, stillToDo: s.missing, telegramConnected: !!s.telegram?.connected, aiEngine: AI.provider(), streak: s.streak };
+  const guard = usageGuard();
+  if (guard.limited) throw Object.assign(new Error(`your Claude session is at ${Math.round(guard.utilization * 100)}%, so the helper is resting until it resets`), { status: 429 });
   return HELP.ask(b || {}, summary);
 });
 route('GET', '/api/logs', () => ({ lines: recentLogs(300) }));
@@ -338,10 +403,15 @@ mentor.on('event', (ev) => {
 });
 
 const sseClients = new Set();
-mentor.on('event', (ev) => {
+/** Send an event to every open Forge window, or only to window `to` when it is connected. Returns how many got it. */
+function broadcast(ev, to = null) {
   const data = `data: ${JSON.stringify(ev)}\n\n`;
-  for (const res of sseClients) { try { res.write(data); } catch { /* ignore */ } }
-});
+  const all = [...sseClients];
+  const target = to && all.some((r) => r.forgeCid === to) ? all.filter((r) => r.forgeCid === to) : all;
+  for (const res of target) { try { res.write(data); } catch { /* ignore */ } }
+  return target.length;
+}
+mentor.on('event', (ev) => broadcast(ev));
 setInterval(() => { for (const res of sseClients) { try { res.write(': ping\n\n'); } catch { /* ignore */ } } }, 25000);
 
 // ---------------- server ----------------
@@ -357,6 +427,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/chat/stream') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
       res.write(`data: ${JSON.stringify({ kind: 'hello', status: mentor.status() })}\n\n`);
+      res.forgeCid = url.searchParams.get('cid') || '';
       sseClients.add(res);
       req.on('close', () => sseClients.delete(res));
       return;
@@ -404,6 +475,7 @@ server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') { console.error(`Port ${PORT} is busy - is Forge already running?`); process.exit(3); }
 });
 SETUP.migrate();
+FOCUS.restore();
 if (migrateSecrets()) log('config', 'moved the Telegram token from config.json to secrets.json');
 server.listen(PORT, '127.0.0.1', () => {
   log('server', `Forge ${VERSION} listening on http://127.0.0.1:${PORT} (pid ${process.pid})`);

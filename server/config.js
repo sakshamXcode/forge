@@ -61,6 +61,7 @@ export const DEFAULTS = {
     autoReview: true, // nightly review of the closed day
     autoPrepare: true, // generate missing content/tests ahead of time
     permissionMode: 'auto',
+    maxFiveHourUtilization: 0.85, // stop starting AI turns here, before the plan spills into paid credits
     model: '', // '' = Claude Code default
     idleMinutes: 10,
     turnTimeoutMinutes: 25,

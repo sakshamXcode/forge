@@ -49,10 +49,10 @@ class ApiMentor extends EventEmitter {
   history(n = 300) { return readJSONL(CHAT_LOG, n); }
   record(e) { appendJSONL(CHAT_LOG, { at: new Date().toISOString(), ...e }); }
 
-  send(text, { source = 'user', title = null } = {}) {
+  send(text, { source = 'user', title = null, context = '' } = {}) {
     if (!loadConfig().mentor.enabled) return Promise.reject(new Error('Mentor is disabled in settings'));
     return new Promise((resolve, reject) => {
-      const item = { id: crypto.randomUUID(), text, source, title, resolve, reject };
+      const item = { id: crypto.randomUUID(), text, source, title, context, resolve, reject };
       this.queue.push(item);
       this.record({ role: 'user', source, title, text, id: item.id });
       this.emit('event', { kind: 'queued', id: item.id, source, title, text });
@@ -67,7 +67,7 @@ class ApiMentor extends EventEmitter {
     this.abort = new AbortController();
     this.emit('event', { kind: 'turn_start', id: item.id, source: item.source, title: item.title });
     const messages = readJSON(CONVO, []);
-    const header = item.source === 'job' ? `[Forge scheduled job${item.title ? `: ${item.title}` : ''} - ${new Date().toLocaleString('en-IN')}]\n` : '';
+    const header = item.source === 'job' ? `[Forge scheduled job${item.title ? `: ${item.title}` : ''} - ${new Date().toLocaleString('en-IN')}]\n` : (item.context ? `${item.context}\n` : '');
     messages.push({ role: 'user', content: header + item.text });
     let res;
     try {

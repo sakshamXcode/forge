@@ -34,7 +34,7 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-const PAGES = ['/', '/learn', '/build', '/assess', '/plan', '/codemap', '/admin', '/howto', '/setup'];
+const PAGES = ['/', '/fuel', '/learn', '/build', '/assess', '/plan', '/codemap', '/settings', '/howto', '/setup'];
 const okHref = (h) => typeof h === 'string' && PAGES.some((p) => h === p || h.startsWith(`${p}?`) || h.startsWith(`${p}#`)) && !h.includes('//');
 
 let busy = 0;
@@ -52,10 +52,10 @@ export async function ask({ question, history = [], page = '' }, stateSummary = 
 Answer questions about how to use Forge, using ONLY the guide below and the user's current state. Be friendly and brief
 (at most ~150 words), give numbered steps when there are steps, and name pages and tabs exactly as the guide does.
 You cannot change anything yourself: for changes to the plan, pace, pauses or content, tell the user where to do it
-or suggest asking the Mentor on the Mentor & Admin page. If something is not in the guide, say you are not sure and
+or suggest typing it into the Mentor bar at the top of every page. If something is not in the guide, say you are not sure and
 suggest asking the Mentor. Never invent features. Never ask for or repeat tokens or keys.
-Add 0-3 links to the relevant Forge pages; allowed hrefs: ${PAGES.join(', ')} (Admin tabs: /admin#schedule, /admin#ai,
-/admin#notify, /admin#github, /admin#changes, /admin#jobs, /admin#system).
+Add 0-3 links to the relevant Forge pages; allowed hrefs: ${PAGES.join(', ')} (Settings tabs: /settings#schedule, /settings#ai,
+/settings#notify, /settings#github, /settings#changes, /settings#jobs, /settings#system).
 
 <guide>
 ${guide().doc}

@@ -58,7 +58,7 @@ app.innerHTML = `
       <div class="md small muted" style="margin-top:10px">${md(intro)}</div>
       <div id="guide" class="guide"></div>
     </div>
-    <div class="card helper ink" id="ask">
+    <div class="card helper" id="ask">
       <div class="row between"><h3 style="margin:0">${ICONS.mentor} Ask Forge</h3><span class="pill plain">${esc(s.program?.name || 'Forge')} helper</span></div>
       <div class="tiny faint" style="margin-top:4px">Answers how-to questions from the guide and your current progress. To change your plan, ask the Mentor.</div>
       <div class="flow-chat helper-chat" id="hchat"><div class="bub bot"><span class="who">Helper</span>Hi ${esc(s.user?.name?.split(' ')[0] || '')}! Ask me how to do anything in Forge - for example how to connect Telegram or what happens if you miss a day.</div></div>

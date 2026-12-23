@@ -1,4 +1,5 @@
 // Daily jobs: morning brief, evening nudge, final call, auto-sync, day close (verdict), mentor review.
+import { usageGuard } from './guard.js';
 import fs from 'node:fs';
 import { loadConfig, statePath } from './config.js';
 import { readJSON, writeJSON } from './store.js';
@@ -224,6 +225,7 @@ export async function jobSync(reason = 'nightly') {
 export async function jobReview(date) {
   const cfg = loadConfig();
   if (!cfg.mentor.enabled || !cfg.mentor.autoReview) return { skipped: 'mentor review disabled' };
+  if (usageGuard().limited) return { skipped: 'Claude session limit nearly reached' };
   const rec = schedState().closed[date];
   if (!rec || !rec.active) return { skipped: 'no active closed day' };
   const n = P.currentDay();

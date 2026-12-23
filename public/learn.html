@@ -19,9 +19,48 @@ const s = await renderNav('/learn');
 const app = document.getElementById('app');
 let n = Number(qs('day')) || s.currentDay;
 
+// Python and JavaScript snippets become editable and runnable in the same sandbox the assessments use
+function runnable(pre) {
+  const code = pre.querySelector('code');
+  const lang = (code?.className.match(/language-(python|py|javascript|js)\b/) || [])[1];
+  if (!lang) return;
+  const original = code.textContent;
+  const box = document.createElement('div');
+  box.className = 'runbox';
+  pre.replaceWith(box);
+  box.append(pre);
+  box.insertAdjacentHTML('beforeend', `<div class="run-bar"><span>${/^py/.test(lang) ? 'Python' : 'JavaScript'}. Click the code to edit it.</span><button data-reset hidden>Reset</button><button data-run title="Ctrl + Enter">Run</button></div><div class="run-out" aria-live="polite"></div>`);
+  const out = box.querySelector('.run-out'); const reset = box.querySelector('[data-reset]'); const btn = box.querySelector('[data-run]');
+  code.contentEditable = 'plaintext-only'; code.spellcheck = false;
+  const paint = () => { delete code.dataset.highlighted; const t = code.textContent; code.textContent = t; window.hljs?.highlightElement(code); };
+  code.addEventListener('input', () => { reset.hidden = code.textContent === original; });
+  code.addEventListener('blur', paint);
+  code.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '    '); } });
+  async function run() {
+    btn.disabled = true; btn.textContent = 'Running'; out.className = 'run-out';
+    try {
+      const x = await api.post('/api/run', { lang, code: code.textContent });
+      out.textContent = [x.stdout.trimEnd(), x.error].filter(Boolean).join('\n') || 'It ran without printing anything. Add a print to see a value.';
+      out.classList.toggle('err', !!x.error);
+    } catch (e) { out.textContent = e.message; out.classList.add('err'); }
+    btn.disabled = false; btn.textContent = 'Run';
+  }
+  btn.onclick = run;
+  reset.onclick = () => { code.textContent = original; paint(); reset.hidden = true; out.textContent = ''; };
+}
+function notesBox(lesson, text) {
+  const d = document.createElement('details');
+  d.className = 'notes'; d.open = !!text;
+  d.innerHTML = '<summary>My notes<span></span></summary><textarea placeholder="Write it in your own words. Saved as you type."></textarea>';
+  const t = d.querySelector('textarea'); const s = d.querySelector('span'); let timer = 0;
+  t.value = text;
+  t.oninput = () => { clearTimeout(timer); s.textContent = ''; timer = setTimeout(async () => { try { await api.post(`/api/notes/${n}`, { lesson, text: t.value }); s.textContent = 'saved'; } catch (e) { s.textContent = e.message; } }, 600); };
+  return d;
+}
+
 async function load() {
   history.replaceState(null, '', n === s.currentDay ? '/learn' : `/learn?day=${n}`);
-  const r = await api.get(`/api/day/${n}`);
+  const [r, notes] = await Promise.all([api.get(`/api/day/${n}`), api.get(`/api/notes/${n}`).catch(() => ({}))]);
   app.innerHTML = '';
   const head = document.createElement('div');
   head.className = 'row between phero';
@@ -106,6 +145,8 @@ async function load() {
         toast(ev.target.checked ? `Lesson done: ${l.title}` : 'Unmarked', 'ok');
       } catch (e) { toast(e.message, 'err'); ev.target.checked = !ev.target.checked; }
     };
+    c.appendChild(notesBox(l.id, notes[l.id]?.text || ''));
+    c.querySelectorAll('.body pre, .practice pre').forEach(runnable);
     list.appendChild(c);
   }
   paintCount();

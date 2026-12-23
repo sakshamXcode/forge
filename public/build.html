@@ -57,7 +57,7 @@ function render() {
       ${m.demo_md ? `<div class="card"><h3><i class="ic ic-eye"></i> See it working</h3><div class="md" id="demo"></div></div>` : ''}
     </div>
     <div class="stack" style="position:sticky;top:76px">
-      <div class="card ink">
+      <div class="card hero">
         <div class="row between"><h3 style="margin:0"><i class="ic ic-check"></i> Checks</h3><span class="pill ${ev.build.ok ? 'ok' : 'warn'}">${ev.build.passed}/${ev.build.total} required</span></div>
         <div id="checks"></div>
         <div class="row" style="margin-top:10px"><button class="btn primary" id="runAll" ${r.locked ? 'disabled' : ''}>Run checks</button><span class="small faint" id="runInfo"></span></div>

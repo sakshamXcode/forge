@@ -112,25 +112,24 @@ export const ICONS = {
   logo: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4 4 14l6 6 10-10"/><path d="m14 4 6 6"/><path d="M3 21l4-4"/></svg>',
   arrow: I('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   help: I('<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>'),
+  gear: I('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M2.5 12h3M18.5 12h3M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>'),
+  eye: I('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   play: I('<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/>'),
   timer: I('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>'),
 };
 
 const NAV = [
-  ['Practice', [['/', 'Today', 'today'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess']]],
+  ['Practice', [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess']]],
   ['Project', [['/plan', 'Plan', 'plan'], ['/codemap', 'Code Map', 'code']]],
-  ['Mentor', [['/admin', 'Mentor & Admin', 'mentor']]],
-  ['Help', [['/howto', 'How to', 'help']]],
+  ['Forge', [['/settings', 'Settings', 'gear'], ['/howto', 'How to', 'help']]],
 ];
 
-let timerTick = null;
 let shellState = null;
 export async function renderNav(active) {
   document.body.classList.add('has-shell');
   const side = document.createElement('aside');
   side.className = 'sidebar';
   side.innerHTML = `<a class="brand" href="/"><span class="logo">${ICONS.logo}</span>Forge <small id="brandSub"></small></a>
-    <button class="search-btn" id="openCmdk">${ICONS.search}<span>Search or jump…</span><kbd>Ctrl K</kbd></button>
     ${NAV.map(([g, items]) => `<div class="nav-label">${g}</div>${items.map(([h, l, ic]) => `<a class="nav-item ${active === h ? 'active' : ''}" href="${h}">${ICONS[ic]}<span>${l}</span></a>`).join('')}`).join('')}
     <div class="side-card" id="sideCard"><div class="skeleton" style="height:58px"></div></div>
     <div class="side-foot"><button class="theme-btn" id="themeBtn" title="Switch theme"></button><div class="tiny faint" id="sideFoot" style="margin-top:8px">127.0.0.1 · local only</div></div>`;
@@ -149,7 +148,6 @@ export async function renderNav(active) {
   col.style.minWidth = '0';
   main.parentNode.insertBefore(col, main);
   col.append(head, main);
-  side.querySelector('#openCmdk').onclick = () => openPalette();
   try {
     const s = await api.get('/api/state');
     if (!s.setupComplete && location.pathname !== '/setup') { location.href = '/setup'; return new Promise(() => {}); }
@@ -157,7 +155,11 @@ export async function renderNav(active) {
     shellState = s;
     paintTop(s);
     revealSoon();
+    import('/mentor.js').then((m) => m.mountMentor(s));
+    import('/focus.js').then((m) => m.initFocus(s));
     tourOnLoad(active);
+    fuelOnLoad(s, active);
+    bootActions();
     return s;
   } catch (e) {
     revealSoon();
@@ -182,71 +184,9 @@ export function paintTop(s) {
   }
   const el = document.getElementById('topstat');
   if (!el) return;
-  el.innerHTML = `<span class="pill warn plain">Day ${s.currentDay} of ${s.total}</span>
-    ${statusPill(s.today)}
-    <button class="btn sm ${s.timer.running ? 'teal' : ''}" id="timerBtn" title="Focus timer - tracks your study time">${ICONS.timer.replace('<svg', '<svg style="width:14px;height:14px"')}<span id="timerVal">${fmtMs(s.timer.todayMs)}</span></button>`;
-  const btn = document.getElementById('timerBtn');
-  btn.onclick = async () => {
-    const t = await api.post('/api/timer', { action: s.timer.running ? 'stop' : 'start' });
-    s.timer = t;
-    paintTop(s);
-    toast(t.running ? 'Focus timer started' : `Timer stopped · ${fmtMs(t.todayMs)} today`);
-  };
-  clearInterval(timerTick);
-  if (s.timer.running) {
-    const base = s.timer.todayMs;
-    const t0 = Date.now();
-    timerTick = setInterval(() => { const v = document.getElementById('timerVal'); if (v) v.textContent = fmtMs(base + Date.now() - t0); }, 15000);
-  }
+  el.innerHTML = `${statusPill(s.today)}<button class="btn sm" id="timerBtn" title="Focus mode: a timed session with no distractions">${ICONS.timer.replace('<svg', '<svg style="width:14px;height:14px"')}<span id="timerVal">Focus</span></button>`;
+  document.getElementById('timerBtn').onclick = () => import('/focus.js').then((m) => m.openFocus());
 }
-
-// ---------------- command palette (Ctrl/Cmd + K) ----------------
-function openPalette() {
-  if (document.querySelector('.cmdk-back')) return;
-  const s = shellState;
-  const items = [
-    ...NAV.flatMap(([g, list]) => list.map(([h, l, ic]) => ({ group: 'Go to', label: l, icon: ic, run: () => { location.href = h; } }))),
-    ...(s ? Array.from({ length: Math.min(s.total, s.currentDay + 2) }, (_, i) => i + 1).reverse().map((d) => ({ group: 'Days', label: `Day ${d}${d === s.currentDay ? ' · current' : d > s.currentDay ? ' · preview' : ''}`, icon: 'learn', hint: 'lessons', run: () => { location.href = `/learn?day=${d}`; } })) : []),
-    { group: 'Actions', label: 'Run build checks', icon: 'build', run: () => { location.href = '/build'; } },
-    { group: 'Actions', label: 'Start the next assessment round', icon: 'assess', run: () => { location.href = '/assess'; } },
-    { group: 'Actions', label: 'Ask the mentor…', icon: 'mentor', run: () => { location.href = '/admin'; } },
-    { group: 'Help', label: 'Take the guided tour', icon: 'play', run: () => startTour(0) },
-    { group: 'Help', label: 'How to use Forge (video, guide, helper)', icon: 'help', run: () => { location.href = '/howto'; } },
-    { group: 'Help', label: 'Ask the helper…', icon: 'mentor', run: () => { location.href = '/howto#ask'; } },
-    { group: 'Theme', label: 'Light theme', icon: 'sun', run: () => window.forgeTheme?.set('light') },
-    { group: 'Theme', label: 'Dark theme', icon: 'moon', run: () => window.forgeTheme?.set('dark') },
-    { group: 'Theme', label: 'Match system theme', icon: 'monitor', run: () => window.forgeTheme?.set('system') },
-    { group: 'Actions', label: 'Toggle focus timer', icon: 'clock', run: () => document.getElementById('timerBtn')?.click() },
-  ];
-  const back = document.createElement('div');
-  back.className = 'cmdk-back';
-  back.innerHTML = `<div class="cmdk"><input placeholder="Search pages, days and actions…" autofocus><div class="list"></div></div>`;
-  document.body.appendChild(back);
-  const input = back.querySelector('input');
-  const list = back.querySelector('.list');
-  let sel = 0;
-  let shown = items;
-  const paint = () => {
-    const q = input.value.trim().toLowerCase();
-    shown = items.filter((x) => !q || x.label.toLowerCase().includes(q) || x.group.toLowerCase().includes(q)).slice(0, 40);
-    sel = Math.min(sel, Math.max(0, shown.length - 1));
-    let g = '';
-    list.innerHTML = shown.map((x, i) => `${x.group !== g ? `<div class="grp">${(g = x.group)}</div>` : ''}<div class="it ${i === sel ? 'on' : ''}" data-i="${i}">${ICONS[x.icon] || ''}<span>${esc(x.label)}</span>${x.hint ? `<span class="hint">${x.hint}</span>` : ''}</div>`).join('') || '<div class="it faint">No matches</div>';
-    list.querySelectorAll('.it[data-i]').forEach((el) => { el.onclick = () => { close(); shown[Number(el.dataset.i)].run(); }; });
-  };
-  const close = () => back.remove();
-  back.onclick = (e) => { if (e.target === back) close(); };
-  input.onkeydown = (e) => {
-    if (e.key === 'Escape') close();
-    else if (e.key === 'ArrowDown') { sel = Math.min(shown.length - 1, sel + 1); paint(); e.preventDefault(); }
-    else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); paint(); e.preventDefault(); }
-    else if (e.key === 'Enter' && shown[sel]) { close(); shown[sel].run(); }
-  };
-  input.oninput = () => { sel = 0; paint(); };
-  paint();
-  input.focus();
-}
-document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); } });
 
 // ---------------- custom date & time pickers (replace native inputs automatically) ----------------
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -436,7 +376,7 @@ function tileLayer() {
   layer.style.setProperty('--cols', cols);
   layer.innerHTML = '<i></i>'.repeat(cols * rows);
   // random order, slightly biased top-left -> bottom-right so it reads as a sweep
-  const TILE = ['#0c0c0d', '#0c0c0d', '#0c0c0d', '#0c0c0d', '#0c0c0d', '#ff6414', '#ff6414', '#ff6414', '#ffffff', '#ffffff'];
+  const TILE = ['#ff3d00', '#ff6a00', '#ff6a00', '#ff9500', '#ffb800', '#ffffff', '#ffffff', '#ffffff', '#0c0c0d', '#ff6a00'];
   [...layer.children].forEach((t, i) => { t.style.background = TILE[(Math.random() * TILE.length) | 0]; const x = i % cols; const y = Math.floor(i / cols); t.style.transitionDelay = `${Math.round(((x / cols + y / rows) * 0.5 + Math.random() * 0.75) * 300)}ms`; });
   document.body.appendChild(layer);
   return layer;
@@ -461,6 +401,27 @@ setTimeout(reveal, 1400);
 window.addEventListener('pageshow', (e) => { if (e.persisted) { document.querySelectorAll('.tiles').forEach((t) => t.remove()); document.documentElement.removeAttribute('data-enter'); } });
 
 let leaving = false;
+export const leavingReset = () => { leaving = false; }; // back/forward cache brings the page back mid-exit
+/** Go to another Forge page with the tile transition (hash-only moves stay on the page). */
+export function go(to) {
+  const url = new URL(to, location.href);
+  if (url.pathname === location.pathname && url.search === location.search) { if (url.hash !== location.hash) location.hash = url.hash; return; }
+  if (STILL) { location.href = url.href; return; }
+  if (leaving) return;
+  leaving = true;
+  const layer = tileLayer();
+  layer.classList.add('clear');
+  requestAnimationFrame(() => requestAnimationFrame(() => { layer.classList.remove('clear'); layer.classList.add('cover'); }));
+  setTimeout(() => { location.href = url.href; }, 380);
+}
+// ?run=1 on Build and ?start=1 on Assess come from the Mentor bar ("run the checks", "start the next round")
+const BOOT = new URLSearchParams(location.search);
+function bootActions() {
+  const target = BOOT.get('run') && location.pathname === '/build' ? '#runAll' : BOOT.get('start') && location.pathname === '/assess' ? '[data-start]' : null;
+  if (!target) return;
+  let n = 0;
+  const t = setInterval(() => { const b = document.querySelector(target); if (b && !b.disabled) { clearInterval(t); b.click(); } else if (++n > 40) clearInterval(t); }, 150);
+}
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href]');
   if (!a || STILL || leaving || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -469,11 +430,7 @@ document.addEventListener('click', (e) => {
   if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   if (url.pathname === location.pathname && url.search === location.search) return; // same page / hash links
   e.preventDefault();
-  leaving = true;
-  const layer = tileLayer();
-  layer.classList.add('clear');
-  requestAnimationFrame(() => requestAnimationFrame(() => { layer.classList.remove('clear'); layer.classList.add('cover'); }));
-  setTimeout(() => { location.href = url.href; }, 430);
+  go(url.href);
 });
 
 // Cards rise in sequence; headings decode; rings and numbers roll.
@@ -515,18 +472,18 @@ const TOUR_KEY = 'forge.tour';
 const TOUR_SEEN = 'forge.tour.seen';
 const TOUR = [
   { page: '/', sel: null, title: 'Welcome to Forge', text: 'Every day has three parts: <b>Learn</b> the ideas, <b>Build</b> them into your project, then <b>Assess</b> yourself to unlock the next day. This short tour shows where everything is - you can replay it any time from <b>How to</b>.' },
+  { page: '/', sel: '.mb-bar', title: 'Your Mentor runs everything', text: 'This bar is on every page. Tell it what to do (<b>open the plan</b>, <b>take tomorrow off</b>, <b>focus for 25 minutes</b>) or ask it anything. Press <b>Ctrl K</b> from anywhere, or select any text and ask about it.' },
   { page: '/', sel: '.dayclock', title: 'The day clock', text: 'Time left before today\'s work is judged. The row underneath is today\'s rhythm - the orange dot is what comes next. These reminders also reach your phone.' },
   { page: '/', sel: '#flow', title: "Today's flow", text: 'Your mentor walks you through the day. The marble shows where you are; click Learn, Build or Assess to jump there.' },
-  { page: '/', sel: '#topstat', title: 'Status and focus timer', text: 'Which day you are on, whether you are on track, and a focus timer - start it when you sit down to study.' },
+  { page: '/', sel: '.nav-item[href="/fuel"]', title: 'Fuel', text: 'Verses, dialogues and stories from the Gita, the epics and Greek myth, as a quick slideshow. It plays the first time you open Forge each day, and any time from here.' },
+  { page: '/', sel: '#topstat', title: 'Status and focus', text: 'Whether you are on track, and Focus mode: a full-screen timed session with everything else gone.' },
   { page: '/learn', sel: ['#lessons', 'main .card'], title: 'Learn', text: 'About three lessons a day: why it matters, the explanation, videos, reading and a short practice. Tick <b>Done</b> on each one. The day selector (top right) lets you revisit or peek ahead.' },
   { page: '/build', sel: ['#runAll', '#checks'], card: true, title: 'Build', text: 'Today\'s mission for your project, step by step. Write the code, then press <b>Run checks</b> - Forge tests it and checks you committed and pushed.' },
   { page: '/build', sel: '#gitCard', title: 'Git & GitHub', text: 'Your branch and commits. <b>Request review</b> on a check asks the mentor to read your code and judge it.' },
   { page: '/assess', sel: ['main .card', 'main'], title: 'Assess', text: 'Three rounds - Easy, Medium, Hard. Pass each to unlock the next; pass all three (and the build checks) to qualify for tomorrow. Missed questions come back later as warm-ups.' },
   { page: '/plan', sel: ['main .card', 'main'], title: 'Plan', text: 'The whole programme day by day, and your projected finish date at the current pace.' },
   { page: '/codemap', sel: ['main .card', 'main'], title: 'Code Map', text: 'A live map of your project: files, what they import and their functions. Today\'s mission files are highlighted.' },
-  { page: '/admin', sel: ['#tabs', 'main'], title: 'Mentor & Admin', text: 'Chat with your mentor (Claude) - it can explain, review and change the plan. The tabs set your pace and pauses, AI engine, Telegram alerts, GitHub, publishing and start-up.' },
-  { page: '/admin', sel: '#openCmdk', title: 'Search: Ctrl + K', text: 'Jump to any page or day, start the next round, ask the mentor, switch theme or replay this tour.' },
-  { page: '/admin', sel: '#themeBtn', title: 'Theme', text: 'Light, dark, or follow your system.' },
+  { page: '/settings', sel: ['#pane', 'main'], title: 'Settings', text: 'Pace, pauses, phone alerts, the AI engine, GitHub and start-up. You rarely need this page: just tell the Mentor.' },
   { page: '/howto', sel: '.nav-item[href="/howto"]', title: 'Help lives here', text: 'The tutorial video, the full guide and an AI helper that answers how-to questions. The tour starts from here too. Enjoy!' },
 ];
 export function startTour(i = 0) {
@@ -626,4 +583,11 @@ function tourPlace() {
   else { x = r.left; y = top - 14 - ph; }
   pop.style.left = `${Math.min(Math.max(12, x), innerWidth - pw - 12)}px`;
   pop.style.top = `${Math.min(Math.max(12, y), innerHeight - ph - 12)}px`;
+}
+
+// ---------------- Fuel: play the story deck the first time Forge opens each (programme) day ----------------
+function fuelOnLoad(s, active) {
+  if (active === '/fuel' || !s.fuel?.due || s.focus?.active) return;
+  try { if (!localStorage.getItem(TOUR_SEEN) || sessionStorage.getItem(TOUR_KEY) != null) return; } catch { return; } // the tour comes first
+  setTimeout(() => import('/fuel.js').then((m) => m.playToday(s)), 700);
 }
