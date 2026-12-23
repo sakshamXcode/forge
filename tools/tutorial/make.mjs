@@ -243,6 +243,7 @@ export function demoHistory(dir) {
   const p = JSON.parse(fs.readFileSync(f, 'utf8'));
   const day = JSON.parse(fs.readFileSync(path.join(ROOT, 'curriculum', 'days', 'day-01.json'), 'utf8'));
   const right = { python: 0.9, react: 0.55, stack: 0.72, career: 0.8 };
+  for (const d of Object.values(p.days)) d.lessons = {}; // the video ticks a lesson, so none may be ticked already
   p.focus = {};
   [22, 45, 0, 50, 75, 30, 25, 0, 60, 95, 40, 55, 80].forEach((m, i) => { const d = new Date(Date.now() - 4 * 3600e3 - (13 - i) * 864e5); p.focus[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`] = m * 60000; });
   const results = day.assessment.rounds.flatMap((r) => r.questions).map((q, i) => { const ok = ((i * 37) % 100) / 100 < (right[q.topic] ?? 0.7); return { qid: q.id, correct: ok, score: ok ? 1 : 0 }; });
