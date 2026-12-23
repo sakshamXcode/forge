@@ -15,6 +15,7 @@ class MentorFacade extends EventEmitter {
   status() { return { provider: loadConfig().ai.provider, ...this.impl().status() }; }
   send(text, opts) { return this.impl().send(text, opts); }
   history(n) { return this.impl().history(n); }
+  record(e) { return this.impl().record(e); }
   interrupt() { return this.impl().interrupt(); }
   release(reason) { return this.impl().release(reason); }
   kill() { ccMentor.kill(); apiMentor.kill(); }

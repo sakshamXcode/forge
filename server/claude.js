@@ -85,10 +85,10 @@ class Mentor extends EventEmitter {
   }
 
   /** Queue a message. Resolves with {text, cost, isError} when the turn finishes. */
-  send(text, { source = 'user', title = null } = {}) {
+  send(text, { source = 'user', title = null, context = '' } = {}) {
     if (!loadConfig().mentor.enabled) return Promise.reject(new Error('Mentor is disabled in settings'));
     return new Promise((resolve, reject) => {
-      const item = { id: crypto.randomUUID(), text, source, title, resolve, reject, queuedAt: new Date().toISOString() };
+      const item = { id: crypto.randomUUID(), text, source, title, context, resolve, reject, queuedAt: new Date().toISOString() };
       this.queue.push(item);
       this.record({ role: 'user', source, title, text, id: item.id });
       this.emit('event', { kind: 'queued', id: item.id, source, title, text, position: this.queue.length });
@@ -111,7 +111,7 @@ class Mentor extends EventEmitter {
     this.state = 'busy';
     clearTimeout(this.idleTimer);
     this.partial = '';
-    const header = item.source === 'job' ? `[Forge scheduled job${item.title ? `: ${item.title}` : ''} - ${new Date().toLocaleString('en-IN')}]\n` : '';
+    const header = item.source === 'job' ? `[Forge scheduled job${item.title ? `: ${item.title}` : ''} - ${new Date().toLocaleString('en-IN')}]\n` : (item.context ? `${item.context}\n` : '');
     const msg = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: header + item.text }] } };
     try {
       this.proc.stdin.write(JSON.stringify(msg) + '\n');
@@ -149,7 +149,7 @@ class Mentor extends EventEmitter {
     this.state = 'starting';
     this.stderr = '';
     this.buf = '';
-    const child = spawn(exe, args, { cwd: ROOT, windowsHide: true, env: { ...process.env, FORGE: '1' } });
+    const child = spawn(exe, args, { cwd: ROOT, windowsHide: true, env: { ...process.env, FORGE: '1', FORGE_URL: `http://127.0.0.1:${process.env.FORGE_PORT || loadConfig().port}` } });
     this.proc = child;
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d) => this.onData(d));

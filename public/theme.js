@@ -26,5 +26,7 @@
   window.addEventListener('storage', function (e) { if (e.key === KEY) apply(); });
   apply();
   var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!still) document.documentElement.setAttribute('data-enter', '');
+  var quiet = false;
+  try { quiet = !!sessionStorage.getItem('forge.quiet'); sessionStorage.removeItem('forge.quiet'); } catch (e) {} // a refresh after a change: no curtain
+  if (!still && !quiet) document.documentElement.setAttribute('data-enter', '');
 })();

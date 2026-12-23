@@ -31,7 +31,7 @@ before(async () => {
 after(() => { try { srv.kill(); } catch { /* ignore */ } });
 
 test('pages and health respond', async () => {
-  for (const p of ['/', '/learn', '/build', '/assess', '/plan', '/admin', '/app.js', '/vendor/marked.js']) {
+  for (const p of ['/', '/learn', '/build', '/assess', '/plan', '/settings', '/fuel', '/app.js', '/vendor/marked.js']) {
     assert.equal((await fetch(B + p)).status, 200, p);
   }
   assert.equal((await get('/api/health')).ok, true);
@@ -108,4 +108,24 @@ test('how-to page: guide, help validation, media stays inside media/', async () 
     const r = await fetch(B + u);
     assert.notEqual(r.status, 200, u);
   }
+});
+
+test('mentor bar API: instant commands, app control, notes, runnable code, fuel', async () => {
+  const [, r] = await post('/api/command', { text: 'open the plan', cid: 'test' });
+  assert.equal(r.instant, true);
+  assert.equal(r.ui[0].to, '/plan');
+  assert.equal((await post('/api/command', { text: ' ' }))[0], 400);
+  assert.equal((await post('/api/ui', { action: 'open', to: 'https://evil.example' }))[0], 400);
+  assert.equal((await post('/api/ui', { action: 'toast', text: 'hi' }))[1].delivered, 0);
+  await post('/api/notes/1', { lesson: 'py', text: 'my note' });
+  assert.equal((await get('/api/notes/1')).py.text, 'my note');
+  assert.equal((await post('/api/notes/1', { lesson: '../x', text: 'a' }))[0], 400);
+  const [, run] = await post('/api/run', { lang: 'python', code: 'print(6 * 7)' });
+  assert.equal(run.stdout.trim(), '42');
+  assert.match((await post('/api/run', { lang: 'js', code: 'nope()' }))[1].error, /ReferenceError/);
+  assert.equal((await post('/api/run', { lang: 'bash', code: 'ls' }))[0], 400);
+  const [, f] = await post('/api/fuel', { played: true, like: 'gita-2-47' });
+  assert.equal(f.due, false);
+  assert.deepEqual(f.likes, ['gita-2-47']);
+  assert.equal((await fetch(`${B}/admin`)).status, 200); // old address still works
 });

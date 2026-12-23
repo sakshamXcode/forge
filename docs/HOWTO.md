@@ -25,9 +25,20 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - The **target** tells you which day must be finished tonight. If you miss it, Forge closes the day as missed,
   your streak resets and the Today page offers **Catch up now** or **Re-plan with mentor**.
 
+## Fuel
+- **Fuel** (sidebar, under Today) is a quick slideshow of verses, dialogues and short stories from the Bhagavad Gita,
+  the Upanishads, the Mahabharata, the Ramayana and Greek myth, each with a line on how it applies to today's work.
+- It plays by itself the first time you open Forge each day (switch that off on the Fuel page), and any time from the
+  Fuel tab: play today's set, a whole tradition, shuffle everything, or open one story.
+- Tap the right side (or press →) for the next slide, the left side for the previous one, hold to pause, Esc to close.
+  Tap ♡ to save a story; saved ones are under **Saved** on the Fuel page.
+
 ## Learn
 - Open **Learn** from the sidebar. Each day has about three lessons: why it matters, the explanation,
   videos to watch, resources to read and a short practice.
+- **Run the code in the lesson:** Python and JavaScript examples have a **Run** button. Click the code to change it and run it again;
+  **Reset** brings the original back.
+- **My notes** under each lesson saves as you type.
 - Tick **Done** on each lesson when you finish it. The list at the right shows your progress.
 - Use the day selector (top right) to revisit past days or peek at the next day.
 
@@ -56,43 +67,46 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
   Today's mission files are highlighted. Click a file to see its functions and code.
 - It starts empty and fills in as you build.
 
-## Mentor & Admin
-- The **Mentor** chat (left side of Mentor & Admin) is one continuous conversation with Claude. Ask it anything:
-  explain a concept, help with a failing test, change your pace, add a rest day. It can change Forge for you.
-- Every change the mentor makes to Forge is committed locally and listed under **Changes**.
-- Admin tabs on the right:
-  - **Schedule** - pace (0.25x to 3x), rest weekdays, pauses (holidays), reminder times, and
-    **Accept the delay** to be on track again from today.
-  - **AI** - which engine Forge uses: Claude Code (your subscription) or an Anthropic API key, plus model settings.
-  - **Alerts** - connect Telegram, quiet hours and desktop notifications.
-  - **GitHub** - your project repository and pushing.
-  - **Changes** - Forge changes waiting to be published to the public Forge repository; press **Publish** to send them.
-  - **Jobs** - the daily background jobs (morning brief, review, content preparation, commit & push) and when they last ran.
-  - **System** - start Forge with your computer, restart the server.
+## The Mentor bar
+- The bar at the top of every page runs the whole app. Click it, or press **Ctrl + K** (or **/**), and type what you want.
+- **Direct commands happen instantly and are free:** "open the plan", "day 5", "focus for 25 minutes", "take tomorrow off",
+  "pace 0.75", "slow down", "play the Greek stories", "run the checks", "start the next round", "commit and push",
+  "am I on track", "what's next", "when do I finish", "dark mode". Changes come with an **Undo**.
+- **Anything else goes to Claude**, who sees the page you are on: "explain this simpler", "why is my check failing",
+  "make a realistic plan with me", "add five practice questions on closures", "make the plan page show weekends in grey".
+- **Select any text** on a page to get Explain, Example, Quiz me or your own question about exactly that text.
+- Close the bar and keep working while it thinks. It shows what it is doing, and the answer slides out under the bar.
+- The small percentage is how much of your Claude session is used. Forge stops AI work at 85% (change it in
+  Settings → AI and limits), so you never spill into paid credits. Direct commands keep working.
+
+## Focus mode
+- Press **Focus** at the top right (or say "focus for 50 minutes"). Pick 15, 25, 50 or 90 minutes and one thing to do.
+- Space pauses, **+5 minutes** extends, **Minimise** or Esc returns to the app with the countdown in the top bar.
+- It keeps running when you change pages, and your focused minutes count on Today.
+
+## Settings
+Schedule (pace, rest days, pauses, reminder times), AI and limits, Alerts (Telegram), GitHub, Publish changes, Daily jobs and
+System (start with your computer, restart, logs). You can also just tell the Mentor.
 
 ## Phone alerts (Telegram)
 1. In Telegram, open **@BotFather**, send `/newbot` and follow the steps. Copy the token it gives you.
-2. In Forge, go to **Mentor & Admin → Alerts**, paste the token and press **Connect**.
+2. In Forge, go to **Settings → Alerts**, paste the token and press **Connect**.
 3. Send any message to your new bot, then press **Send test**. You'll get the morning brief, evening nudge,
    final call and missed-target alerts there. Quiet hours mute the sound at night.
 
 ## Falling behind, pace and pauses
 - Behind schedule? The Today page shows how many days and what it costs. Options:
   - Study more today (finishing extra days catches you up).
-  - **Pause** days you can't study (Admin → Schedule), e.g. a trip or exams.
+  - **Pause** days you can't study (Settings → Schedule, or say "take Friday off"), e.g. a trip or exams.
   - Lower the **pace** (e.g. 0.75x) so each day has more calendar time.
   - **Accept the delay** - reset the schedule so you're on track from today (the finish date moves).
-  - Or ask the mentor: "I fell behind, make a realistic plan" - it proposes options and applies the one you pick.
+  - Or tell the Mentor bar "I fell behind, make a realistic plan" - it proposes options and applies the one you pick.
 
-## Focus timer
-- The timer button in the top bar tracks your study time for today. Start it when you sit down, stop it when you
-  take a break. Today's total shows on the Today page.
-
-## Search and shortcuts
-- **Ctrl + K** opens search: jump to any page or day, start the next round, ask the mentor, switch the theme
-  or start the tour.
-- The theme button at the bottom of the sidebar switches Light, Dark or System.
+## Shortcuts
+- **Ctrl + K** or **/** opens the Mentor bar. **Esc** closes it.
+- **Ctrl + Enter** runs the lesson code you are editing.
 - **Ctrl + Alt + F** opens Forge from anywhere (desktop shortcut).
+- The theme button at the bottom of the sidebar switches Light, Dark or System.
 
 ## Starting a new programme
 - The setup wizard (shown the first time) asks for your name, schedule, resume and goals, recommends a product
@@ -100,11 +114,11 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - To start over with a different programme, open http://127.0.0.1:8770/setup.
 
 ## Troubleshooting
-- **Page says server offline** - use the desktop icon (it restarts the server), or Admin → System → Restart.
+- **Page says server offline** - use the desktop icon (it restarts the server), or Settings → System → Restart.
 - **A check fails but you think it should pass** - open the check's details on Build; the failing test name and
   message are shown. Ask the mentor if you're stuck.
 - **No questions for a day yet** - Forge writes upcoming days every morning at 05:00; the mentor can write one now.
-- **Telegram stopped** - Admin → Alerts → Send test; reconnect if the token changed.
+- **Telegram stopped** - Settings → Alerts → Send test; reconnect if the token changed.
 - Logs live in the Forge folder under `state/logs/forge.log`.
 
 ## Privacy

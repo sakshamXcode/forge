@@ -43,7 +43,7 @@ app.innerHTML = `
   <div class="legend" style="margin-bottom:10px"><span><i style="background:${COLORS.py}"></i>Python</span><span><i style="background:${COLORS.ts}"></i>TypeScript / JS</span><span><i style="background:${COLORS.test}"></i>Test</span><span><i style="border:1.5px dashed ${COLORS.mission}"></i>Today's mission</span><span class="faint">scroll to zoom · drag to pan · click a file</span></div>
   <div class="cmap">
     <div class="pane tree" id="tree"></div>
-    <div class="pane ink" style="position:relative"><svg class="graph" id="g"><g id="vp"></g></svg>
+    <div class="pane" style="position:relative"><svg class="graph" id="g"><g id="vp"></g></svg>
       <div class="row" style="position:absolute;right:10px;bottom:10px;gap:6px"><button class="btn sm" id="zin">+</button><button class="btn sm" id="zout">−</button><button class="btn sm" id="fit">Fit</button></div></div>
     <div class="pane" id="detail" style="padding:16px"><div class="muted small">Select a file to see what it defines, what it uses and who uses it.</div></div>
   </div>`;

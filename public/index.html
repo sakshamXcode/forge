@@ -51,7 +51,7 @@ app.innerHTML = `
     <div class="small muted" style="margin-top:4px">${s.missed.map((m) => `${fmtDate(m.date)}: needed day ${m.target}, had ${m.completed}`).join(' · ')}</div></div>
     <div class="row"><a class="btn primary sm" href="/learn">Catch up now</a><a class="btn sm" href="/admin?ask=${encodeURIComponent('I fell behind. Look at my progress and propose a realistic catch-up plan (pace, pauses or merging days). Apply it after I confirm.')}">Re-plan with mentor</a></div></div></div>` : ''}
 
-  <div class="card dayclock ink" style="margin-bottom:16px">
+  <div class="card dayclock ${s.scenes?.lake ? 'scene' : ''}" style="margin-bottom:16px">${s.scenes?.lake ? `<video class="bg" autoplay muted loop playsinline poster="${s.scenes.lake.poster}" src="${s.scenes.lake.src}"></video>` : ''}
     <div class="dc-top"><span class="dc-brand">${ICONS.clock} ${t.started ? 'Today closes in' : 'Day clock'}</span><span class="tiny faint">day ${s.currentDay} of ${s.total} · closes ${String(endHour).padStart(2, '0')}:00</span></div>
     <div class="dc-digits" role="timer" aria-label="time until today's work is judged"><span class="grp"><small>hours</small><span class="big" id="ch"></span></span><span class="colon">:</span><span class="grp"><small>minutes</small><span class="big" id="cm"></span></span><span class="colon">:</span><span class="grp"><small>seconds</small><span class="sec" id="cs"></span></span></div>
     <div class="dc-row" id="events"></div>
@@ -104,21 +104,17 @@ app.innerHTML = `
           <div class="stat"><span class="lbl">Warm-up due</span><b>${s.warmupDue ? `<a href="/assess#warmup">${s.warmupDue} question${s.warmupDue > 1 ? 's' : ''}</a>` : '0'}</b></div>
           <div class="stat"><span class="lbl">Finish</span><b>${t.projectedFinish ? fmtDate(t.projectedFinish) : '—'}</b></div></div>
       </div>
-      <div class="card">
-        <h3>${ic('clock')} Alerts</h3>
-        <div class="small muted">The morning brief, evening nudge and final call on the day clock above are also sent to your phone.</div>
-        <div class="divider"></div>
-        <div class="small">Phone alerts: ${s.telegram?.connected ? `<span class="pill ok">Telegram · @${esc(s.telegram.bot)}</span>` : '<a href="/admin#notify">connect Telegram →</a>'}</div>
-      </div>
-      <div class="card ink">
-        <h3>${ic('mentor', 'var(--accent)')} Mentor</h3>
-        <div class="small muted">${esc(s.mentor.sessionName)} · ${esc(s.mentor.state)}${s.mentor.usage?.unifiedWindows?.five_hour ? ` · plan 5h ${Math.round(s.mentor.usage.unifiedWindows.five_hour.utilization * 100)}%` : ''}</div>
-        <a class="btn sm teal" style="margin-top:10px" href="/admin">Talk to your mentor</a>
-      </div>
+      <button class="fuelcard" id="fuelCard">${s.scenes?.stand ? `<video muted loop playsinline preload="metadata" poster="${s.scenes.stand.poster}" src="${s.scenes.stand.src}"></video>` : ''}<div><b>Fuel up before you build</b><span>Today\u2019s verses and stories, two minutes</span></div></button>
+      ${s.telegram?.connected ? '' : '<a class="card" href="/settings#notify"><b>Get reminders on your phone</b><div class="small muted" style="margin-top:4px">Connect Telegram in one minute.</div></a>'}
     </div>
   </div>`;
 
 setMd(document.getElementById('summary'), d.summary_md || '');
+const fc = document.getElementById('fuelCard');
+const fv = fc.querySelector('video');
+fc.onmouseenter = () => fv?.play().catch(() => {});
+fc.onmouseleave = () => fv?.pause();
+fc.onclick = () => import('/fuel.js').then((m) => m.playToday(s));
 const mn = document.getElementById('mnotes');
 if (mn) setMd(mn, [d.mentor_notes_md, d.remedial_md && `**Extra practice**\n\n${d.remedial_md}`].filter(Boolean).join('\n\n'));
 // ---- day clock: rolling digits + the day's events (dot = next up) ----
