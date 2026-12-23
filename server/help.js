@@ -9,7 +9,7 @@ export const MEDIA = path.join(ROOT, 'media');
 const DOC = path.join(ROOT, 'docs', 'HOWTO.md');
 
 export function guide() {
-  const doc = fs.existsSync(DOC) ? fs.readFileSync(DOC, 'utf8') : '# How to use Forge\n\nThe guide is missing (docs/HOWTO.md).';
+  const doc = fs.existsSync(DOC) ? fs.readFileSync(DOC, 'utf8').replace(/\r\n/g, '\n') : '# How to use Forge\n\nThe guide is missing (docs/HOWTO.md).';
   const has = (f) => fs.existsSync(path.join(MEDIA, f));
   let chapters = [];
   try { chapters = JSON.parse(fs.readFileSync(path.join(MEDIA, 'tutorial.chapters.json'), 'utf8')); } catch { /* no video yet */ }
@@ -83,7 +83,7 @@ export function serveMedia(req, res, pathname) {
     res.end('not found');
     return;
   }
-  const type = { '.mp4': 'video/mp4', '.vtt': 'text/vtt; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json' }[path.extname(file)] || 'application/octet-stream';
+  const type = { '.mp4': 'video/mp4', '.vtt': 'text/vtt; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json' }[path.extname(file)] || 'application/octet-stream';
   const size = fs.statSync(file).size;
   const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
   const head = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' };

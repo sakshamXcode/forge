@@ -22,14 +22,11 @@ const doneIn = (ph) => p.days.filter((d) => ph.weeks.includes(d.week) && d.statu
 const totalIn = (ph) => p.days.filter((d) => ph.weeks.includes(d.week)).length;
 
 app.innerHTML = `
-  <div class="card hero">
-    <div class="eyebrow">${esc(p.program.name)} · building ${esc(p.program.product)}</div>
-    <h1>${esc(p.program.tagline)}</h1>
-    <p class="muted">${esc(p.program.product_pitch)}</p>
-    <div class="small"><b>Daily shape:</b> <span class="muted">${esc(p.program.daily_shape)}</span></div>
+  <div class="phero"><div>
+    <h1>The plan</h1><p style="font-size:1.12rem;font-weight:600;margin:0 0 6px;max-width:44ch">${esc(p.program.tagline)}</p>
     <div class="row" style="margin-top:10px"><span class="pill ok">${p.completed} / ${p.days.length} done</span><span class="pill warn">current: day ${p.current}</span>
       <span class="pill">finish ≈ ${p.days.at(-1).projected ? fmtDate(p.days.at(-1).projected) : '—'}</span></div>
-  </div>
+  </div></div>
   <div class="grid g3" style="margin:16px 0">${p.phases.map((ph) => `<div class="card tight"><div class="eyebrow">Phase ${ph.id} · weeks ${ph.weeks[0]}-${ph.weeks.at(-1)}</div><b>${esc(ph.title)}</b>
     <div class="small muted">${esc(ph.goal)}</div><div class="bar" style="margin-top:8px"><i style="width:${(100 * doneIn(ph)) / totalIn(ph)}%"></i></div></div>`).join('')}</div>
   <div class="card"><h3>The problems StackScout solves</h3><ol class="small muted">${p.program.problems.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>

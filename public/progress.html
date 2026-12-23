@@ -49,8 +49,8 @@ const total14 = d.focus.reduce((a, b) => a + b.minutes, 0);
 const weak = d.topics.find((t) => t.percent < 75 && t.asked >= 3);
 
 app.innerHTML = `
-  <div class="phero"><h1 style="margin:0">Progress</h1>
-    <div class="sum"><span><b>${plural(T.days, 'day')}</b> complete</span><span><b>${plural(T.lessons, 'lesson')}</b> done</span><span><b>${dur(T.focusMinutes)}</b> focused</span><span><b>${plural(T.answered, 'question')}</b> answered</span>${T.roundsPassed ? `<span><b>${T.firstTry} of ${T.roundsPassed}</b> rounds passed first try</span>` : ''}</div></div>
+  <div class="phero"><div><h1>Progress</h1>
+    <div class="sum"><span><b>${plural(T.days, 'day')}</b> complete</span><span><b>${plural(T.lessons, 'lesson')}</b> done</span><span><b>${dur(T.focusMinutes)}</b> focused</span><span><b>${plural(T.answered, 'question')}</b> answered</span>${T.roundsPassed ? `<span><b>${T.firstTry} of ${T.roundsPassed}</b> rounds passed first try</span>` : ''}</div></div></div>
   <div class="pg">
     <section class="card" id="focus"><h3>Focused minutes, last 14 days</h3>
       ${total14 ? `<div class="small muted">${dur(total14)} in total.${best >= 0 ? ` Best day: ${fmtDate(d.focus[best].date)}.` : ''}</div>

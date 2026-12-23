@@ -1,7 +1,7 @@
 // The Mentor bar: sits on top of every page and controls the whole app.
 // Direct commands run instantly on the server (no AI); anything else goes to Claude with what is on screen, and Claude can
 // drive the app back through POST /api/ui (arrives here as "ui" events).
-import { api, md, setMd, highlight, esc, toast, ICONS, paintTop, startTour, go, leavingReset, fmtTime } from '/app.js';
+import { api, md, setMd, highlight, esc, toast, ICONS, paintTop, celebrate, startTour, go, leavingReset, fmtTime } from '/app.js';
 
 const store = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* private mode */ } return null; };
 const CID = store('forge.cid') || (() => { const id = Math.random().toString(36).slice(2, 10); store('forge.cid', id); return id; })();
@@ -34,7 +34,7 @@ export async function runUI(commands = []) {
 async function refresh() {
   S = await api.get('/api/state').catch(() => S);
   paintTop(S);
-  if (['/', '/plan', '/settings', '/admin'].includes(location.pathname)) { store('forge.quiet', '1'); setTimeout(() => location.reload(), 900); } // these pages show schedule data throughout
+  if (['/', '/plan', '/settings', '/admin'].includes(location.pathname)) { setTimeout(() => location.reload(), 900); } // these pages show schedule data throughout
 }
 function spotlight(target, text) {
   let t = null;
@@ -221,6 +221,7 @@ function onEvent(e) {
   if (e.kind === 'hello') { busy = !!e.status?.busy; paintUsage(e.status?.usage); status(busy ? 'Working' : ''); return; }
   if (e.kind === 'ui') { runUI(e.commands); return; }
   if (e.kind === 'focus') { import('/focus.js').then((m) => m.onFocus(e.focus, e.done)); return; }
+  if (e.kind === 'day_completed') { celebrate(e.day); return; }
   if (e.kind === 'usage') { paintUsage(e.usage); return; }
   if (e.kind === 'instant') { if (e.cid !== CID && loaded) { userSays(e.text); mentorSays(e.reply, { links: e.links, instant: true }); } return; }
   if (e.kind === 'queued') { if (e.text !== lastText && loaded) { if (e.source === 'job') bubble('sys', `<span>${esc(e.title || 'Scheduled job')}</span>`); else userSays(e.text); } lastText = ''; return; }

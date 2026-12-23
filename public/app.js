@@ -130,10 +130,10 @@ export async function renderNav(active) {
   document.body.classList.add('has-shell');
   const side = document.createElement('aside');
   side.className = 'sidebar';
-  side.innerHTML = `<a class="brand" href="/"><span class="logo">${ICONS.logo}</span>Forge <small id="brandSub"></small></a>
+  side.innerHTML = `<a class="me" href="/" aria-label="Forge, go to Today"><span class="ph"><i></i></span><b id="meName">Forge</b><span id="meDay">&nbsp;</span></a>
     ${NAV.map(([g, items]) => `<div class="nav-label">${g}</div>${items.map(([h, l, ic]) => `<a class="nav-item ${active === h ? 'active' : ''}" href="${h}">${ICONS[ic]}<span>${l}</span></a>`).join('')}`).join('')}
     <div class="side-card" id="sideCard"><div class="skeleton" style="height:58px"></div></div>
-    <div class="side-foot"><button class="theme-btn" id="themeBtn" title="Switch theme"></button><div class="tiny faint" id="sideFoot" style="margin-top:8px">127.0.0.1 · local only</div></div>`;
+    <div class="side-foot"><button class="theme-btn" id="themeBtn" title="Switch theme"></button></div>`;
   const head = document.createElement('div');
   head.className = 'pagehead';
   const title = NAV.flatMap(([, i]) => i).find(([h]) => h === active)?.[1] || '';
@@ -171,17 +171,17 @@ export async function renderNav(active) {
 
 export function paintTop(s) {
   shellState = s;
-  const sub = document.getElementById('brandSub');
-  if (sub) sub.textContent = s.total ? `${s.total}` : '';
-  const pn = document.getElementById('progName');
-  if (pn && s.program?.name) pn.textContent = s.program.name;
+  const nm = document.getElementById('meName');
+  if (nm) nm.textContent = String(s.user?.name || 'Forge').split(' ')[0];
+  const dy = document.getElementById('meDay');
+  if (dy) dy.textContent = `Day ${s.currentDay} of ${s.total}`;
+  const ph = document.querySelector('.me .ph');
+  if (ph && s.photos?.avatar && !ph.querySelector('img')) ph.innerHTML = `<img src="${s.photos.avatar.src}" alt="" style="object-position:${s.photos.avatar.pos || '50% 30%'}">`;
+  document.querySelectorAll('.phero').forEach(dress);
   const card = document.getElementById('sideCard');
   if (card) {
     const pct = s.total ? s.completed / s.total : 0;
-    card.innerHTML = `<div class="row between"><span class="tiny faint">PROGRESS</span><span class="tiny faint">${Math.round(pct * 100)}%</span></div>
-      <div class="row" style="align-items:baseline;gap:6px;margin:4px 0 8px"><span class="big" data-odo="${s.completed}">${s.completed}</span><span class="faint small">/ ${s.total} days</span></div>
-      <div class="bar"><i style="width:${pct * 100}%"></i></div>
-      <div class="row between tiny" style="margin-top:9px"><span class="muted">${ICONS.flame.replace('<svg', '<svg style="width:13px;height:13px;vertical-align:-2px;color:var(--accent)"')} ${s.streak} day streak</span><span class="faint">${s.today.projectedFinish ? `ends ${fmtDate(s.today.projectedFinish)}` : ''}</span></div>`;
+    card.innerHTML = `<div class="bar"><i style="width:${Math.max(1.5, pct * 100)}%"></i></div><div class="row between small" style="margin-top:9px"><span class="muted">${s.streak} day streak</span><span class="muted">${s.today.projectedFinish ? fmtDate(s.today.projectedFinish).replace(/^\w+, /, '') : ''}</span></div>`;
   }
   const el = document.getElementById('topstat');
   if (!el) return;
@@ -307,6 +307,26 @@ export function ring(pct, size = 64, color = 'var(--accent)') {
     <text x="50%" y="55%" text-anchor="middle" style="fill:var(--text)" font-size="${size / 4.6}" font-weight="700" font-family="Inter, sans-serif">${Math.round(p * 100)}%</text></svg>`;
 }
 
+/** Stand the learner's photo for this page in its header, in front of a gold halo. */
+function dress(h) {
+  const p = shellState?.photos?.[location.pathname.slice(1) || 'today'];
+  if (!p?.src || h.querySelector('.pic')) return;
+  h.classList.add('has-pic');
+  h.insertAdjacentHTML('beforeend', `<span class="halo"></span><img class="pic" src="${p.src}" alt="">`);
+}
+/** Day complete: the short celebration clip, full screen. */
+export function celebrate(day) {
+  const v = shellState?.scenes?.cheers;
+  const o = document.createElement('div');
+  o.className = 'cheer';
+  o.innerHTML = `${v ? `<video autoplay muted loop playsinline src="${v.src}" poster="${v.poster}"></video>` : ''}<div><h1>You earned this.</h1><p>Day ${day} is done. Close the laptop, or keep the lead.</p><div class="row"><button class="btn primary" data-x>Good night</button><a class="btn" href="/learn">Start day ${day + 1}</a></div></div>`;
+  document.body.appendChild(o);
+  const close = () => { o.classList.add('out'); setTimeout(() => o.remove(), 400); document.removeEventListener('keydown', esc1, true); };
+  const esc1 = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', esc1, true);
+  o.querySelector('[data-x]').onclick = close;
+}
+
 export function daySelector(current, n, onPick) {
   const total = shellState?.total || 84;
   const last = Math.min(total, current + 2);
@@ -367,53 +387,14 @@ export function scramble(el, ms = 650) {
   requestAnimationFrame(tick);
 }
 
-// Tile grid that dissolves in random order (page enter) or fills in (page leave).
-function tileLayer() {
-  const cell = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell')) || 72;
-  const cols = Math.ceil(innerWidth / cell);
-  const rows = Math.ceil(innerHeight / cell);
-  const layer = document.createElement('div');
-  layer.className = 'tiles';
-  layer.style.setProperty('--cols', cols);
-  layer.innerHTML = '<i></i>'.repeat(cols * rows);
-  // random order, slightly biased top-left -> bottom-right so it reads as a sweep
-  const TILE = ['#ff3d00', '#ff6a00', '#ff6a00', '#ff9500', '#ffb800', '#ffffff', '#ffffff', '#ffffff', '#0c0c0d', '#ff6a00'];
-  [...layer.children].forEach((t, i) => { t.style.background = TILE[(Math.random() * TILE.length) | 0]; const x = i % cols; const y = Math.floor(i / cols); t.style.transitionDelay = `${Math.round(((x / cols + y / rows) * 0.5 + Math.random() * 0.75) * 300)}ms`; });
-  document.body.appendChild(layer);
-  return layer;
-}
-let revealed = false;
-function reveal() {
-  if (revealed) return;
-  revealed = true;
-  const root = document.documentElement;
-  if (STILL || !root.hasAttribute('data-enter')) { root.removeAttribute('data-enter'); stagger(); return; }
-  const layer = tileLayer();
-  layer.classList.add('cover');
-  root.removeAttribute('data-enter');
-  stagger();
-  requestAnimationFrame(() => requestAnimationFrame(() => { layer.classList.remove('cover'); layer.classList.add('clear'); }));
-  setTimeout(() => layer.remove(), 900);
-}
-function revealSoon() { requestAnimationFrame(() => requestAnimationFrame(reveal)); }
-// pages without the shell (setup) reveal on load; the shell pages reveal as soon as their data is painted
-window.addEventListener('DOMContentLoaded', () => setTimeout(() => { if (!document.body.classList.contains('has-shell')) reveal(); }, 30));
-setTimeout(reveal, 1400);
-window.addEventListener('pageshow', (e) => { if (e.persisted) { document.querySelectorAll('.tiles').forEach((t) => t.remove()); document.documentElement.removeAttribute('data-enter'); } });
-
+function revealSoon() { /* the page is shown as soon as it is painted; the gold sweep is a native view transition */ }
 let leaving = false;
 export const leavingReset = () => { leaving = false; }; // back/forward cache brings the page back mid-exit
 /** Go to another Forge page with the tile transition (hash-only moves stay on the page). */
 export function go(to) {
   const url = new URL(to, location.href);
   if (url.pathname === location.pathname && url.search === location.search) { if (url.hash !== location.hash) location.hash = url.hash; return; }
-  if (STILL) { location.href = url.href; return; }
-  if (leaving) return;
-  leaving = true;
-  const layer = tileLayer();
-  layer.classList.add('clear');
-  requestAnimationFrame(() => requestAnimationFrame(() => { layer.classList.remove('clear'); layer.classList.add('cover'); }));
-  setTimeout(() => { location.href = url.href; }, 380);
+  location.href = url.href;
 }
 // ?run=1 on Build and ?start=1 on Assess come from the Mentor bar ("run the checks", "start the next round")
 const BOOT = new URLSearchParams(location.search);
@@ -434,13 +415,9 @@ document.addEventListener('click', (e) => {
   go(url.href);
 });
 
-// Cards rise in sequence; headings decode; rings and numbers roll.
-function stagger() {
-  [...document.querySelectorAll('main .card')].slice(0, 14).forEach((c, i) => { c.style.setProperty('--i', i); c.classList.add('in'); });
-  document.querySelectorAll('main h1, main .eyebrow').forEach((h) => scramble(h));
-}
 function animateBits(root) {
   if (!root.querySelectorAll) return;
+  (root.matches?.('.phero') ? [root] : root.querySelectorAll('.phero')).forEach(dress);
   const rings = root.matches?.('.ring-p[data-off]') ? [root] : [...root.querySelectorAll('.ring-p[data-off]')];
   if (rings.length) requestAnimationFrame(() => requestAnimationFrame(() => rings.forEach((r) => { r.setAttribute('stroke-dashoffset', r.dataset.off); r.removeAttribute('data-off'); })));
   root.querySelectorAll('[data-odo]').forEach((el) => { const v = el.dataset.odo; el.removeAttribute('data-odo'); odometer(el, v); });
@@ -448,33 +425,13 @@ function animateBits(root) {
 new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) animateBits(n); }).observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener('DOMContentLoaded', () => animateBits(document));
 
-// Grid cell under the pointer (light theme) + spotlight inside the hovered card.
-if (!STILL && window.matchMedia('(pointer: fine)').matches) {
-  const cellEl = document.createElement('div');
-  cellEl.className = 'gridcell';
-  let raf = 0;
-  document.addEventListener('pointermove', (e) => {
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      if (!cellEl.isConnected) document.body.appendChild(cellEl);
-      const cell = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell')) || 72;
-      cellEl.style.transform = `translate(${Math.floor(e.clientX / cell) * cell}px, ${Math.floor(e.clientY / cell) * cell}px)`;
-      cellEl.classList.add('on');
-      const card = e.target.closest?.('.card');
-      if (card) { const r = card.getBoundingClientRect(); card.style.setProperty('--mx', `${e.clientX - r.left}px`); card.style.setProperty('--my', `${e.clientY - r.top}px`); }
-    });
-  }, { passive: true });
-  document.addEventListener('pointerleave', () => cellEl.classList.remove('on'));
-}
-
 // ---------------- guided tour (first launch + "Take the guided tour" on How to / Ctrl+K) ----------------
 const TOUR_KEY = 'forge.tour';
 const TOUR_SEEN = 'forge.tour.seen';
 const TOUR = [
   { page: '/', sel: null, title: 'Welcome to Forge', text: 'Every day has three parts: <b>Learn</b> the ideas, <b>Build</b> them into your project, then <b>Assess</b> yourself to unlock the next day. This short tour shows where everything is - you can replay it any time from <b>How to</b>.' },
   { page: '/', sel: '.mb-bar', title: 'Your Mentor runs everything', text: 'This bar is on every page. Tell it what to do (<b>open the plan</b>, <b>take tomorrow off</b>, <b>focus for 25 minutes</b>) or ask it anything. Press <b>Ctrl K</b> from anywhere, or select any text and ask about it.' },
-  { page: '/', sel: '.dayclock', title: 'The day clock', text: 'Time left before today\'s work is judged. The row underneath is today\'s rhythm - the orange dot is what comes next. These reminders also reach your phone.' },
+  { page: '/', sel: '.stage .clock', title: 'The day clock', text: 'Time left before today\'s work is judged. The strip at the bottom is today\'s rhythm, and gold marks what comes next. These reminders also reach your phone.' },
   { page: '/', sel: '#flow', title: "Today's flow", text: 'Your mentor walks you through the day. The marble shows where you are; click Learn, Build or Assess to jump there.' },
   { page: '/', sel: '.nav-item[href="/fuel"]', title: 'Fuel', text: 'Verses, dialogues and stories from the Gita, the epics and Greek myth, as a quick slideshow. It plays the first time you open Forge each day, and any time from here.' },
   { page: '/', sel: '#topstat', title: 'Status and focus', text: 'Whether you are on track, and Focus mode: a full-screen timed session with everything else gone.' },

@@ -57,12 +57,13 @@ async function readBody(req) {
   if (!raw) return {};
   try { return JSON.parse(raw); } catch { throw Object.assign(new Error('invalid JSON'), { status: 400 }); }
 }
-const MIME = { '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const VENDOR = {
   '/vendor/marked.js': path.join(ROOT, 'node_modules', 'marked', 'lib', 'marked.esm.js'),
   '/vendor/hljs.js': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'highlight.min.js'),
   '/vendor/hljs.css': path.join(PUBLIC, 'hljs-dark.css'),
   '/vendor/hljs-light.css': path.join(PUBLIC, 'hljs-light.css'),
+  '/fonts/cinzel.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'cinzel', 'files', 'cinzel-latin-wght-normal.woff2'),
   '/fonts/orbitron.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'orbitron', 'files', 'orbitron-latin-wght-normal.woff2'),
   '/fonts/inter.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2'),
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
@@ -129,6 +130,7 @@ function stateVM() {
     focus: FOCUS.status(),
     fuel: KIT.fuelState(),
     scenes: KIT.scenes(),
+    photos: KIT.photos(),
     guard: usageGuard(),
     lastTick,
     phase: roadmap().phases.find((p) => p.weeks.includes(day?.week)) || null,
@@ -458,6 +460,7 @@ const server = http.createServer(async (req, res) => {
 P.events.on('day_completed', (ev) => {
   const m = J.dayCompletedMessage(ev);
   notify({ title: m.title, text: m.text, level: 'success' });
+  broadcast({ kind: 'day_completed', day: ev.day });
   log('day', `day ${ev.day} completed`);
 });
 

@@ -28,193 +28,134 @@ const P = {
   scroll: '<path d="M24 14h48a8 8 0 0 1 0 16H24z"/><path d="M24 30v50a8 8 0 0 0 8 8h48"/><path d="M80 30v50a8 8 0 0 1-16 0V30"/><path d="M34 44h22M34 54h22M34 64h16"/>',
 };
 const art = (k, cls = '') => `<svg class="fuel-art ${cls}" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.flame}</svg>`;
-const LOGO = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4 4 14l6 6 10-10"/><path d="m14 4 6 6"/><path d="M3 21l4-4"/></svg>';
-const TONES = ['flame', 'paper', 'sunrise', 'ember'];
-
 // ---------------- today's deck ----------------
 function rng(seed) { let h = 2166136261; for (const c of seed) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; }
+const shuffled = (list, r) => list.map((x) => [r(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 export function deckFor(dateKey, state) {
   const r = rng(String(dateKey));
-  // least recently shown first, shuffled within the same age, so nothing repeats until the whole library has been seen
-  const age = (f) => (ST.seen[f.id] && ST.seen[f.id] !== String(dateKey) ? ST.seen[f.id] : '');
-  const pick = (kind, n, avoid) => FUEL.filter((f) => f.kind === kind && !avoid.has(f.id)).map((f) => [age(f), r(), f]).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).slice(0, n).map((x) => x[2]);
   const used = new Set();
-  const take = (k, n) => { const out = pick(k, n, used); out.forEach((f) => used.add(f.id)); return out; };
-  const [v1, v2] = take('verse', 2);
-  const [s1, s2] = take('story', 2);
-  const [d1, d2] = take('dialogue', 2);
-  return [{ kind: 'intro', state }, v1, d1, s1, v2, d2, s2, { kind: 'outro', state }].filter(Boolean);
+  const age = (f) => (ST.seen[f.id] && ST.seen[f.id] !== String(dateKey) ? ST.seen[f.id] : ''); // least recently shown first
+  const take = (kind, n) => { const out = FUEL.filter((f) => f.kind === kind && !used.has(f.id)).map((f) => [age(f), r(), f]).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).slice(0, n).map((x) => x[2]); out.forEach((f) => used.add(f.id)); return out; };
+  const you = shuffled(state?.photos?.stories || [], r);
+  const late = new Date().getHours() < 5 ? you.findIndex((y) => /midnight/.test(y.src)) : -1; // the midnight photo belongs to midnight
+  if (late > 0) you.unshift(...you.splice(late, 1));
+  const [v1, v2] = take('verse', 2); const [d1] = take('dialogue', 1); const [s1] = take('story', 1);
+  const mine = you.slice(0, 2).map((y) => ({ kind: 'you', photo: y, line: y.line, text: y.text }));
+  const walk = state?.scenes?.walk && state?.photos?.walk ? { kind: 'walk', ...state.photos.walk } : null;
+  return withPhotos([{ kind: 'intro' }, mine[0], v1, d1, mine[1], s1, v2, walk, { kind: 'outro' }].filter(Boolean), state, you.slice(2));
+}
+/** Every slide gets one of the learner's photos; none repeats until all were used. */
+function withPhotos(slides, state, pool) {
+  const all = pool?.length ? pool : shuffled(state?.photos?.stories || [], rng(String(Math.random())));
+  let k = 0;
+  return slides.map((x) => (['verse', 'story', 'dialogue'].includes(x.kind) && all.length ? { ...x, photo: all[k++ % all.length] } : x));
 }
 export async function playToday(state, opts = {}) {
   await loadFuel();
   const deck = deckFor(state?.today?.today || new Date().toISOString().slice(0, 10), state);
   post({ played: true, seen: deck.map((d) => d.id).filter(Boolean) });
-  return play(deck, opts);
+  return play(deck, { ...opts, state });
 }
-export function playList(list, opts = {}) { return play(list, opts); }
+export function playList(list, opts = {}) { return play(withPhotos(list, opts.state), opts); }
 /** deck: 'today', 'shuffle', 'Hindu' or a tradition name (used by the Mentor bar) */
 export async function playDeck(state, deck = 'today') {
   if (/^today$/i.test(deck)) return playToday(state);
   await loadFuel();
-  const list = /shuffle|all/i.test(deck) ? [...FUEL].sort(() => Math.random() - 0.5) : FUEL.filter((f) => (/hindu/i.test(deck) ? f.from !== 'Greek' : f.from.toLowerCase().includes(deck.toLowerCase()) || (/upanishad/i.test(deck) && f.from === 'Puranas')));
-  return list.length ? play([...list, { kind: 'outro', state }]) : playToday(state);
+  const list = /shuffle|all/i.test(deck) ? shuffled(FUEL, Math.random) : FUEL.filter((f) => (/hindu/i.test(deck) ? f.from !== 'Greek' : f.from.toLowerCase().includes(deck.toLowerCase()) || (/upanishad/i.test(deck) && f.from === 'Puranas')));
+  return list.length ? playList([...list, { kind: 'outro' }], { state }) : playToday(state);
 }
 
-// ---------------- slide rendering ----------------
-const words = (t, base = 0.35, step = 0.045) => String(t).split(/(\s+)/).map((w, i) => (/\s+/.test(w) ? w : `<span class="w" style="--d:${(base + i * step / 2).toFixed(2)}s">${esc(w)}</span>`)).join('');
+// ---------------- slides ----------------
+const words = (t) => (STILL ? esc(t) : String(t).split(' ').map((w, i) => `<span class="w" style="--d:${(0.45 + i * 0.045).toFixed(2)}s">${esc(w)}</span>`).join(' '));
 const fx = (d, cls = '') => `class="fx ${cls}" style="--d:${d}s"`;
-function slideHtml(s, i) {
-  const tone = s.kind === 'intro' ? 'flame' : s.kind === 'outro' ? 'sunrise' : TONES[i % TONES.length];
+const img = (p, cls) => (p ? `<div class="${cls}"><img src="${p.src}" alt="" style="object-position:${p.pos || '50% 35%'}"></div>` : '');
+const film = (v, cls, loop) => (v ? `<div class="${cls}"><video autoplay muted playsinline ${loop ? 'loop' : ''} src="${v.src}" poster="${v.poster}"></video></div>` : '');
+function slide(s, i, st) {
+  const side = i % 2 ? 'left' : 'right';
+  const push = s.push ? `<p ${fx(1.5, 'push')}><b>Today</b>${esc(s.push)}</p>` : '';
+  const src = s.source ? `<div ${fx(1.25, 'src')}>${esc(s.source)}</div>` : '';
   if (s.kind === 'intro') {
-    const st = s.state || {};
+    const n = String(st?.user?.name || '').split(' ')[0];
     const h = new Date().getHours();
-    const greet = h < 5 ? 'Late night fuel' : h < 12 ? 'Morning fuel' : h < 17 ? 'Afternoon fuel' : 'Evening fuel';
-    const film = st.scenes?.stand;
-    return { tone: film ? 'film' : tone, html: `${film ? `<video class="fuel-film" autoplay muted loop playsinline poster="${film.poster}" src="${film.src}"></video>` : art('flame', 'big spin-slow')}
-      <div class="fuel-in ${film ? 'low' : 'center'}">
-        <div ${fx(0.1)}><span class="fuel-chip">${esc(greet)}</span></div>
-        <h1 ${fx(0.25, 'fuel-mega')}>Fuel<br>up.</h1>
-        <p ${fx(0.45, 'fuel-lead')}>Six short pieces from the Gita, the epics and the Greeks. Then you work.</p>
-        ${st.currentDay ? `<div ${fx(0.6, 'fuel-stats')}><b>Day ${st.currentDay}</b><span>of ${st.total}</span>${st.streak ? `<b>${st.streak}</b><span>day streak</span>` : ''}</div>` : ''}
-        <div ${fx(0.8, 'fuel-hint')}>Tap \u2192 next \u00b7 hold to pause</div>
-      </div>` };
+    return `<div class="fs right">${film(st?.scenes?.stand, 'bleed', true) || img(st?.photos?.stories?.[0], 'bleed')}<div class="tx"><p ${fx(0.2, 'kick')}>${h < 5 ? 'It is late, and you are here' : h < 12 ? 'Before the day takes you' : h < 17 ? 'Halfway through the day' : 'Before you start tonight'}</p><h1 ${fx(0.35, 'mega')}>${n ? `${esc(n)},<br>` : ''}fuel up.</h1><p ${fx(0.6, 'say')}>${st?.currentDay ? `Day ${st.currentDay} of ${st.total}${st.streak ? `, ${st.streak} days in a row` : ''}. ` : ''}Two minutes. Then you build.</p></div></div>`;
   }
   if (s.kind === 'outro') {
-    const st = s.state || {};
-    const e = st.day?.eval;
-    const stage = !e ? ['/', 'Today'] : !e.learn?.ok ? ['/learn', 'Start learning'] : !e.build?.ok ? ['/build', 'Open the mission'] : !e.complete ? ['/assess', 'Take the next round'] : ['/plan', 'See the plan'];
-    const film = st.scenes?.walk;
-    return { tone: film ? 'film' : tone, html: `${film ? `<video class="fuel-film" autoplay muted playsinline poster="${film.poster}" src="${film.src}"></video>` : art('sun', 'big spin-slow')}
-      <div class="fuel-in center ${film ? 'late' : ''}">
-        <div ${fx(0.1)}><span class="fuel-chip dark">Your turn</span></div>
-        <h1 ${fx(0.25, 'fuel-mega')}>Now go<br>build.</h1>
-        ${st.day ? `<p ${fx(0.45, 'fuel-lead')}>Day ${st.currentDay}: <b>${esc(st.day.title)}</b></p>` : ''}
-        <div ${fx(0.65, 'fuel-cta')}><a class="fuel-btn" href="${stage[0]}" data-go>${esc(stage[1])} \u2192</a><button class="fuel-btn ghost" data-replay>Replay</button></div>
-      </div>` };
+    const e = st?.day?.eval;
+    const go = !e ? ['/', 'Go to Today'] : !e.learn?.ok ? ['/learn', 'Start learning'] : !e.build?.ok ? ['/build', 'Open the mission'] : !e.complete ? ['/assess', 'Take the next round'] : ['/plan', 'See the plan'];
+    return `<div class="fs final">${film(st?.scenes?.lake, 'full', true)}<div class="lightleak"></div>${st?.photos?.today ? `<img class="figure" src="${st.photos.today.src}" alt="">` : ''}<div class="tx"><h1 ${fx(0.3, 'mega')}>Now go<br>build.</h1>${st?.day ? `<p ${fx(0.6, 'say')}>Day ${st.currentDay}: ${esc(st.day.title)}</p>` : ''}<div ${fx(0.8, 'cta')}><a class="btn primary" href="${go[0]}" data-go>${go[1]}</a><button class="btn" data-focus>Focus for 25 minutes</button><button class="btn ghost" data-replay>Again</button></div></div></div>`;
   }
-  const head = `<div ${fx(0.05, 'fuel-from')}>${esc(s.from)}</div><h2 ${fx(0.15, 'fuel-title')}>${esc(s.title)}</h2>`;
-  const foot = `<div class="fuel-foot"><div ${fx(1.1, 'fuel-src')}>\u2014 ${esc(s.source)}</div>${s.push ? `<div ${fx(1.3, 'fuel-push')}><b>TODAY</b><span>${esc(s.push)}</span></div>` : ''}</div>`;
-  if (s.kind === 'verse') {
-    const len = s.text.length;
-    return { tone, html: `${art(s.icon, 'big')}<div class="fuel-in">${head}
-      <blockquote class="fuel-verse ${len < 60 ? 'xl' : len < 140 ? 'lg' : 'md'}">${STILL ? esc(s.text) : words(s.text)}</blockquote>
-      ${s.original ? `<div ${fx(0.9, 'fuel-orig')}>${esc(s.original)}</div>` : ''}${foot}</div>` };
-  }
-  if (s.kind === 'story') {
-    return { tone, html: `${art(s.icon, 'big')}<div class="fuel-in">${head}
-      <p ${fx(0.35, 'fuel-story')}>${esc(s.text)}</p>${foot}</div>` };
-  }
-  // dialogue: bubbles pop in one after another
-  const speakers = [...new Set(s.lines.map((l) => l[0]))];
-  return { tone, html: `${art(s.icon, 'big')}<div class="fuel-in">${head}
-    <div class="fuel-dlg">${s.lines.map(([who, line], k) => `<div class="fuel-bub ${speakers.indexOf(who) % 2 ? 'r' : 'l'}" data-at="${(0.9 + k * 1.9).toFixed(2)}"><span class="who">${esc(who)}</span>${esc(line)}</div>`).join('')}</div>${foot}</div>` };
+  if (s.kind === 'walk') return `<div class="fs left">${film(st?.scenes?.walk, 'bleed', false)}<div class="tx"><h1 ${fx(0.4, 'mega')}>${esc(s.line)}</h1><p ${fx(0.8, 'say')}>${esc(s.text)}</p></div></div>`;
+  if (s.kind === 'you') return `<div class="fs ${side}">${img(s.photo, 'bleed')}<div class="tx"><h1 class="mega">${words(s.line)}</h1><p ${fx(1, 'say')}>${esc(s.text)}</p></div></div>`;
+  const frame = `<div class="archwrap"><span class="halo"></span>${img(s.photo, 'arch') || `<div class="arch empty">${art(s.icon)}</div>`}</div>`;
+  const kick = `<p ${fx(0.15, 'kick')}>${esc(s.from === 'Greek' ? 'From the Greeks' : `From the ${s.from}`)}</p>`;
+  if (s.kind === 'verse') return `<div class="fs ${side}">${frame}<div class="tx">${kick}<blockquote class="${s.text.length < 70 ? 'xl' : s.text.length < 150 ? 'lg' : 'md'}">${words(s.text)}</blockquote>${s.original ? `<div ${fx(1.1, 'orig')}>${esc(s.original)}</div>` : ''}${src}${push}</div></div>`;
+  if (s.kind === 'story') return `<div class="fs ${side}">${frame}<div class="tx">${kick}<h2 ${fx(0.3)}>${esc(s.title)}</h2><p ${fx(0.5, 'tale')}>${esc(s.text)}</p>${src}${push}</div></div>`;
+  const who = [...new Set(s.lines.map((l) => l[0]))];
+  return `<div class="fs ${side}">${frame}<div class="tx">${kick}<h2 ${fx(0.3)}>${esc(s.title)}</h2><div class="talk">${s.lines.map(([w, line], k) => `<div class="say2 ${who.indexOf(w) % 2 ? 'r' : ''}" data-at="${(0.8 + k * 1.9).toFixed(2)}"><b>${esc(w)}</b>${esc(line)}</div>`).join('')}</div>${src}${push}</div></div>`;
 }
-function durationOf(s) {
-  if (s.kind === 'intro') return 5;
-  if (s.kind === 'outro') return 0; // waits for the user
-  if (s.kind === 'dialogue') return 4.5 + s.lines.length * 1.9 + (s.push ? 1.5 : 0);
-  const n = (s.text.split(/\s+/).length) + (s.push ? s.push.split(/\s+/).length : 0);
-  return Math.min(24, 4.5 + n * 0.26);
+function seconds(s) {
+  if (s.kind === 'outro') return 0; // waits
+  if (s.kind === 'intro') return 6;
+  if (s.kind === 'walk') return 5.6;
+  if (s.kind === 'dialogue') return 5 + s.lines.length * 1.9;
+  return Math.min(26, 4.5 + `${s.line || ''} ${s.text || ''} ${s.push || ''}`.split(/\s+/).length * 0.27);
 }
 
-// ---------------- the player ----------------
+// ---------------- player: full screen, tap or arrows to move, hold or space to pause ----------------
 let open = null;
-export function play(slides, { startAt = 0, onClose } = {}) {
-  if (open) open.close();
+export function play(slides, { startAt = 0, onClose, state = null } = {}) {
+  open?.close();
   const ov = document.createElement('div');
   ov.className = 'fuel-ov';
-  ov.innerHTML = `<div class="fuel-back"></div>
-    <button class="fuel-nav prev" aria-label="Previous">\u2039</button>
-    <div class="fuel-card" role="dialog" aria-label="Forge Fuel stories">
-      <div class="fuel-bars">${slides.map(() => '<i><b></b></i>').join('')}</div>
-      <div class="fuel-top"><span class="fuel-av">${LOGO}</span><b>Forge Fuel</b><span class="fuel-tag"></span><span style="flex:1"></span>
-        <button class="fuel-ic" data-like title="Save to favourites">\u2661</button><button class="fuel-ic" data-pause title="Pause (space)">\u275a\u275a</button><button class="fuel-ic" data-close title="Close (Esc)">\u2715</button></div>
-      <div class="fuel-slide"></div>
-    </div>
-    <button class="fuel-nav next" aria-label="Next">\u203a</button>`;
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Fuel');
+  ov.innerHTML = `<div class="fu-stage"></div><div class="fu-sweep"></div><div class="fu-bars">${slides.map(() => '<i><b></b></i>').join('')}</div>
+    <div class="fu-top"><button data-like aria-label="Save">\u2661</button><button data-pause aria-label="Pause">\u275a\u275a</button><button data-close aria-label="Close">\u2715</button></div>`;
   document.body.appendChild(ov);
   document.documentElement.classList.add('fuel-open');
-  const card = ov.querySelector('.fuel-card');
-  const stage = ov.querySelector('.fuel-slide');
-  const bars = [...ov.querySelectorAll('.fuel-bars b')];
-  const tag = ov.querySelector('.fuel-tag');
-  const likeBtn = ov.querySelector('[data-like]');
-  const pauseBtn = ov.querySelector('[data-pause]');
-  let i = -1; let elapsed = 0; let dur = 5; let paused = false; let last = performance.now(); let raf = 0;
+  const stage = ov.querySelector('.fu-stage'); const sweep = ov.querySelector('.fu-sweep');
+  const bars = [...ov.querySelectorAll('.fu-bars b')];
+  const likeBtn = ov.querySelector('[data-like]'); const pauseBtn = ov.querySelector('[data-pause]');
+  let i = -1; let el = 0; let dur = 5; let paused = false; let last = performance.now(); let raf = 0;
   const liked = likes();
-
+  const paintLike = () => { const id = slides[i].id; likeBtn.style.visibility = id ? 'visible' : 'hidden'; likeBtn.textContent = liked.has(id) ? '\u2665' : '\u2661'; likeBtn.classList.toggle('on', liked.has(id)); };
   function show(k) {
-    if (k < 0) k = 0;
     if (k >= slides.length) { close(); return; }
-    i = k; elapsed = 0;
-    const s = slides[i];
-    dur = durationOf(s);
-    const { tone, html } = slideHtml(s, i);
-    card.className = `fuel-card tone-${tone}`;
-    stage.innerHTML = `<div class="fuel-s k${i % 3}">${html}</div>`;
-    tag.textContent = s.from ? `\u00b7 ${s.from}` : '';
-    const late = stage.querySelector('.late'); const film = stage.querySelector('.fuel-film');
-    if (late) { const go = () => late.classList.add('go'); film.addEventListener('ended', go, { once: true }); film.addEventListener('error', go, { once: true }); setTimeout(go, 5200); if (STILL) go(); }
-    likeBtn.style.visibility = s.id ? 'visible' : 'hidden';
-    likeBtn.textContent = s.id && liked.has(s.id) ? '\u2665' : '\u2661';
-    likeBtn.classList.toggle('on', !!(s.id && liked.has(s.id)));
+    k = Math.max(0, k);
+    const back = k < i;
+    i = k; el = 0; dur = seconds(slides[i]);
+    const old = stage.lastElementChild;
+    if (old) { old.classList.add('bye'); setTimeout(() => old.remove(), 520); }
+    stage.insertAdjacentHTML('beforeend', slide(slides[i], i, state));
+    if (old && !STILL) { sweep.className = 'fu-sweep'; void sweep.offsetWidth; sweep.className = `fu-sweep go ${back ? 'back' : ''}`; }
+    const now = stage.lastElementChild;
+    now.querySelector('[data-replay]')?.addEventListener('click', (e) => { e.stopPropagation(); show(0); });
+    now.querySelector('[data-focus]')?.addEventListener('click', (e) => { e.stopPropagation(); close(); import('/focus.js').then((m) => m.startFocus(25)); });
+    now.querySelector('[data-go]')?.addEventListener('click', () => close());
     bars.forEach((b, n) => { b.style.width = n < i ? '100%' : '0%'; });
-    stage.querySelector('[data-replay]')?.addEventListener('click', (e) => { e.stopPropagation(); show(0); });
-    stage.querySelector('[data-go]')?.addEventListener('click', () => close());
+    paintLike();
   }
-  function tick(now) {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (!paused && dur) {
-      elapsed += dt;
-      bars[i].style.width = `${Math.min(100, (100 * elapsed) / dur)}%`;
-      if (elapsed >= dur) show(i + 1);
-    } else if (!dur) bars[i].style.width = '100%';
-    stage.querySelectorAll('.fuel-bub:not(.in)').forEach((b) => { if (elapsed >= Number(b.dataset.at) || STILL) b.classList.add('in'); });
+  function tick(t) {
+    const dt = Math.min(0.1, (t - last) / 1000); last = t;
+    if (!paused && dur) { el += dt; bars[i].style.width = `${Math.min(100, (100 * el) / dur)}%`; if (el >= dur) show(i + 1); } else if (!dur) bars[i].style.width = '100%';
+    stage.lastElementChild?.querySelectorAll('.say2:not(.in)').forEach((b) => { if (el >= Number(b.dataset.at) || STILL) b.classList.add('in'); });
     raf = requestAnimationFrame(tick);
   }
-  function setPaused(p) { paused = p; card.classList.toggle('paused', p); pauseBtn.textContent = p ? '\u25b6' : '\u275a\u275a'; }
+  const pause = (p) => { paused = p; ov.classList.toggle('paused', p); pauseBtn.textContent = p ? '\u25b6' : '\u275a\u275a'; ov.querySelectorAll('.fs:not(.bye) video').forEach((v) => (p ? v.pause() : v.play().catch(() => {}))); };
   function close() {
-    cancelAnimationFrame(raf);
-    document.removeEventListener('keydown', keys, true);
-    ov.classList.add('out');
-    document.documentElement.classList.remove('fuel-open');
-    setTimeout(() => ov.remove(), 260);
-    open = null;
-    onClose?.();
+    cancelAnimationFrame(raf); document.removeEventListener('keydown', keys, true);
+    ov.classList.add('out'); document.documentElement.classList.remove('fuel-open'); setTimeout(() => ov.remove(), 420);
+    open = null; onClose?.();
   }
   function keys(e) {
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); show(i + 1); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); show(i - 1); }
-    else if (e.key === ' ') { e.preventDefault(); setPaused(!paused); }
+    const f = { Escape: close, ArrowRight: () => show(i + 1), ArrowLeft: () => show(i - 1), ' ': () => pause(!paused) }[e.key];
+    if (f) { e.preventDefault(); e.stopPropagation(); f(); }
   }
-  // tap left / right, hold to pause
-  let downAt = 0; let holdTimer = 0;
-  card.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button, a')) return;
-    downAt = performance.now();
-    holdTimer = setTimeout(() => setPaused(true), 220);
-  });
-  card.addEventListener('pointerup', (e) => {
-    if (e.target.closest('button, a')) return;
-    clearTimeout(holdTimer);
-    const held = performance.now() - downAt > 220;
-    if (held) { setPaused(false); return; }
-    const r = card.getBoundingClientRect();
-    if (e.clientX - r.left < r.width * 0.3) show(i - 1); else show(i + 1);
-  });
-  ov.querySelector('.fuel-back').onclick = close;
-  ov.querySelector('.fuel-nav.prev').onclick = () => show(i - 1);
-  ov.querySelector('.fuel-nav.next').onclick = () => show(i + 1);
+  let at = 0; let hold = 0;
+  ov.addEventListener('pointerdown', (e) => { if (e.target.closest('button, a')) return; at = performance.now(); hold = setTimeout(() => pause(true), 230); });
+  ov.addEventListener('pointerup', (e) => { if (e.target.closest('button, a') || !at) return; clearTimeout(hold); const held = performance.now() - at > 230; at = 0; if (held) { pause(false); return; } show(e.clientX < innerWidth * 0.3 ? i - 1 : i + 1); });
   ov.querySelector('[data-close]').onclick = close;
-  pauseBtn.onclick = () => setPaused(!paused);
-  likeBtn.onclick = () => {
-    const s = slides[i]; if (!s.id) return;
-    if (liked.has(s.id)) { liked.delete(s.id); post({ unlike: s.id }); } else { liked.add(s.id); post({ like: s.id }); }
-    likeBtn.textContent = liked.has(s.id) ? '\u2665' : '\u2661';
-    likeBtn.classList.toggle('on', liked.has(s.id));
-    if (liked.has(s.id)) { likeBtn.classList.remove('pop'); void likeBtn.offsetWidth; likeBtn.classList.add('pop'); }
-  };
+  pauseBtn.onclick = () => pause(!paused);
+  likeBtn.onclick = () => { const id = slides[i].id; if (!id) return; if (liked.has(id)) { liked.delete(id); post({ unlike: id }); } else { liked.add(id); post({ like: id }); } paintLike(); };
   document.addEventListener('keydown', keys, true);
   show(startAt);
   raf = requestAnimationFrame((t) => { last = t; tick(t); });
