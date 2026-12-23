@@ -66,7 +66,7 @@ function paint(time, project) {
   const s = stops[show];
   tag.classList.toggle('off', !s.front || grow < 1); tag.classList.toggle('small', hover >= 0 && hover !== at);
   tag.style.transform = `translate(${s.sx}px, ${s.sy}px)`;
-  if (tag.dataset.i !== String(show)) { tag.dataset.i = String(show); tag.innerHTML = ''; tag.append(Object.assign(document.createElement('b'), { textContent: s.name }), Object.assign(document.createElement('span'), { textContent: show === at ? `Day ${show + 1}, you are here` : `Day ${show + 1}` })); }
+  if (tag.dataset.i !== String(show)) { tag.dataset.i = String(show); tag.innerHTML = ''; tag.append(Object.assign(document.createElement('b'), { textContent: s.name }), Object.assign(document.createElement('span'), { textContent: show === at && location.pathname === '/plan' ? `Day ${show + 1}, you are here` : `Day ${show + 1}` })); }
 }
 
 /** Plan page: turn the planet by dragging, point at a stop to see its day, click to open it. */
