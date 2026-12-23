@@ -40,7 +40,7 @@ const open = async (p, u, ms = 1900) => { const from = p.url().replace(BASE, '')
 const say = async (p, t, ms = 900) => { await p.click('.mb-in'); await p.keyboard.type(t); await p.keyboard.press('Enter'); await sleep(ms); };
 
 const S = {
-  async pages() { const p = await tab(); for (const u of ['/', '/learn', '/build', '/assess', '/plan', '/codemap', '/progress', '/settings', '/howto', '/fuel']) { await open(p, u, 1700); await shot(p, `page${u.replace(/\W/g, '-')}`); } },
+  async pages() { const p = await tab(); for (const u of ['/', '/learn', '/build', '/assess', '/plan', '/codemap', '/progress', '/settings', '/howto', '/fuel']) { await open(p, u, 1700); await p.waitForNetworkIdle({ idleTime: 400, timeout: 4000 }).catch(() => {}); await shot(p, `page${u.replace(/\W/g, '-')}`); } },
   async dark() { const p = await tab({ theme: 'dark' }); for (const u of ['/', '/learn', '/settings']) { await open(p, u, 1700); await shot(p, `dark${u.replace(/\W/g, '-')}`); } },
   async progress() { // sample answers, notes and focus time in the throwaway copy
     const p = await tab();
@@ -67,9 +67,9 @@ const S = {
   },
   async fuel() {
     const p = await tab({ fuel: true }); await fetch(`${BASE}/api/focus/stop`, { method: 'POST', headers: { 'x-forge': '1' } }); await fetch(`${BASE}/api/fuel`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: '{"auto":true}' });
-    await open(p, '/', 3600); if (!(await p.$('.fuel-card'))) errors.push('fuel: did not play on the first visit of the day'); await shot(p, 'fuel-0');
-    for (let i = 1; i <= 7; i++) { await p.keyboard.press('ArrowRight'); await sleep(i === 7 ? 6200 : [2, 5].includes(i) ? 3600 : 1700); await shot(p, `fuel-${i}`); }
-    await p.keyboard.press('Escape'); await open(p, '/', 2600); if (await p.$('.fuel-card')) errors.push('fuel: played twice on the same day');
+    await open(p, '/', 1500); await p.waitForSelector('.fuel-ov', { timeout: 6000 }).catch(() => {}); await sleep(2600); if (!(await p.$('.fuel-ov'))) errors.push('fuel: did not play on the first visit of the day'); await shot(p, 'fuel-0');
+    for (let i = 1; i <= 8; i++) { await p.keyboard.press('ArrowRight'); await sleep([3].includes(i) ? 5200 : 2300); await shot(p, `fuel-${i}`); }
+    await p.keyboard.press('Escape'); await open(p, '/', 2600); if (await p.$('.fuel-ov')) errors.push('fuel: played twice on the same day');
   },
   // Uses Claude (a little plan usage), so it only runs when asked for by name.
   async mentor() {
@@ -90,6 +90,7 @@ const S = {
 };
 try {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* starting */ } await sleep(250); }
+  for (const f of ['/api/state', '/api/plan', '/app.css', '/img/marble.webp']) await fetch(BASE + f).then((r) => r.arrayBuffer()).catch(() => {}); // warm up before timing anything
   const names = want.length ? want : Object.keys(S).filter((n) => !['mentor', 'progress'].includes(n));
   const serial = names.filter((n) => n === 'fuel'); // fuel flips the shared auto-play setting, so it runs alone
   await Promise.all(names.filter((n) => n !== 'fuel').map((n) => S[n]().catch((e) => errors.push(`${n}: ${e.message.split('\n')[0]}`))));

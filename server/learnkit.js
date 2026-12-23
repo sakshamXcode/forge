@@ -51,10 +51,23 @@ export function setFuel({ auto, played, like, unlike, seen }) {
   return fuelState();
 }
 
+/** The learner's own photos (media/photos.json + media/p, made by tools/media/portraits.py). Every entry whose file is missing is dropped. */
+export function photos() {
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'media', 'photos.json'), 'utf8')); } catch { return {}; }
+  const url = (p) => { const f = path.join(ROOT, 'media', 'p', path.basename(String(p?.file || ''))); return p?.file && fs.existsSync(f) ? { ...p, file: undefined, src: `/media/p/${path.basename(p.file)}?v=${Math.round(fs.statSync(f).mtimeMs)}` } : null; };
+  const out = {};
+  for (const [k, v] of Object.entries(cfg)) {
+    if (Array.isArray(v)) out[k] = v.map(url).filter(Boolean);
+    else if (v?.file) { const u = url(v); if (u) out[k] = u; } else out[k] = v;
+  }
+  return out;
+}
+
 /** Background scenes made by tools/media/scenes.py. Missing files simply mean the page uses its gradient. */
 export function scenes() {
   const out = {};
-  for (const k of ['lake', 'stand', 'walk']) {
+  for (const k of ['lake', 'stand', 'walk', 'cheers']) {
     const f = path.join(ROOT, 'media', `${k}.mp4`);
     if (fs.existsSync(f)) { const v = Math.round(fs.statSync(f).mtimeMs); out[k] = { src: `/media/${k}.mp4?v=${v}`, poster: `/media/${k}.jpg?v=${v}` }; }
   }

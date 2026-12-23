@@ -1,6 +1,5 @@
 // Forge theme: runs before first paint (classic script in <head>) so there is no dark/light flash.
 // Choice is 'light' (default) | 'dark' | 'system' in localStorage; 'system' follows the OS setting live.
-// Also sets data-enter so the page starts covered by the tile grid that app.js then dissolves (no flash).
 (function () {
   var KEY = 'forge.theme';
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
@@ -25,8 +24,4 @@
   if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (pref() === 'system') { apply(); document.dispatchEvent(new CustomEvent('forge-theme')); } });
   window.addEventListener('storage', function (e) { if (e.key === KEY) apply(); });
   apply();
-  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var quiet = false;
-  try { quiet = !!sessionStorage.getItem('forge.quiet'); sessionStorage.removeItem('forge.quiet'); } catch (e) {} // a refresh after a change: no curtain
-  if (!still && !quiet) document.documentElement.setAttribute('data-enter', '');
 })();
