@@ -41,7 +41,7 @@ function render(active = null) {
   head.appendChild(daySelector(s.currentDay, n, (k) => { n = k; load(); }));
   app.appendChild(head);
   if (n > s.currentDay) { app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big"><i class="ic ic-lock"></i></div><h2>Locked</h2><p class="muted">Finish day ${s.currentDay} first.</p></div>`); return; }
-  if (!st.available) { app.insertAdjacentHTML('beforeend', `<div class="card warn">No questions for this day yet. Ask your mentor (Admin page) to generate them.</div>`); return; }
+  if (!st.available) { app.insertAdjacentHTML('beforeend', `<div class="card warn">No questions for this day yet. Ask the Mentor (bar at the top) to generate them.</div>`); return; }
 
   const stepper = document.createElement('div');
   stepper.className = 'stepper';

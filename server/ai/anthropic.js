@@ -23,7 +23,7 @@ export function costOf(usage, m) {
 }
 
 export function describeError(e) {
-  if (e instanceof Anthropic.AuthenticationError) return 'The API key was rejected (401). Check it in Admin → AI engine.';
+  if (e instanceof Anthropic.AuthenticationError) return 'The API key was rejected (401). Check it in Settings → AI and limits.';
   if (e instanceof Anthropic.PermissionDeniedError) return 'This key has no access to the model (403).';
   if (e instanceof Anthropic.NotFoundError) return 'Model not found (404) - check the model name.';
   if (e instanceof Anthropic.RateLimitError) return 'Rate limited (429) - try again in a minute.';

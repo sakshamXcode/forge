@@ -61,6 +61,17 @@ const S = {
     for (let i = 1; i <= 7; i++) { await p.keyboard.press('ArrowRight'); await sleep(i === 7 ? 6200 : [2, 5].includes(i) ? 3600 : 1700); await shot(p, `fuel-${i}`); }
     await p.keyboard.press('Escape'); await open(p, '/', 2600); if (await p.$('.fuel-card')) errors.push('fuel: played twice on the same day');
   },
+  // Uses Claude (a little plan usage), so it only runs when asked for by name.
+  async mentor() {
+    const p = await tab(); await open(p, '/build', 2200);
+    const t0 = Date.now();
+    await say(p, 'Where can I see my commits? Show me on this page, in one sentence.', 0);
+    await p.waitForSelector('.mb-spot', { timeout: 100000 }).catch(() => errors.push('mentor: Claude did not highlight anything'));
+    await sleep(700); await shot(p, 'mentor-1-spot');
+    await p.waitForFunction(() => !document.querySelector('.mb').classList.contains('busy') && document.querySelectorAll('.mb-m.bot').length > 0, { timeout: 100000 }).catch(() => errors.push('mentor: no answer'));
+    await sleep(500); await shot(p, 'mentor-2-answer');
+    console.log(`mentor answered in ${Math.round((Date.now() - t0) / 1000)}s:`, await p.$$eval('.mb-m.bot', (b) => b.at(-1)?.innerText));
+  },
   async learn() {
     const p = await tab(); await open(p, '/learn', 2200);
     const run = await p.$('.runbox [data-run]');
@@ -69,7 +80,7 @@ const S = {
 };
 try {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* starting */ } await sleep(250); }
-  const names = want.length ? want : Object.keys(S);
+  const names = want.length ? want : Object.keys(S).filter((n) => n !== 'mentor');
   const serial = names.filter((n) => n === 'fuel'); // fuel flips the shared auto-play setting, so it runs alone
   await Promise.all(names.filter((n) => n !== 'fuel').map((n) => S[n]().catch((e) => errors.push(`${n}: ${e.message.split('\n')[0]}`))));
   for (const n of serial) await S[n]().catch((e) => errors.push(`${n}: ${e.message.split('\n')[0]}`));
