@@ -15,6 +15,7 @@
 <main id="app"></main>
 <script type="module">
 import { api, renderNav, setMd, esc, fmtMs, fmtDate, ICONS, odometer } from '/app.js';
+import { cityOf, kmBetween } from '/journey-data.js';
 
 const s = await renderNav('/');
 const app = document.getElementById('app');
@@ -27,6 +28,8 @@ const endHour = s.schedule.dayStartHour;
 const pad = (n) => String(n).padStart(2, '0');
 const first = esc(String(s.user.name || '').split(' ')[0]);
 const stage = !e.learn.ok ? 0 : !e.build.ok ? 1 : !e.complete ? 2 : 3;
+const here = cityOf(s.currentDay, s.total);
+const next = s.currentDay < s.total ? cityOf(s.currentDay + 1, s.total) : null;
 const [goTo, goText] = [['/learn', e.learn.done ? 'Continue learning' : 'Start learning'], ['/build', 'Open the mission'], ['/assess', 'Take the next round'], ['/plan', 'See what is next']][stage];
 const target = !t.started ? `The programme starts ${fmtDate(s.schedule.startDate)}. You can begin early.`
   : t.state === 'graduated' ? 'You finished the programme.'
@@ -44,6 +47,7 @@ app.innerHTML = `
       <h1>${esc(d.title)}</h1>
       <div class="lead md" id="summary"></div>
       <div class="go"><a class="btn primary" href="${goTo}">${goText}</a><a class="btn" href="/build">Today\u2019s mission</a><button class="btn" id="fuelBtn">Fuel me</button></div>
+      <a class="leg" href="/plan">You are in <b>${esc(here.name)}</b>.${next ? ` Finish today and you reach <b>${esc(next.name)}</b>, ${kmBetween(here, next).toLocaleString('en-IN')} km on.` : ' This is the last stop.'}</a>
     </div>
     ${s.photos?.today ? `<img class="hero-pic" src="${s.photos.today.src}" alt="">` : ''}
     <div class="rhythm" id="events"></div>

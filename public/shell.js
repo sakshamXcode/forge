@@ -5,4 +5,7 @@ import { mountMentor } from '/mentor.js';
 
 buildShell(location.pathname === '/admin' ? '/settings' : location.pathname);
 const known = cachedState();
-if (known) mountMentor(known);
+if (known) {
+  mountMentor(known);
+  if (['/', '/plan'].includes(location.pathname)) import('/journey.js').then((m) => m.startJourney(known));
+}

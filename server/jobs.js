@@ -1,5 +1,6 @@
 // Daily jobs: morning brief, evening nudge, final call, auto-sync, day close (verdict), mentor review.
 import { usageGuard } from './guard.js';
+import { cityOf } from '../public/journey-data.js';
 import fs from 'node:fs';
 import { loadConfig, statePath } from './config.js';
 import { readJSON, writeJSON } from './store.js';
@@ -119,6 +120,7 @@ export function morningBrief() {
     lines.push(stateLine);
     lines.push('');
     lines.push(`Day ${n}/${totalDays()} - ${day.title}`);
+    if (n < totalDays()) lines.push(`You are in ${cityOf(n, totalDays()).name}. Finish today to reach ${cityOf(n + 1, totalDays()).name}.`);
     lines.push(`Learn: ${day.lessons.filter((l) => !l.optional).map((l) => l.title).join(' | ')}`);
     lines.push(`Build: ${day.mission.title}`);
     lines.push(`Assess: 3 rounds, easy -> hard (~${day.minutes?.assess || 20} min)`);
@@ -281,6 +283,6 @@ export function dayCompletedMessage({ day: n, title }) {
   const extra = st.state === 'ahead' ? ` You are ${st.ahead} day(s) ahead.` : st.state === 'behind' ? ` Still ${st.behind} day(s) behind - keep going.` : '';
   return {
     title: `Forge: day ${n} complete`,
-    text: n >= totalDays() ? `You finished all ${totalDays()} days. Graduation!` : `"${title}" is done.${extra}\nUnlocked day ${n + 1}: ${next?.title}.`,
+    text: n >= totalDays() ? `You finished all ${totalDays()} days and went all the way around the world.` : `"${title}" is done.${extra}\nYou reached ${cityOf(n + 1, totalDays()).name}. Day ${n + 1}: ${next?.title}.`,
   };
 }

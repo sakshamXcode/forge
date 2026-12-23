@@ -1,12 +1,12 @@
 // The planet behind every page: white marble land, liquid gold oceans, drawn live on the graphics card.
 // It keeps turning across page changes (its angle comes from when Forge was opened) and the camera flies from page to page.
 const VIEWS = { // where the planet sits: x, y = centre as a share of the window, r = radius as a share of its larger side, lat = tilt, lon = turn from home
-  '/': { x: 0.66, y: 0.60, r: 0.40, lat: 18, lon: 0 },
+  '/': { x: 0.60, y: 0.62, r: 0.40, lat: 18, lon: 0 },
   '/fuel': { x: 0.52, y: 0.56, r: 0.62, lat: 30, lon: 30 },
   '/learn': { x: 0.56, y: 0.62, r: 0.70, lat: 22, lon: -20 },
   '/build': { x: 0.50, y: 0.55, r: 0.70, lat: 38, lon: 55 },
   '/assess': { x: 0.58, y: 0.58, r: 0.66, lat: -8, lon: 20 },
-  '/plan': { x: 0.52, y: 0.60, r: 0.74, lat: 24, lon: 140 },
+  '/plan': { x: 0.66, y: 0.52, r: 0.30, lat: 18, lon: 0 },
   '/progress': { x: 0.56, y: 0.55, r: 0.68, lat: 6, lon: -55 },
   '/codemap': { x: 0.50, y: 0.60, r: 0.72, lat: 45, lon: -90 },
   '/settings': { x: 0.60, y: 0.60, r: 0.66, lat: -24, lon: 45 },
