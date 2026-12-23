@@ -42,6 +42,12 @@ const say = async (p, t, ms = 900) => { await p.click('.mb-in'); await p.keyboar
 const S = {
   async pages() { const p = await tab(); for (const u of ['/', '/learn', '/build', '/assess', '/plan', '/codemap', '/progress', '/settings', '/howto', '/fuel']) { await open(p, u, 1700); await p.waitForNetworkIdle({ idleTime: 400, timeout: 4000 }).catch(() => {}); await shot(p, `page${u.replace(/\W/g, '-')}`); } },
   async dark() { const p = await tab({ theme: 'dark' }); for (const u of ['/', '/learn', '/settings']) { await open(p, u, 1700); await shot(p, `dark${u.replace(/\W/g, '-')}`); } },
+  async today() {
+    const p = await tab(); await open(p, '/', 2600); await shot(p, 'today-1');
+    await p.evaluate(() => scrollTo(0, innerHeight - 60)); await sleep(4000); await shot(p, 'today-2');
+    await p.evaluate(() => { scrollTo(0, 0); import('/app.js').then((m) => m.celebrate(1)); }); await sleep(1500); await shot(p, 'today-3-celebrate');
+    if (!(await p.$('.cheer'))) errors.push('celebrate: nothing shown');
+  },
   async progress() { // sample answers, notes and focus time in the throwaway copy
     const p = await tab();
     for (const [l, t] of [['py', 'venv = one private toolbox per project.\nActivate it before pip install, every time.'], ['react', 'const by default. let only when it really changes. Never var.'], ['stack', 'git add chooses, git commit saves, git push shares.']]) await fetch(`${BASE}/api/notes/1`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: JSON.stringify({ lesson: l, text: t }) });

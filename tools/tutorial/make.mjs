@@ -87,9 +87,9 @@ function tts(text, out) {
 // Each chapter: a title, where it starts, and beats. A beat is narration + what happens on screen meanwhile.
 const CHAPTERS = [
   { title: 'Welcome', sub: 'One day at a time', start: '/', beats: [
-    { say: 'This is Forge. It runs on your own computer, and it has one job: to get you to build something real, a little every day.', act: async (t) => { await t.move('.dayclock'); } },
+    { say: 'This is Forge. It runs on your own computer, and it has one job: to get you to build something real, a little every day.', act: async (t) => { await t.move('.stage .clock'); } },
     { say: 'Each day has three parts. Learn the ideas. Build them into your project. Then assess yourself, to unlock the next day.', act: async (t) => { for (const h of ['/learn', '/build', '/assess']) { await t.ring(`.nav-item[href="${h}"]`, h.slice(1)); await sleep(1500); } await t.clear(); } },
-    { say: 'The clock counts down to four in the morning, when the day closes. Late night study still counts.', act: async (t) => { await t.zoom('.dayclock', 1.14); await sleep(3000); await t.unzoom(); } },
+    { say: 'The clock counts down to four in the morning, when the day closes. Late night study still counts.', act: async (t) => { await t.zoom('.stage .clock', 1.08); await sleep(3000); await t.unzoom(); } },
   ] },
   { title: 'The Mentor bar', sub: 'It runs the whole app', start: '/', beats: [
     { say: 'This bar is on every page, and it controls everything. Press Control K, and just say what you want.', act: async (t) => { await t.ring('.mb-bar', 'ctrl + k'); await sleep(1900); await t.clear(); await t.keys('k'); } },
@@ -98,9 +98,9 @@ const CHAPTERS = [
     { say: 'Say, open the plan, and you are there. Anything it does not know by heart goes to Claude, who can see the page you are on.', act: async (t) => { await sleep(1200); await t.type('.mb-in', 'open the plan'); await t.press('Enter'); await sleep(2600); } },
   ] },
   { title: 'Fuel', sub: 'Two minutes before you start', start: '/fuel', beats: [
-    { say: 'The first time you open Forge each day, Fuel plays. Verses from the Gita, stories from the epics, and the Greeks.', act: async (t) => { await t.click('#playToday'); await sleep(4200); await t.press('ArrowRight'); } },
-    { say: 'Every piece ends with one line about today\u2019s work. Tap for the next one, hold to pause, and save the ones that stay with you.', act: async (t) => { await sleep(1500); await t.press('ArrowRight'); await sleep(3600); await t.press('ArrowRight'); await sleep(1500); } },
-    { say: 'Then, you build.', act: async (t) => { for (let k = 0; k < 4; k++) { await t.press('ArrowRight'); await sleep(60); } await sleep(6600); await t.press('Escape'); } },
+    { say: 'The first time you open Forge each day, Fuel plays. It is your own photos, with a line written for each one.', act: async (t) => { await t.click('#playToday'); await sleep(4300); await t.press('ArrowRight'); } },
+    { say: 'Between them, verses from the Gita, and stories from the epics and the Greeks. Each one ends with something to do today.', act: async (t) => { await sleep(1600); await t.press('ArrowRight'); await sleep(3500); await t.press('ArrowRight'); await sleep(2200); } },
+    { say: 'Then, you build.', act: async (t) => { for (let k = 0; k < 5; k++) { await t.press('ArrowRight'); await sleep(90); } await sleep(2600); await t.press('Escape'); } },
   ] },
   { title: 'Learn', sub: 'Read it, run it, write it down', start: '/learn', beats: [
     { say: 'Learn has about three short lessons a day. Each one starts with why it matters.', act: async (t) => { await t.ring('.lesson .why', 'why it matters'); await sleep(2600); await t.clear(); } },
@@ -138,10 +138,10 @@ const PAGE_HELPERS = `(() => {
     const st = document.createElement('style');
     st.textContent = \`#__cur{position:fixed;left:0;top:0;width:26px;height:26px;z-index:2147483647;pointer-events:none;transform:translate(-4px,-3px);transition:opacity .2s}
       #__cur svg{width:26px;height:26px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.35))}
-      .__rip{position:fixed;z-index:2147483646;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:3px solid #ea580c;pointer-events:none;animation:__rip .6s ease-out forwards}
+      .__rip{position:fixed;z-index:2147483646;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:3px solid #b8892b;pointer-events:none;animation:__rip .6s ease-out forwards}
       @keyframes __rip{to{transform:scale(3.4);opacity:0}}
-      .__ring{position:fixed;z-index:2147483640;border:3px solid #ff6414;border-radius:12px;pointer-events:none;box-shadow:0 0 0 3px #0c0c0d,0 0 0 9px rgba(255,100,20,.28);animation:__in .45s cubic-bezier(.34,1.56,.64,1) both}
-      .__lbl{position:absolute;left:-3px;top:-36px;background:#0c0c0d;color:#fff;font:800 13px Inter,sans-serif;padding:6px 11px;border-radius:7px;border-left:5px solid #ff6414;white-space:nowrap;text-transform:none}
+      .__ring{position:fixed;z-index:2147483640;border:3px solid #c79a35;border-radius:12px;pointer-events:none;box-shadow:0 0 0 3px #0c0c0d,0 0 0 9px rgba(223,185,85,.45);animation:__in .45s cubic-bezier(.34,1.56,.64,1) both}
+      .__lbl{position:absolute;left:-3px;top:-36px;background:#0c0c0d;color:#fff;font:800 13px Inter,sans-serif;padding:6px 11px;border-radius:7px;border-left:5px solid #c79a35;white-space:nowrap;text-transform:none}
       @keyframes __in{from{opacity:0;transform:scale(1.08)}to{opacity:1;transform:none}}\`;
     document.documentElement.appendChild(st);
     const c = document.createElement('div'); c.id = '__cur';
@@ -204,41 +204,37 @@ function tutor(page) {
 // ---------------- title cards ----------------
 // fonts are embedded so the cards never depend on loading anything
 const LAKE = fs.existsSync(path.join(MEDIA, 'lake.mp4')) ? path.join(MEDIA, 'lake.mp4') : null; // your footage behind the first and last card
+const b64 = (f) => fs.readFileSync(f).toString('base64');
 const FONT = {
-  orbitron: fs.readFileSync(path.join(ROOT, 'node_modules', '@fontsource-variable', 'orbitron', 'files', 'orbitron-latin-wght-normal.woff2')).toString('base64'),
-  inter: fs.readFileSync(path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2')).toString('base64'),
+  cinzel: b64(path.join(ROOT, 'node_modules', '@fontsource-variable', 'cinzel', 'files', 'cinzel-latin-wght-normal.woff2')),
+  inter: b64(path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2')),
 };
+const MARBLE = b64(path.join(ROOT, 'public', 'img', 'marble.webp'));
+// the learner's own cut-outs stand on the title cards, the same ones the pages use
+const PICS = (() => { try { return JSON.parse(fs.readFileSync(path.join(MEDIA, 'photos.json'), 'utf8')); } catch { return {}; } })();
+const pic = (key) => { const f = PICS[key]?.file && path.join(MEDIA, 'p', PICS[key].file); return f && fs.existsSync(f) ? `data:image/webp;base64,${b64(f)}` : ''; };
+const CARD_PIC = { Welcome: 'fuel', 'The Mentor bar': 'build', Fuel: 'assess', Learn: 'learn', Focus: 'plan', Build: 'build', Assess: 'assess', Progress: 'progress', Settings: 'plan' };
 function cardHtml({ n, total, title, sub, kind }) {
-  const film = kind !== 'chapter' && LAKE;
-  const tone = film ? 'film' : n % 2 ? 'flame' : 'paper';
-  const C = {
-    film: { bg: 'transparent', fg: '#ffffff', mute: 'rgba(255,255,255,.92)', grid: 'transparent', acc: '#ffffff', logoBg: '#ffffff', logoFg: '#ff5a00', dot: 'rgba(255,255,255,.3)', done: '#fff' },
-    flame: { bg: 'linear-gradient(118deg,#ff3d00 0%,#ff6a00 38%,#ff9500 72%,#ffb800 100%)', fg: '#0c0c0d', mute: 'rgba(12,12,13,.8)', grid: 'rgba(12,12,13,.08)', acc: '#ffffff', logoBg: '#0c0c0d', logoFg: '#ff8a00', dot: 'rgba(12,12,13,.2)', done: '#0c0c0d' },
-    paper: { bg: '#ffffff', fg: '#0c0c0d', mute: '#5a5a5e', grid: 'rgba(255,106,0,.1)', acc: '#ff6a00', logoBg: '#ff6a00', logoFg: '#0c0c0d', dot: 'rgba(12,12,13,.13)', done: '#0c0c0d' },
-  }[tone];
-  const dots = Array.from({ length: total || 0 }, (_, i) => `<i style="background:${i + 1 < n ? C.done : i + 1 === n ? C.acc : C.dot}"></i>`).join('');
+  const filmed = kind !== 'chapter' && LAKE;
+  const p = pic(kind === 'chapter' ? CARD_PIC[title] || '' : 'today');
+  const dots = Array.from({ length: total || 0 }, (_, i) => `<i style="background:${i + 1 === n ? '#a1761b' : i + 1 < n ? '#1a160d' : 'rgba(26,22,13,.16)'}"></i>`).join('');
   return `<!DOCTYPE html><html><head><style>
-  @font-face{font-family:Orbitron;src:url(data:font/woff2;base64,${FONT.orbitron});font-weight:400 900}@font-face{font-family:Inter;src:url(data:font/woff2;base64,${FONT.inter});font-weight:100 900}
-  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;font-family:Inter,sans-serif;color:${C.fg}${tone === 'film' ? ';text-shadow:0 6px 50px rgba(120,20,0,.55)' : ''}}
-  html{background:${C.bg}}
-  body{background:linear-gradient(${C.grid} 1px,transparent 1px) 0 0/96px 96px,linear-gradient(90deg,${C.grid} 1px,transparent 1px) 0 0/96px 96px}
-  .top{position:absolute;left:120px;top:96px;display:flex;align-items:center;gap:18px;font:800 22px Orbitron;letter-spacing:.12em}
-  .logo{width:56px;height:56px;border-radius:14px;background:${C.logoBg};display:grid;place-items:center}
-  .num{position:absolute;left:108px;top:232px;font:900 320px/1 Orbitron;letter-spacing:-.02em;color:${C.fg}}
-  .num span{color:${C.acc}}
-  h1{position:absolute;left:120px;top:${kind === 'chapter' ? 610 : 350}px;margin:0;font-size:${kind === 'chapter' ? 112 : 150}px;letter-spacing:-.04em;font-weight:900;line-height:1;max-width:1650px}
-  p{position:absolute;left:124px;top:${kind === 'chapter' ? 752 : 540}px;margin:0;font-size:42px;color:${C.mute};font-weight:600}
-  .blk{position:absolute;right:0;top:0;width:34%;height:100%;background:${tone === 'ink' ? '#ff6414' : '#0c0c0d'};clip-path:polygon(38% 0,100% 0,100% 100%,0 100%)}
-  .blk2{position:absolute;right:0;bottom:0;width:22%;height:42%;background:${tone === 'ink' ? '#ffffff' : '#ffffff'};clip-path:polygon(60% 0,100% 0,100% 100%,0 100%)}
-  .bar{position:absolute;left:120px;bottom:120px;width:260px;height:12px;background:${C.acc};border-radius:12px}
-  .dots{position:absolute;left:420px;bottom:122px;display:flex;gap:12px}.dots i{width:46px;height:8px;border-radius:8px}
-  .kb{position:absolute;left:124px;top:660px;font:700 32px Inter;color:${C.fg}}.kb b{display:inline-block;border:3px solid ${C.fg};border-bottom-width:6px;border-radius:10px;padding:4px 14px;margin:0 4px;font:800 28px Inter}
-  </style></head><body>
-  <div class="top"><span class="logo"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4 4 14l6 6 10-10" stroke="${C.logoFg}"/><path d="m14 4 6 6" stroke="${C.logoFg}"/><path d="M3 21l4-4" stroke="${C.logoFg}"/></svg></span>FORGE · HOW TO</div>
-  ${kind === 'chapter' ? `<div class="num">${String(n).padStart(2, '0')}<span>.</span></div>` : ''}
-  <h1>${title}</h1><p>${sub}</p>
-  ${kind === 'outro' ? '<div class="kb">Open Forge any time: <b>Ctrl</b>+<b>Alt</b>+<b>F</b> &nbsp; Search: <b>Ctrl</b>+<b>K</b></div>' : ''}
-  <div class="bar"></div>${kind === 'chapter' ? `<div class="dots">${dots}</div>` : ''}</body></html>`;
+  @font-face{font-family:Cinzel;src:url(data:font/woff2;base64,${FONT.cinzel});font-weight:400 900}@font-face{font-family:Inter;src:url(data:font/woff2;base64,${FONT.inter});font-weight:100 900}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;font-family:Inter,sans-serif;color:#1a160d;background:${filmed ? 'transparent' : `url(data:image/webp;base64,${MARBLE}) center/cover #fff`}}
+  .light{position:absolute;inset:0;background:${filmed ? 'linear-gradient(92deg,rgba(255,255,255,.94),rgba(255,255,255,.7) 40%,rgba(255,255,255,0) 76%)' : 'none'}}
+  .halo{position:absolute;right:190px;top:140px;width:760px;height:760px;border-radius:50%;background:radial-gradient(circle,#fdf6e0 0,#f3e0aa 38%,rgba(223,185,85,.28) 38.4% 47%,transparent 47.3%)}
+  .halo::before{content:'';position:absolute;inset:-90px;border-radius:50%;background:repeating-conic-gradient(rgba(168,124,34,.8) 0 .45deg,transparent .45deg 5deg);-webkit-mask:radial-gradient(circle,transparent 45%,#000 45.3% 66%,transparent 69%)}
+  .fig{position:absolute;right:${filmed ? 110 : 570}px;bottom:${title === 'Learn' ? -330 : 0}px;height:${filmed ? 960 : title === 'Learn' ? 1260 : 930}px;max-width:${filmed ? 900 : 860}px;object-fit:cover;object-position:50% 0;${filmed ? '' : 'transform:translateX(50%);'}filter:drop-shadow(0 34px 50px rgba(60,42,6,.45))}
+  .t{position:absolute;left:120px;top:${kind === 'chapter' ? 200 : 330}px;max-width:940px}.num{font:700 250px/1 Cinzel;background:linear-gradient(102deg,#a87c22,#dfb955 30%,#f6e6b0 46%,#c39a35 64%,#8a6412);-webkit-background-clip:text;color:transparent}
+  h1{margin:${kind === 'chapter' ? 34 : 0}px 0 0;font:700 ${kind === 'chapter' ? 104 : 142}px/1.04 Cinzel;letter-spacing:-.02em;max-width:940px}
+  p{margin:26px 0 0 4px;font-size:42px;color:#4a4232;font-weight:550}
+  .dots{position:absolute;left:124px;bottom:110px;display:flex;gap:12px}.dots i{width:46px;height:7px;border-radius:8px}
+  .kb{margin:44px 0 0 4px;font:600 32px Inter}.kb b{display:inline-block;border:2.5px solid #1a160d;border-bottom-width:5px;border-radius:10px;padding:3px 14px;margin:0 4px;font:700 28px Inter;background:rgba(255,255,255,.7)}
+  </style></head><body><div class="light"></div>
+  ${!filmed && p ? '<div class="halo"></div>' : ''}${p ? `<img class="fig" src="${p}">` : ''}
+  <div class="t">${kind === 'chapter' ? `<div class="num">${n}</div>` : ''}<h1>${title}</h1><p>${sub}</p>
+  ${kind === 'outro' ? '<div class="kb">Open Forge: <b>Ctrl</b><b>Alt</b><b>F</b> &nbsp; Tell it anything: <b>Ctrl</b><b>K</b></div>' : ''}</div>
+  ${kind === 'chapter' ? `<div class="dots">${dots}</div>` : ''}</body></html>`;
 }
 
 /** Sample answers and focus time, written only into the throwaway copy, so the Progress chapter is not empty. */
@@ -296,7 +292,7 @@ async function main() {
     // 4. title cards
     const cardPage = await browser.newPage();
     await cardPage.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
-    const shot = async (opts, file) => { await cardPage.setContent(cardHtml(opts), { waitUntil: 'load' }); await cardPage.evaluate(async () => { await document.fonts.load('900 80px Orbitron'); await document.fonts.load('800 80px Inter'); await document.fonts.ready; }); if (!(await cardPage.evaluate(() => document.fonts.check('900 80px Orbitron')))) log('warning: card font did not load'); await sleep(150); await cardPage.screenshot({ path: file, omitBackground: opts.kind !== 'chapter' && !!LAKE }); };
+    const shot = async (opts, file) => { await cardPage.setContent(cardHtml(opts), { waitUntil: 'load' }); await cardPage.evaluate(async () => { await document.fonts.load('700 80px Cinzel'); await document.fonts.load('800 80px Inter'); await document.fonts.ready; }); if (!(await cardPage.evaluate(() => document.fonts.check('700 80px Cinzel')))) log('warning: card font did not load'); await sleep(150); await cardPage.screenshot({ path: file, omitBackground: opts.kind !== 'chapter' && !!LAKE }); };
     await shot({ kind: 'intro', title: 'How Forge works', sub: 'A few minutes, then you build.' }, path.join(WORK, 'card-intro.png'));
     await shot({ kind: 'outro', title: 'Now go build.', sub: 'Open Today and start your first lesson.' }, path.join(WORK, 'card-outro.png'));
     for (const [i, ch] of CHAPTERS.entries()) await shot({ kind: 'chapter', n: i + 1, total: CHAPTERS.length, title: ch.title, sub: ch.sub }, path.join(WORK, `card-${i}.png`));
@@ -336,11 +332,11 @@ async function main() {
   const filmSeg = (png, out, dur, from) => { // title over the lake, easing in a moment after the picture
     if (!LAKE) { cardSeg(png, out, dur); return; }
     ff(['-ss', String(from), '-t', String(dur), '-i', LAKE, '-loop', '1', '-framerate', '30', '-t', String(dur), '-i', png, '-filter_complex',
-      `[0:v]fps=30,scale=-2:1080,crop=1920:1080,setsar=1[bg];[1:v]format=rgba,fade=t=in:st=0.7:d=0.7:alpha=1[t];[bg][t]overlay=0:'max(0,26-26*(t-0.7)/0.7)':shortest=1,fade=t=in:st=0:d=0.5:color=0xff6a00,fade=t=out:st=${dur - 0.4}:d=0.4:color=0xff6a00`, ...enc, out]);
+      `[0:v]fps=30,scale=-2:1080,crop=1920:1080,setsar=1[bg];[1:v]format=rgba,fade=t=in:st=0.7:d=0.7:alpha=1[t];[bg][t]overlay=0:'max(0,26-26*(t-0.7)/0.7)':shortest=1,fade=t=in:st=0:d=0.5:color=0xfffdf6,fade=t=out:st=${dur - 0.4}:d=0.4:color=0xfffdf6`, ...enc, out]);
     segs.push({ file: out, dur: duration(out) });
   };
   const cardSeg = (png, out, dur = CARD) => {
-    ff(['-framerate', '30', '-loop', '1', '-t', String(dur), '-i', png, '-vf', `zoompan=z='1+0.025*on/${Math.round(dur * 30)}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,fade=t=in:st=0:d=0.35:color=0xff6a00,fade=t=out:st=${dur - 0.35}:d=0.35:color=0xff6a00`, ...enc, out]);
+    ff(['-framerate', '30', '-loop', '1', '-t', String(dur), '-i', png, '-vf', `zoompan=z='1+0.025*on/${Math.round(dur * 30)}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,fade=t=in:st=0:d=0.35:color=0xfffdf6,fade=t=out:st=${dur - 0.35}:d=0.35:color=0xfffdf6`, ...enc, out]);
     segs.push({ file: out, dur });
   };
   filmSeg(path.join(WORK, 'card-intro.png'), path.join(WORK, 'seg-intro.mp4'), 5, 2);
@@ -351,7 +347,7 @@ async function main() {
     cardSeg(path.join(WORK, `card-${i}.png`), path.join(WORK, `seg-card-${i}.mp4`));
     const clipStart = chapterStart + CARD;
     const out = path.join(WORK, `seg-ch-${i}.mp4`);
-    ff(['-i', ch.file, '-vf', `fps=30,scale=1920:1080:flags=lanczos,setsar=1,trim=0:${ch.len.toFixed(2)},setpts=PTS-STARTPTS,fade=t=in:st=0:d=0.3:color=0xff6a00,fade=t=out:st=${(ch.len - 0.35).toFixed(2)}:d=0.35:color=0xff6a00`, ...enc, out]);
+    ff(['-i', ch.file, '-vf', `fps=30,scale=1920:1080:flags=lanczos,setsar=1,trim=0:${ch.len.toFixed(2)},setpts=PTS-STARTPTS,fade=t=in:st=0:d=0.3:color=0xfffdf6,fade=t=out:st=${(ch.len - 0.35).toFixed(2)}:d=0.35:color=0xfffdf6`, ...enc, out]);
     const d = duration(out);
     segs.push({ file: out, dur: d });
     for (const b of ch.beats) timeline.push({ wav: b.wav, at: clipStart + b.at, dur: b.dur, text: b.say });

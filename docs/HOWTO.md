@@ -19,19 +19,20 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - The **Today** page shows the **day clock**: the time left before today's work is judged (the day ends at 04:00,
   so late-night study still counts for "today").
 - Under the clock is today's rhythm: morning brief, evening nudge, final call, commit & push and day close.
-  The orange dot marks what comes next. Each one also arrives on your phone if Telegram is connected.
+  Gold marks what comes next. Each one also arrives on your phone if Telegram is connected.
 - **Today's flow** walks you through the day; the marble shows where you are (Learn, Build or Assess).
   Click a stop to go there, or **Replay** to watch the walkthrough again.
 - The **target** tells you which day must be finished tonight. If you miss it, Forge closes the day as missed,
   your streak resets and the Today page offers **Catch up now** or **Re-plan with mentor**.
 
 ## Fuel
-- **Fuel** (sidebar, under Today) is a quick slideshow of verses, dialogues and short stories from the Bhagavad Gita,
-  the Upanishads, the Mahabharata, the Ramayana and Greek myth, each with a line on how it applies to today's work.
-- It plays by itself the first time you open Forge each day (switch that off on the Fuel page), and any time from the
-  Fuel tab: play today's set, a whole tradition, shuffle everything, or open one story.
-- Tap the right side (or press →) for the next slide, the left side for the previous one, hold to pause, Esc to close.
-  Tap ♡ to save a story; saved ones are under **Saved** on the Fuel page.
+- **Fuel** is a full-screen show with **your own photos**: a line written for each picture, then verses, dialogues and short
+  stories from the Bhagavad Gita, the Upanishads, the Mahabharata, the Ramayana and the Greeks, each with one line about today's work.
+- It plays the first time you open Forge each day (switch that off on the Fuel page), and any time from the Fuel tab, the
+  **Fuel me** button on Today, or by telling the Mentor bar "motivate me".
+- Right side or **→** for the next slide, left side or **←** to go back, hold or **Space** to pause, **Esc** to close. The heart saves a story.
+- Your photos live in `media/p` with their lines in `media/photos.json`. To add one, put the photo in the list in
+  `media/portraits.spec.json` and run `python tools/media/portraits.py <folder> media/portraits.spec.json`, or ask the Mentor to do it.
 
 ## Learn
 - Open **Learn** from the sidebar. Each day has about three lessons: why it matters, the explanation,
