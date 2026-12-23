@@ -7,9 +7,10 @@
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
 <script src="/theme.js"></script>
+<script type="module" src="/shell.js" blocking="render"></script>
 </head>
 <body>
-<main id="app"><p class="muted">Loading…</p></main>
+<main id="app"></main>
 <script type="module">
 import { renderNav, esc } from '/app.js';
 import { FUEL, TRADITIONS, art, likes, loadFuel, setAuto, playToday, playList } from '/fuel.js';

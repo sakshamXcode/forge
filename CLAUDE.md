@@ -64,7 +64,7 @@ or change a feature, update `docs/HOWTO.md` (and the tour/video script if the UI
 - `server/` - Node server (port 8770, 127.0.0.1 only): `index.js` (routes), `progress.js` (state machine),
   `assess.js`, `build.js` + `checks.js` (mission checks), `jobs.js` + `scheduler.js` (daily jobs),
   `claude.js` (this session), `notify/` (Telegram bot API - the user's chosen channel - and Windows toasts; WhatsApp was removed at the user's request), `schedule.js` (pace maths).
-- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Plan, Code Map, Settings, How to; `mentor.js` (the bar), `focus.js` (Focus mode), `fuel.js` (stories).
+- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Plan, Code Map, Settings, How to; `earth.js` (the live planet behind every page: white land, golden water; one camera view per page in `VIEWS`), `shell.js` (menu before first paint), `mentor.js` (the bar), `focus.js` (Focus mode), `fuel.js` (stories).
 - `media/` - graded background scenes (`tools/media/scenes.py`) and the tutorial video; personal, never committed.
 - `state/focus.json`, `state/notes.json` (the learner's lesson notes: read them to see how they understand a topic), `state/fuel.json`.
 - `curriculum/roadmap.json` - the 84-day plan (titles, tracks, missions, contracts). `curriculum/days/day-NN.json`

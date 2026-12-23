@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
 <script src="/theme.js"></script>
+<script type="module" src="/shell.js" blocking="render"></script>
 </head>
 <body class="immersive">
 <main id="app"></main>
@@ -32,11 +33,6 @@ const target = !t.started ? `The programme starts ${fmtDate(s.schedule.startDate
   : !t.active ? (t.paused ? `Today is off (${esc(t.paused.reason || 'rest')}).` : 'Rest day.')
   : t.remainingToday === 0 ? 'Tonight\u2019s target is done. Anything more puts you ahead.'
   : `until day ${t.targetTonight} has to be done${t.remainingToday > 1 ? `, ${t.remainingToday} days to finish tonight` : ''}`;
-
-const world = document.createElement('div');
-world.className = 'world';
-world.innerHTML = s.scenes?.lake ? `<video autoplay muted loop playsinline poster="${s.scenes.lake.poster}" src="${s.scenes.lake.src}"></video>` : '';
-document.body.prepend(world);
 
 app.innerHTML = `
   <section class="stage">

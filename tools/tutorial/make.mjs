@@ -285,7 +285,7 @@ async function main() {
     for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* starting */ } await sleep(500); }
 
     await fetch(`${BASE}/api/fuel`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: '{"auto":false}' }); // Fuel plays only where the script says
-    browser = await puppeteer.launch({ executablePath: BROWSER, headless: true, defaultViewport: { width: W, height: H, deviceScaleFactor: DSF }, args: ['--no-first-run', '--hide-scrollbars', '--force-color-profile=srgb'] });
+    browser = await puppeteer.launch({ executablePath: BROWSER, headless: true, defaultViewport: { width: W, height: H, deviceScaleFactor: DSF }, args: ['--no-first-run', '--enable-gpu', '--use-angle=d3d11', '--hide-scrollbars', '--force-color-profile=srgb'] });
     const page = await browser.newPage();
     await page.evaluateOnNewDocument(PAGE_HELPERS);
     const t = tutor(page);
