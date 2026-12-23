@@ -15,6 +15,8 @@ const VIEWS = { // where the planet sits: x, y = centre as a share of the window
 };
 const TURN = 900; // seconds for one full turn
 const HOME = -new Date().getTimezoneOffset() / 4; // the longitude of the learner's time zone faces them first
+/** The planet as other modules see it: aim the camera, project a place onto the screen, draw on every frame. */
+export const planet = { aim: null, project: null, frame: new Set(), spin: { lon: 0, lat: 0 }, ready: false };
 const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const VERT = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }';
@@ -113,38 +115,54 @@ export function mountEarth() {
 
   // the camera remembers where it was on the last page and flies on from there
   const key = location.pathname.replace('/admin', '/settings');
-  const to = { ...(VIEWS[key] || VIEWS['/learn']), calm: key === '/' ? 0 : key === '/fuel' ? 0.10 : 0.30 };
-  let from = to;
-  try { const p = JSON.parse(sessionStorage.getItem('forge.cam') || 'null'); if (p && Number.isFinite(p.r)) from = { ...p, lon: to.lon + ((((p.lon - to.lon) % 360) + 540) % 360) - 180 }; } catch { /* first page */ }
+  const view = { ...(VIEWS[key] || VIEWS['/learn']), calm: key === '/' || key === '/plan' ? 0 : key === '/fuel' ? 0.10 : 0.30 };
   let start = 0; // home faces the learner when Forge opens, and the turn carries on from page to page
   try { start = Number(sessionStorage.getItem('forge.earth')) || Date.now(); sessionStorage.setItem('forge.earth', String(start)); } catch { start = Date.now(); }
-  let born = performance.now(); const FLY = STILL || from === to ? 0 : 1700;
+  const turned = () => (STILL ? 0 : (((Date.now() - start) / 1000) % TURN) / TURN * 360);
+  let goal = view; // {x, y, r, lat, calm} plus either lon (turning with the planet) or at (a fixed longitude to look at)
+  const goalLon = (time) => (goal.at == null ? HOME + goal.lon - turned() : goal.at + (STILL ? 0 : Math.sin(time / 9000) * 2.2));
+  let from = null;
+  try { const p = JSON.parse(sessionStorage.getItem('forge.cam') || 'null'); if (p && [p.x, p.y, p.r, p.lat, p.deg].every(Number.isFinite)) from = p; } catch { /* first page */ }
+  let born = performance.now(); let FLY = STILL || !from ? 0 : 1700;
   const ease = (x) => 1 - (1 - x) ** 4;
   const now = {};
-  let scale = Math.min(devicePixelRatio || 1, 1.5); let slow = 0; let mx = 0; let my = 0; let px = 0; let py = 0; let last = 0; let raf = 0; let ready = false;
+  /** Fly somewhere: planet.aim({x, y, r, lat, at}, milliseconds) */
+  planet.aim = (v, ms = 1700) => { const first = !Number.isFinite(now.r); goal = { ...goal, ...v }; if (first) return; from = { ...now }; born = performance.now(); FLY = STILL ? 0 : ms; };
+  let scale = Math.min(devicePixelRatio || 1, 1.25); let slow = 0; let mx = 0; let my = 0; let px = 0; let py = 0; let last = 0; let raf = 0; let ready = false; let moved = 0;
 
   function size() { const w = Math.round(innerWidth * scale); const h = Math.round(innerHeight * scale); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); } }
   function draw(time) {
     size();
     const k = FLY ? ease(Math.min(1, (time - born) / FLY)) : 1;
-    for (const f of ['x', 'y', 'r', 'lat', 'lon', 'calm']) now[f] = from[f] + (to[f] - from[f]) * k;
+    const g = goalLon(time);
+    for (const f of ['x', 'y', 'r', 'lat', 'calm']) now[f] = from && k < 1 ? from[f] + (goal[f] - from[f]) * k : goal[f];
+    now.deg = from && k < 1 ? g - (((g - from.deg) % 360 + 540) % 360 - 180) * (1 - k) : g; // the short way round
     px += (mx - px) * 0.05; py += (my - py) * 0.05; // the planet leans a little toward the pointer
-    const turn = STILL ? 0 : (((Date.now() - start) / 1000) % TURN) / TURN * 360;
     const zoom = innerWidth < 1000 ? 1.25 : 1;
+    const c = { x: now.x + px * 0.012, y: now.y + py * 0.012, r: now.r * zoom };
+    const tilt = (now.lat + planet.spin.lat + py * 3) * Math.PI / 180; const turn = (now.deg + planet.spin.lon + px * 5) * Math.PI / 180;
     gl.uniform2f(U.res, cv.width, cv.height);
-    gl.uniform3f(U.cam, now.x + px * 0.012, now.y + py * 0.012, now.r * zoom);
-    gl.uniform2f(U.rot, (now.lat + py * 3) * Math.PI / 180, (HOME + now.lon - turn + px * 5) * Math.PI / 180);
+    gl.uniform3f(U.cam, c.x, c.y, c.r);
+    gl.uniform2f(U.rot, tilt, turn);
     gl.uniform1f(U.t, STILL ? 10 : (time / 1000) % 3600);
     gl.uniform1f(U.dark, document.documentElement.dataset.theme === 'dark' ? 1 : 0);
     gl.uniform1f(U.calm, now.calm);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!planet.frame.size) return;
+    const big = Math.max(innerWidth, innerHeight) * c.r; const cx = c.x * innerWidth; const cy = c.y * innerHeight;
+    const cl = Math.cos(tilt); const sl = Math.sin(tilt); const co = Math.cos(turn); const so = Math.sin(turn);
+    /** Planet point [x, y, z] (radius 1 = ground) to window pixels; front says whether it faces us. */
+    planet.project = (q) => { const x = q[0] * co - q[2] * so; const z1 = q[2] * co + q[0] * so; const y = q[1] * cl - z1 * sl; const z = z1 * cl + q[1] * sl; return { x: cx + x * big, y: cy - y * big, front: z > 0 || x * x + y * y > 1, z }; };
+    for (const f of planet.frame) f(time, planet.project, big);
   }
   function loop(time) {
     raf = requestAnimationFrame(loop);
     const dt = time - last;
     const flying = time - born < FLY + 100;
-    if (!ready || (!flying && dt < 31)) return; // thirty frames a second is plenty for a slow planet
-    if (last && dt > 60 && dt < 400) slow += 1; else if (slow > 0) slow -= 0.5;
+    // easy on the graphics chip: smooth while something moves, calmer when you read, barely ticking when the window is in the background
+    const gap = flying || planet.dragging ? 0 : !document.hasFocus() ? 240 : time - moved < 4000 ? 31 : 62;
+    if (!ready || dt < gap) return;
+    if (last && dt > gap + 45 && dt < 400) slow += 1; else if (slow > 0) slow -= 0.5;
     if (slow > 10 && scale > 0.5) { scale *= 0.8; slow = 0; } // a busy or older computer: draw fewer pixels, never stutter
     last = time;
     draw(time);
@@ -160,14 +178,14 @@ export function mountEarth() {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.uniform1i(U.map, 0);
-    ready = true; born = performance.now(); // the flight starts when the planet is there to be seen
+    ready = true; planet.ready = true; born = performance.now(); // the flight starts when the planet is there to be seen
     draw(born);
     cv.classList.add('on');
     if (!STILL) { cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
   }).catch((e) => { console.error('earth:', e.message); world.classList.add('flat'); cv.remove(); });
-  addEventListener('pointermove', (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
+  addEventListener('pointermove', (e) => { moved = performance.now(); mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
   addEventListener('resize', () => { if (ready) draw(performance.now()); });
   document.addEventListener('forge-theme', () => { if (ready) draw(performance.now()); });
   document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); if (!document.hidden && !STILL) { last = 0; raf = requestAnimationFrame(loop); } });
-  addEventListener('pagehide', () => { if (!Number.isFinite(now.r)) return; try { sessionStorage.setItem('forge.cam', JSON.stringify(now)); } catch { /* private mode */ } });
+  addEventListener('pagehide', () => { if (!Number.isFinite(now.r)) return; try { sessionStorage.setItem('forge.cam', JSON.stringify({ x: now.x, y: now.y, r: now.r, lat: now.lat + planet.spin.lat, deg: now.deg + planet.spin.lon, calm: now.calm })); } catch { /* private mode */ } });
 }

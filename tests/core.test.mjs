@@ -118,3 +118,20 @@ test('every existing day file passes the schema', () => {
     assert.deepEqual(errors, [], `${f} has schema errors`);
   }
 });
+
+test('a power cut while saving never loses progress', async () => {
+  const { readJSON, writeJSON, backupState } = await import('../server/store.js');
+  const os = await import('node:os'); const fsx = await import('node:fs'); const px = await import('node:path');
+  const dir = fsx.mkdtempSync(px.join(os.tmpdir(), 'forge-store-'));
+  const f = px.join(dir, 'progress.json');
+  writeJSON(f, { days: 1 }); writeJSON(f, { days: 2 });
+  fsx.writeFileSync(f, Buffer.alloc(40)); // what Windows leaves behind after a sudden power-off
+  assert.deepEqual(readJSON(f, { days: 0 }), { days: 1 });
+  assert.deepEqual(JSON.parse(fsx.readFileSync(f, 'utf8')), { days: 1 }, 'the file itself is repaired');
+  fsx.rmSync(f);
+  assert.deepEqual(readJSON(f, { days: 0 }), { days: 0 }, 'a deliberately deleted file stays deleted');
+  writeJSON(f, { days: 3 }); fsx.writeFileSync(px.join(dir, 'secrets.json'), '{"k":1}');
+  assert.equal(backupState(dir, '2026-12-24'), true);
+  assert.equal(backupState(dir, '2026-12-24'), false);
+  assert.deepEqual(fsx.readdirSync(px.join(dir, 'backups', '2026-12-24')), ['progress.json'], 'no secrets in backups');
+});
