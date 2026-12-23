@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { loadConfig } from './config.js';
 import { getDay } from './curriculum.js';
 import * as P from './progress.js';
+import { venvDirs } from './venv.js';
 
 const EXT = /\.(py|ts|tsx|js|jsx|mjs)$/;
 const SKIP = /(^|\/)(node_modules|\.venv|venv|dist|build|\.next|__pycache__|coverage|src\/__forge__)\//;
@@ -45,7 +46,8 @@ function symbolsOf(src, kind) {
 export function scan() {
   const repo = loadConfig().repo;
   if (!repo || !fs.existsSync(repo)) return { repo, nodes: [], missing: true };
-  const files = listFiles(repo).filter((f) => EXT.test(f) && !SKIP.test(f)).slice(0, MAX_FILES);
+  const venvs = venvDirs(repo).map((d) => `${d}/`);
+  const files = listFiles(repo).filter((f) => EXT.test(f) && !SKIP.test(f) && !venvs.some((v) => f.startsWith(v))).slice(0, MAX_FILES);
   const set = new Set(files);
   // python module index: every dotted suffix of a .py path ("backend.stackscout.text", "stackscout.text", ...)
   const pyIndex = new Map();
