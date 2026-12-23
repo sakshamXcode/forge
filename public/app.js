@@ -130,7 +130,7 @@ export async function renderNav(active) {
   document.body.classList.add('has-shell');
   const side = document.createElement('aside');
   side.className = 'sidebar';
-  side.innerHTML = `<a class="me" href="/" aria-label="Forge, go to Today"><span class="ph"><i></i></span><b id="meName">Forge</b><span id="meDay">&nbsp;</span></a>
+  side.innerHTML = `<a class="idcard" href="/" aria-label="Forge, go to Today"><span class="ph"><i></i></span><b id="meName">Forge</b><span id="meDay">&nbsp;</span></a>
     ${NAV.map(([g, items]) => `<div class="nav-label">${g}</div>${items.map(([h, l, ic]) => `<a class="nav-item ${active === h ? 'active' : ''}" href="${h}">${ICONS[ic]}<span>${l}</span></a>`).join('')}`).join('')}
     <div class="side-card" id="sideCard"><div class="skeleton" style="height:58px"></div></div>
     <div class="side-foot"><button class="theme-btn" id="themeBtn" title="Switch theme"></button></div>`;
@@ -175,7 +175,7 @@ export function paintTop(s) {
   if (nm) nm.textContent = String(s.user?.name || 'Forge').split(' ')[0];
   const dy = document.getElementById('meDay');
   if (dy) dy.textContent = `Day ${s.currentDay} of ${s.total}`;
-  const ph = document.querySelector('.me .ph');
+  const ph = document.querySelector('.idcard .ph');
   if (ph && s.photos?.avatar && !ph.querySelector('img')) ph.innerHTML = `<img src="${s.photos.avatar.src}" alt="" style="object-position:${s.photos.avatar.pos || '50% 30%'}">`;
   document.querySelectorAll('.phero').forEach(dress);
   const card = document.getElementById('sideCard');

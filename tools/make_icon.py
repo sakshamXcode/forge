@@ -1,16 +1,16 @@
-"""Draw Forge's app icon (tools/forge.ico): the sidebar logo - a hammer on a black rounded square."""
+"""Draw Forge's app icon (tools/forge.ico): the sidebar logo - a hammer on gold."""
 from pathlib import Path
 from PIL import Image, ImageDraw
 
 S = 1024
 img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 d = ImageDraw.Draw(img)
-d.rounded_rectangle([40, 40, S - 40, S - 40], radius=220, fill=(12, 12, 13, 255))
+d.rounded_rectangle([40, 40, S - 40, S - 40], radius=220, fill=(214, 173, 74, 255))
 k = (S - 360) / 24  # 24-unit icon grid, centred with padding
 o = 180
 P = lambda x, y: (o + x * k, o + y * k)
 w = int(2.4 * k)
-for pts, col in ((((14, 4), (4, 14), (10, 20), (20, 10)), (255, 255, 255, 255)), (((14, 4), (20, 10)), (255, 255, 255, 255)), (((3, 21), (7, 17)), (228, 87, 15, 255))):
+for pts, col in ((((14, 4), (4, 14), (10, 20), (20, 10)), (26, 22, 13, 255)), (((14, 4), (20, 10)), (26, 22, 13, 255)), (((3, 21), (7, 17)), (255, 253, 244, 255))):
     q = [P(*p) for p in pts]
     d.line(q, fill=col, width=w, joint="curve")
     for p in (q[0], q[-1]):
