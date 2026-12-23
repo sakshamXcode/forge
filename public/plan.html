@@ -24,6 +24,7 @@ const weeks = [...new Set(p.days.map((d) => d.week))];
 const phaseOf = (w) => p.phases.find((x) => x.weeks.includes(w));
 const doneIn = (ph) => p.days.filter((d) => ph.weeks.includes(d.week) && d.status === 'done').length;
 const totalIn = (ph) => p.days.filter((d) => ph.weeks.includes(d.week)).length;
+const label = (k) => { const l = TRACK_LABEL[k] || k; return l[0].toUpperCase() + l.slice(1).toLowerCase().replace(/ts$/, 'TS'); };
 const km = (n) => n.toLocaleString('en-IN');
 const last = p.days.at(-1).projected;
 
@@ -51,7 +52,7 @@ function show(day, full) {
   const from = day > 1 ? kmBetween(cityOf(day - 1, N), cityOf(day, N)) : 0;
   card.classList.toggle('full', !!full);
   card.innerHTML = `<div class="top"><b>${esc(cityOf(day, N).name)}</b><span>Day ${day}${d.status === 'done' ? ', done' : d.status === 'current' ? ', you are here' : d.projected ? `, ${fmtDate(d.projected)}` : ''}${from ? ` \u00b7 ${km(from)} km from the last stop` : ''}</span></div><h2>${esc(d.title)}</h2>
-    ${full ? `<ul>${Object.entries(d.tracks).map(([k, v]) => `<li><span>${TRACK_LABEL[k] ? TRACK_LABEL[k][0] + TRACK_LABEL[k].slice(1).toLowerCase() : k}</span>${esc(v)}</li>`).join('')}<li><span>Build</span>${esc(d.mission)}</li></ul><div class="row">${d.status === 'locked' ? `<a class="btn sm" href="/learn?day=${day}">${day <= p.current + 1 ? 'Peek at the lessons' : 'See the outline'}</a>` : `<a class="btn sm primary" href="/learn?day=${day}">Lessons</a><a class="btn sm" href="/build?day=${day}">Mission</a><a class="btn sm" href="/assess?day=${day}">Rounds</a>`}</div>` : ''}`;
+    ${full ? `<ul>${Object.entries(d.tracks).map(([k, v]) => `<li><span>${esc(label(k))}</span>${esc(v)}</li>`).join('')}<li><span>Build</span>${esc(d.mission)}</li></ul><div class="row">${d.status === 'locked' ? `<a class="btn sm" href="/learn?day=${day}">${day <= p.current + 1 ? 'Peek at the lessons' : 'See the outline'}</a>` : `<a class="btn sm primary" href="/learn?day=${day}">Lessons</a><a class="btn sm" href="/build?day=${day}">Mission</a><a class="btn sm" href="/assess?day=${day}">Rounds</a>`}</div>` : ''}`;
 }
 const choose = (day) => { chosen = day; show(day, true); lookAt(day); };
 show(chosen, true);

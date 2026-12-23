@@ -21,17 +21,16 @@ const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const VERT = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }';
 const FRAG = `precision highp float;
-uniform vec2 res; uniform vec3 cam; uniform vec2 rot; uniform float t, dark, calm; uniform sampler2D map;
+uniform vec2 res; uniform vec3 cam; uniform vec2 rot; uniform float t, dark, calm; uniform sampler2D map, nz;
 const float PI = 3.14159265;
-float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float noise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
-  return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
-float fbm(vec3 p){ return .5 * noise(p) + .25 * noise(p * 2.03) + .125 * noise(p * 4.1) + .0625 * noise(p * 8.3); }
+// Patterns come from a small baked tile wrapped on from three sides. (Computing noise here made some graphics drivers spend
+// many seconds compiling.)
+vec3 tile(vec3 q, vec2 o){ vec3 w = q * q; w *= w; w /= w.x + w.y + w.z; return texture2D(nz, q.yz + o).rgb * w.x + texture2D(nz, q.zx + o).rgb * w.y + texture2D(nz, q.xy + o).rgb * w.z; }
 vec2 uvOf(vec3 q){ return vec2(atan(q.x, q.z) / (2. * PI) + .5, .5 - asin(clamp(q.y, -1., 1.)) / PI); }
 vec3 metal(float k){ // one gold, from shadow to light
-  vec3 a = vec3(.36,.24,.05), b = vec3(.78,.56,.13), c = vec3(.95,.76,.30), d = vec3(1.,.93,.70), e = vec3(1.,.995,.95);
-  return k < .3 ? mix(a, b, k / .3) : k < .58 ? mix(b, c, (k - .3) / .28) : k < .82 ? mix(c, d, (k - .58) / .24) : mix(d, e, min(1., (k - .82) / .18)); }
+  vec3 c = mix(vec3(.36,.24,.05), vec3(.78,.56,.13), clamp(k / .3, 0., 1.));
+  c = mix(c, vec3(.95,.76,.30), clamp((k - .3) / .28, 0., 1.)); c = mix(c, vec3(1.,.93,.70), clamp((k - .58) / .24, 0., 1.));
+  return mix(c, vec3(1.,.995,.95), clamp((k - .82) / .18, 0., 1.)); }
 void main(){
   float big = max(res.x, res.y);
   vec2 px = gl_FragCoord.xy; px.y = res.y - px.y;
@@ -56,10 +55,10 @@ void main(){
   vec3 T = normalize(vec3(n.z, 0., -n.x) + 1e-4), B = cross(n, T);
 
   // ---- water: liquid gold ----
-  float ft = t * .055;
-  vec3 wq = q * vec3(7., 21., 7.);                                                      // long swells along the latitudes
-  float w1 = fbm(wq + vec3(ft, ft * .6, -ft)), w2 = fbm(q * 34. + vec3(-ft * 2., 4., ft * 1.6)), w3 = noise(q * 90. + vec3(t * .30, 0., -t * .24));
-  vec3 wn = normalize(n + T * (w2 - .47) * .50 + B * (w1 - .47) * .92 + B * (w2 - .47) * .35 + (T + B) * (w3 - .5) * .07);
+  float ft = t * .0035;
+  vec3 a1 = tile(q * vec3(.62, 1.75, .62), vec2(ft, -ft * .6)), a2 = tile(q * vec3(2.3, 3.6, 2.3), vec2(-ft * 2.4, ft * 1.7)), a3 = tile(q * 5.5, vec2(ft * 5., ft * 3.));
+  float w1 = a1.r, w2 = a2.g, w3 = a3.b;                                                  // long swells along the latitudes, ripples, glitter
+  vec3 wn = normalize(n + T * (w2 - .5) * .42 + B * (w1 - .5) * .62 + B * (w2 - .5) * .30 + T * (a2.b - .5) * .10);
   float fres = pow(1. - max(dot(n, V), 0.), 3.);
   float refl = .5 + .5 * dot(reflect(-V, wn), normalize(vec3(-.35, .80, .35)));
   float band = .5 + .5 * sin(refl * 13. + w1 * 5.);
@@ -67,7 +66,7 @@ void main(){
   float shore = smoothstep(.20, .5, s);
   water = mix(water, metal(.86), shore * shore * .50);                                    // shallows glow
   water += vec3(1.,.94,.74) * pow(max(dot(wn, Hv), 0.), 60.) * .70;                       // sun on the metal
-  water += vec3(1.,.97,.86) * smoothstep(.93, 1., w3) * pow(max(dot(n, Hv), 0.), 6.) * .7; // glitter
+  water += vec3(1.,.97,.86) * smoothstep(.80, .97, w3) * pow(max(dot(n, Hv), 0.), 6.) * .7; // glitter
   float shade = texture2D(map, uv + vec2(-.0014, -.0020)).r;                              // land casts a soft edge on the water
   water *= 1. - .46 * smoothstep(.47, .56, shade) * (1. - land);
 
@@ -81,7 +80,7 @@ void main(){
   float flatLight = dot(n, L), dif = dot(ln, L) - flatLight;                              // only the relief, so plains stay clean white
   vec3 marble = vec3(.985,.978,.960) * (1. + clamp(dif, -.62, .10) * 1.05);
   marble = mix(marble, max(marble, vec3(.40,.31,.15)) * vec3(1.05,.95,.74), smoothstep(-.02, -.42, dif) * .92);       // shadows lean to gold
-  float grain = fbm(q * vec3(16., 9., 16.) + fbm(q * 7.) * 3.); marble *= 1. - .055 * smoothstep(.40, .62, grain);
+  marble *= 1. - .05 * smoothstep(.50, .78, a2.r);
   marble *= mix(1., .88, smoothstep(.56, .502, s));                                       // a carved bevel at the coast
   vec3 col = mix(water, marble, land);
   float rim = smoothstep(.022 + w, .0, abs(s - .502)); col = mix(col, metal(.30), rim * .62); // gold inlay line along every shore
@@ -110,7 +109,8 @@ export function mountEarth() {
   const vs = sh(gl.VERTEX_SHADER, VERT); const fs = sh(gl.FRAGMENT_SHADER, FRAG);
   gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.bindAttribLocation(pr, 0, 'p'); gl.linkProgram(pr);
   const compiled = new Promise((done, fail) => { const poll = () => { if (par && !gl.getProgramParameter(pr, par.COMPLETION_STATUS_KHR)) { setTimeout(poll, 12); return; } if (gl.getProgramParameter(pr, gl.LINK_STATUS)) done(); else fail(new Error(gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(pr) || 'link failed')); }; setTimeout(poll, par ? 12 : 0); });
-  const picture = fetch('/img/earth.webp').then((r) => r.blob()).then((x) => createImageBitmap(x, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); // decoded off the main thread
+  const picture = (u) => fetch(u).then((r) => r.blob()).then((x) => createImageBitmap(x, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); // decoded off the main thread
+  const pictures = Promise.all([picture('/img/earth.webp'), picture('/img/ripples.webp')]);
   let U = {};
 
   // the camera remembers where it was on the last page and flies on from there
@@ -167,17 +167,19 @@ export function mountEarth() {
     last = time;
     draw(time);
   }
-  Promise.all([picture, compiled]).then(([img]) => {
+  Promise.all([pictures, compiled]).then(([[img, ripples]]) => {
     gl.useProgram(pr);
-    U = Object.fromEntries(['res', 'cam', 'rot', 't', 'dark', 'calm', 'map'].map((k) => [k, gl.getUniformLocation(pr, k)]));
+    U = Object.fromEntries(['res', 'cam', 'rot', 't', 'dark', 'calm', 'map', 'nz'].map((k) => [k, gl.getUniformLocation(pr, k)]));
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.uniform1i(U.map, 0);
+    [[img, gl.CLAMP_TO_EDGE], [ripples, gl.REPEAT]].forEach(([pic, wrap], unit) => {
+      gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, pic);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    });
+    gl.uniform1i(U.map, 0); gl.uniform1i(U.nz, 1);
     ready = true; planet.ready = true; born = performance.now(); // the flight starts when the planet is there to be seen
     draw(born);
     cv.classList.add('on');
