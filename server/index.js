@@ -2,7 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, PUBLIC, loadConfig, patchConfig, saveConfig, publicConfig, migrateSecrets, readSecrets, writeSecrets } from './config.js';
+import { ROOT, PUBLIC, STATE, loadConfig, patchConfig, saveConfig, publicConfig, migrateSecrets, readSecrets, writeSecrets } from './config.js';
 import { roadmap, getDay, hasDayFile, totalDays } from './curriculum.js';
 import * as P from './progress.js';
 import * as S from './schedule.js';
@@ -26,6 +26,7 @@ import * as FOCUS from './focus.js';
 import * as KIT from './learnkit.js';
 import { usageGuard } from './guard.js';
 import { insights } from './insights.js';
+import { backupState } from './store.js';
 
 const VERSION = '1.0.0';
 const STARTED = Date.now();
@@ -481,6 +482,9 @@ server.on('error', (e) => {
 });
 SETUP.migrate();
 FOCUS.restore();
+const backupToday = () => { try { if (backupState(STATE, S.programDate())) log('state', 'daily backup saved'); } catch (e) { log('state', `backup failed: ${e.message}`); } };
+backupToday();
+setInterval(backupToday, 3600000);
 if (migrateSecrets()) log('config', 'moved the Telegram token from config.json to secrets.json');
 server.listen(PORT, '127.0.0.1', () => {
   log('server', `Forge ${VERSION} listening on http://127.0.0.1:${PORT} (pid ${process.pid})`);
