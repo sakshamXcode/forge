@@ -5,10 +5,15 @@
 //   3. narrates every step with an offline neural voice (Piper; falls back to the Windows voice),
 //   4. edits it with FFmpeg: title cards, fades, narration, captions (VTT) and chapter markers.
 // Output: media/tutorial.mp4, tutorial.vtt, tutorial.chapters.json, tutorial.jpg  (media/ is not committed).
-// Usage: node tools/tutorial/make.mjs [--keep]      Needs: ffmpeg, Edge or Chrome, python + piper-tts (optional).
+// Usage: node tools/tutorial/make.mjs                 record every chapter and edit the video (about 8 minutes)
+//        node tools/tutorial/make.mjs --only=plan,learn record just these again; the rest comes from media/.tutorial. The video is
+//                                                       edited once every chapter is there, so it can be made in short slices.
+//        node tools/tutorial/make.mjs --only=           only edit again       --cards  only the title cards       --keep  keep temp files
+// Needs: ffmpeg, Edge or Chrome, python + piper-tts (optional).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
@@ -22,6 +27,10 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const W = 1440; const H = 810; const DSF = 4 / 3; // records at 1920x1080 device pixels
 const CARD = 3.2; // seconds per title card
 const KEEP = process.argv.includes('--keep');
+const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',').filter(Boolean) ?? null; // null = everything
+const CACHE = path.join(MEDIA, '.tutorial'); // narration, recordings and finished clips from earlier runs (media/ is not committed)
+const hash = (...x) => createHash('sha1').update(x.join('\n')).digest('hex').slice(0, 12);
+const slug = (title) => title.toLowerCase().replace(/^the /, '').replace(/\W+/g, '-');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log('[tutorial]', ...a);
 
@@ -61,6 +70,7 @@ function run(exe, args, opts = {}) {
   return r.stdout;
 }
 const ff = (args) => run(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', ...args]);
+const ENC = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-threads', '4', '-pix_fmt', 'yuv420p', '-r', '30', '-an']; // four threads: the computer stays usable
 const duration = (f) => Number(run(FFPROBE, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).trim());
 
 // ---------------- narration (offline TTS) ----------------
@@ -124,7 +134,11 @@ const CHAPTERS = [
     { say: 'Progress shows your focused time, and which topics need work, straight from your real answers.', act: async (t) => { await t.nav('/progress'); await sleep(600); await t.ring('#topics', 'weakest first'); } },
     { say: 'And every note you ever wrote, in one place you can search.', act: async (t) => { await t.clear(); await t.scrollTo('#notes'); await t.type('#nq', 'venv'); } },
   ] },
-  { title: 'Settings', sub: 'Your pace, your alerts, your limits', start: '/progress', beats: [
+  { title: 'Plan', sub: 'Around the world in 84 days', start: '/progress', beats: [
+    { say: 'Plan is your trip around the world. Every study day is a city, and each day you finish takes you to the next one.', act: async (t) => { await t.nav('/plan'); } },
+    { say: 'Drag the Earth to spin it. Click any stop, and you see exactly what that day holds.', act: async (t) => { await t.drag(1010, 420, 800, 400); await sleep(1300); await t.pickDay(41); } },
+  ] },
+  { title: 'Settings', sub: 'Your pace, your alerts, your limits', start: '/plan', beats: [
     { say: 'You can change your pace, rest days and reminders in Settings. Or just tell the bar.', act: async (t) => { await t.nav('/settings'); await sleep(600); await t.move('#pane'); } },
     { say: 'Forge also watches your Claude usage, and stops before you would ever pay extra.', act: async (t) => { await t.click('#tabs [data-t="ai"]'); await sleep(700); await t.scrollTo('#lim'); await t.ring('#lim', 'your limit'); } },
   ] },
@@ -195,6 +209,8 @@ function tutor(page) {
     async press(k) { await page.keyboard.press(k); await sleep(200); },
     async keys(k) { await page.keyboard.down('Control'); await page.keyboard.press(k); await page.keyboard.up('Control'); },
     async select(sel) { await page.evaluate((q) => { const e = document.querySelector(q); e.scrollIntoView({ block: 'center' }); }, sel); await sleep(300); const b = await (await page.$(sel)).boundingBox(); await page.mouse.move(b.x + 4, b.y + 12, { steps: 22 }); await page.mouse.down(); await page.mouse.move(b.x + Math.min(b.width - 8, 430), b.y + 12, { steps: 26 }); await page.mouse.up(); await sleep(250); await page.mouse.move(b.x + 200, b.y - 30, { steps: 12 }); },
+    async drag(x1, y1, x2, y2) { await page.mouse.move(x1, y1, { steps: 22 }); await page.mouse.down(); await page.mouse.move(x2, y2, { steps: 34 }); await page.mouse.up(); },
+    async pickDay(n) { await page.evaluate((d) => import('/journey.js').then((m) => m.lookAt(d)), n); await sleep(1700); const p = await page.evaluate((d) => import('/journey.js').then((m) => { const c = m.place(d); return { x: c.sx, y: c.sy }; }), n); await page.mouse.move(p.x, p.y, { steps: 24 }); await sleep(250); await page.mouse.down(); await sleep(60); await page.mouse.up(); },
     async deselect() { await page.evaluate(() => { getSelection().removeAllRanges(); document.querySelector('.mb-sel')?.classList.remove('on'); }); },
     async waitAnswer() { await page.waitForFunction(() => document.querySelectorAll('#hchat .bub.bot .md').length > 0, { timeout: 120000 }).catch(() => null); await sleep(600); await page.evaluate(() => { const c = document.getElementById('hchat'); c.scrollTop = c.scrollHeight; }); },
   };
@@ -213,7 +229,7 @@ const MARBLE = b64(path.join(ROOT, 'public', 'img', 'marble.webp'));
 // the learner's own cut-outs stand on the title cards, the same ones the pages use
 const PICS = (() => { try { return JSON.parse(fs.readFileSync(path.join(MEDIA, 'photos.json'), 'utf8')); } catch { return {}; } })();
 const pic = (key) => { const f = PICS[key]?.file && path.join(MEDIA, 'p', PICS[key].file); return f && fs.existsSync(f) ? `data:image/webp;base64,${b64(f)}` : ''; };
-const CARD_PIC = { Welcome: 'fuel', 'The Mentor bar': 'build', Fuel: 'assess', Learn: 'learn', Focus: 'plan', Build: 'build', Assess: 'assess', Progress: 'progress', Settings: 'plan' };
+const CARD_PIC = { Welcome: 'fuel', 'The Mentor bar': 'build', Fuel: 'assess', Learn: 'learn', Focus: 'plan', Build: 'build', Assess: 'assess', Progress: 'progress', Plan: 'today', Settings: 'plan' };
 function cardHtml({ n, total, title, sub, kind }) {
   const filmed = kind !== 'chapter' && LAKE;
   const p = pic(kind === 'chapter' ? CARD_PIC[title] || '' : 'today');
@@ -265,22 +281,28 @@ async function main() {
   demoHistory(path.join(WORK, 'state'));
 
   // 2. narration first, so we know how long each beat needs
+  fs.mkdirSync(CACHE, { recursive: true });
   let k = 0;
   for (const ch of CHAPTERS) {
+    ch.id = slug(ch.title);
+    ch.key = hash(ch.start, PAGE_HELPERS, ...ch.beats.flatMap((b) => [b.say, String(b.act)]));
     for (const b of ch.beats) {
-      b.wav = path.join(WORK, `say-${String(k++).padStart(2, '0')}.wav`);
-      tts(b.say, b.wav);
+      b.wav = path.join(CACHE, `say-${hash(VOICE, b.say)}.wav`); k += 1;
+      if (!fs.existsSync(b.wav)) { const tmp = path.join(WORK, 'say.wav'); tts(b.say, tmp); fs.copyFileSync(tmp, b.wav); }
       b.dur = duration(b.wav);
     }
   }
-  log(`narration: ${k} lines, ${Math.round(CHAPTERS.flatMap((c) => c.beats).reduce((a, b) => a + b.dur, 0))}s (${piperOk ? 'Piper neural voice' : 'system voice'})`);
+  log(`narration: ${k} lines, ${Math.round(CHAPTERS.flatMap((c) => c.beats).reduce((a, b) => a + b.dur, 0))}s (${piperOk === false ? 'system voice' : 'Piper neural voice'})`);
+  const info = (ch) => { try { const r = JSON.parse(fs.readFileSync(path.join(CACHE, `${ch.id}.json`), 'utf8')); return r.key === ch.key && fs.existsSync(path.join(CACHE, `${ch.id}.mp4`)) ? r : null; } catch { return null; } };
+  const todo = CHAPTERS.filter((ch) => !ONLY || ONLY.includes(ch.id));
+  if (ONLY) for (const x of ONLY) if (!CHAPTERS.some((c) => c.id === x)) throw new Error(`no chapter "${x}"; there are: ${CHAPTERS.map((c) => c.id).join(', ')}`);
 
   // 3. demo server
   const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT, windowsHide: true, stdio: 'ignore',
     env: { ...process.env, FORGE_STATE_DIR: path.join(WORK, 'state'), FORGE_PORT: String(PORT), FORGE_NO_SCHEDULER: '1', FORGE_NO_CONTENTGEN: '1', FORGE_SUPERVISED: '' },
   });
-  let browser;
+  let browser; const problems = [];
   try {
     for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* starting */ } await sleep(500); }
 
@@ -299,45 +321,51 @@ async function main() {
     for (const [i, ch] of CHAPTERS.entries()) await shot({ kind: 'chapter', n: i + 1, total: CHAPTERS.length, title: ch.title, sub: ch.sub }, path.join(WORK, `card-${i}.png`));
     await cardPage.close();
 
-    // 5. record each chapter
-    for (const [i, ch] of CHAPTERS.entries()) {
+    // 5. record the chapters asked for, and turn each into its finished clip straight away
+    for (const [i, ch] of todo.entries()) {
       await page.goto(`${BASE}${ch.start}`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('main .card', { timeout: 20000 }).catch(() => null);
       await sleep(1600); // let the page settle (tiles, odometers)
-      ch.file = path.join(WORK, `ch-${i}.webm`);
-      const rec = await page.screencast({ path: ch.file, ffmpegPath: FFMPEG });
+      const raw = path.join(WORK, `ch-${ch.id}.webm`);
+      const rec = await page.screencast({ path: raw, ffmpegPath: FFMPEG });
       const t0 = Date.now();
       await sleep(500);
       for (const b of ch.beats) {
         b.at = (Date.now() - t0) / 1000;
         const until = Date.now() + b.dur * 1000 + 450;
-        try { await b.act(t); } catch (e) { log(`  chapter ${i + 1}: ${e.message.split('\n')[0]}`); }
+        try { await b.act(t); } catch (e) { problems.push(`${ch.title}: ${e.message.split('\n')[0]}`); log(`  ${problems.at(-1)}`); }
         const left = until - Date.now();
         if (left > 0) await sleep(left);
       }
       await sleep(700);
-      ch.len = (Date.now() - t0) / 1000;
+      const len = (Date.now() - t0) / 1000;
       await rec.stop();
       await t.clear().catch(() => {});
       await page.evaluate(() => window.__tutor?.unzoom()).catch(() => {});
-      log(`recorded ${i + 1}/${CHAPTERS.length}: ${ch.title} (${ch.len.toFixed(1)}s)`);
+      const clip = path.join(CACHE, `${ch.id}.mp4`);
+      ff(['-i', raw, '-vf', `fps=30,scale=1920:1080:flags=lanczos,setsar=1,trim=0:${len.toFixed(2)},setpts=PTS-STARTPTS,fade=t=in:st=0:d=0.3:color=0xfffdf6,fade=t=out:st=${(len - 0.35).toFixed(2)}:d=0.35:color=0xfffdf6`, ...ENC, clip]);
+      fs.writeFileSync(path.join(CACHE, `${ch.id}.json`), JSON.stringify({ key: ch.key, dur: duration(clip), at: ch.beats.map((b) => b.at) }));
+      log(`recorded ${i + 1}/${todo.length}: ${ch.title} (${len.toFixed(1)}s)`);
     }
   } finally {
     await browser?.close().catch(() => {});
     server.kill();
   }
 
+  if (problems.length) throw new Error(`these steps did not work, so the video was not made:\n  ${problems.join('\n  ')}`);
+  const missing = CHAPTERS.filter((ch) => !info(ch));
+  if (missing.length) { log(`still to record: ${missing.map((c) => c.id).join(',')}`); if (!KEEP) fs.rmSync(WORK, { recursive: true, force: true }); return; }
+
   // 6. edit: cards + clips -> one video, narration on a timeline
   const segs = [];
-  const enc = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '30', '-an'];
   const filmSeg = (png, out, dur, from) => { // title over the lake, easing in a moment after the picture
     if (!LAKE) { cardSeg(png, out, dur); return; }
     ff(['-ss', String(from), '-t', String(dur), '-i', LAKE, '-loop', '1', '-framerate', '30', '-t', String(dur), '-i', png, '-filter_complex',
-      `[0:v]fps=30,scale=-2:1080,crop=1920:1080,setsar=1[bg];[1:v]format=rgba,fade=t=in:st=0.7:d=0.7:alpha=1[t];[bg][t]overlay=0:'max(0,26-26*(t-0.7)/0.7)':shortest=1,fade=t=in:st=0:d=0.5:color=0xfffdf6,fade=t=out:st=${dur - 0.4}:d=0.4:color=0xfffdf6`, ...enc, out]);
+      `[0:v]fps=30,scale=-2:1080,crop=1920:1080,setsar=1[bg];[1:v]format=rgba,fade=t=in:st=0.7:d=0.7:alpha=1[t];[bg][t]overlay=0:'max(0,26-26*(t-0.7)/0.7)':shortest=1,fade=t=in:st=0:d=0.5:color=0xfffdf6,fade=t=out:st=${dur - 0.4}:d=0.4:color=0xfffdf6`, ...ENC, out]);
     segs.push({ file: out, dur: duration(out) });
   };
   const cardSeg = (png, out, dur = CARD) => {
-    ff(['-framerate', '30', '-loop', '1', '-t', String(dur), '-i', png, '-vf', `zoompan=z='1+0.025*on/${Math.round(dur * 30)}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,fade=t=in:st=0:d=0.35:color=0xfffdf6,fade=t=out:st=${dur - 0.35}:d=0.35:color=0xfffdf6`, ...enc, out]);
+    ff(['-framerate', '30', '-loop', '1', '-t', String(dur), '-i', png, '-vf', `zoompan=z='1+0.025*on/${Math.round(dur * 30)}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,fade=t=in:st=0:d=0.35:color=0xfffdf6,fade=t=out:st=${dur - 0.35}:d=0.35:color=0xfffdf6`, ...ENC, out]);
     segs.push({ file: out, dur });
   };
   filmSeg(path.join(WORK, 'card-intro.png'), path.join(WORK, 'seg-intro.mp4'), 5, 2);
@@ -347,10 +375,9 @@ async function main() {
     ch.at = chapterStart;
     cardSeg(path.join(WORK, `card-${i}.png`), path.join(WORK, `seg-card-${i}.mp4`));
     const clipStart = chapterStart + CARD;
-    const out = path.join(WORK, `seg-ch-${i}.mp4`);
-    ff(['-i', ch.file, '-vf', `fps=30,scale=1920:1080:flags=lanczos,setsar=1,trim=0:${ch.len.toFixed(2)},setpts=PTS-STARTPTS,fade=t=in:st=0:d=0.3:color=0xfffdf6,fade=t=out:st=${(ch.len - 0.35).toFixed(2)}:d=0.35:color=0xfffdf6`, ...enc, out]);
-    const d = duration(out);
-    segs.push({ file: out, dur: d });
+    const r = info(ch);
+    segs.push({ file: path.join(CACHE, `${ch.id}.mp4`), dur: r.dur });
+    ch.beats.forEach((b, n) => { b.at = r.at[n]; });
     for (const b of ch.beats) timeline.push({ wav: b.wav, at: clipStart + b.at, dur: b.dur, text: b.say });
   }
   filmSeg(path.join(WORK, 'card-outro.png'), path.join(WORK, 'seg-outro.mp4'), 6, 12);
