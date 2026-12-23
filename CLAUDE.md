@@ -64,7 +64,7 @@ or change a feature, update `docs/HOWTO.md` (and the tour/video script if the UI
 - `server/` - Node server (port 8770, 127.0.0.1 only): `index.js` (routes), `progress.js` (state machine),
   `assess.js`, `build.js` + `checks.js` (mission checks), `jobs.js` + `scheduler.js` (daily jobs),
   `claude.js` (this session), `notify/` (Telegram bot API - the user's chosen channel - and Windows toasts; WhatsApp was removed at the user's request), `schedule.js` (pace maths).
-- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Plan, Code Map, Settings, How to; `earth.js` (the live planet behind every page: white land, golden water; one camera view per page in `VIEWS`), `shell.js` (menu before first paint), `mentor.js` (the bar), `focus.js` (Focus mode), `fuel.js` (stories).
+- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Plan, Code Map, Settings, How to; `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `focus.js` (Focus mode), `fuel.js` (stories).
 - `media/` - graded background scenes (`tools/media/scenes.py`) and the tutorial video; personal, never committed.
 - `state/focus.json`, `state/notes.json` (the learner's lesson notes: read them to see how they understand a topic), `state/fuel.json`.
 - `curriculum/roadmap.json` - the 84-day plan (titles, tracks, missions, contracts). `curriculum/days/day-NN.json`
@@ -107,7 +107,7 @@ curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"Gi
   ```
   Question objects follow `server/schema.js` (`validateQuestion`). Code questions need passing `solution` and
   failing `starter`; check with `node tools/validate.mjs --days N-N` after writing the override into a copy if unsure.
-- UI changes: `node tools/check_ui.mjs <folder> pages bar focus fuel learn` walks a throwaway copy, saves screenshots and fails on script errors.
+- UI changes: `node tools/check_ui.mjs <folder> pages dark`, then `bar focus`, `fuel`, `today plan learn tour` (each under a minute) walks a throwaway copy, saves screenshots and fails on script errors.
 - Server code changes: keep them small, run `node --check server/<file>.js`, then
   `curl -s -X POST $H $F/api/admin/restart` as your LAST action of the turn (the launcher restarts Forge in
   ~3 s; this chat resumes automatically on the next message).
@@ -127,7 +127,7 @@ curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"Gi
 
 ## Mission review (Build page "Request review")
 Inspect the repo (files, `git log -5 --stat`, `git diff HEAD~3 --stat` as needed), read the code, and run the
-learner's tests where relevant (`backend\.venv\Scripts\python -m pytest -q` in backend, `npx vitest run` in
+learner's tests where relevant (`<venv>\Scripts\python -m pytest -q` in backend; the venv may have any name, `server/venv.js` finds it, `npx vitest run` in
 frontend). Judge each criterion strictly but fairly. Then write `state/reviews/day-NN.json`:
 ```json
 {"verdict": "pass" | "needs_work",
