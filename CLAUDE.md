@@ -15,7 +15,7 @@ open Forge window. Each message starts with `[On screen: page ... | reading ... 
 instantly ...]`; that is context Forge added, not something they typed. "This", "here" or "it" means what is on screen.
 ```bash
 F=${FORGE_URL:-http://127.0.0.1:8770}; H='-H x-forge:1 -H content-type:application/json'
-curl -s -X POST $H $F/api/ui -d '{"action":"open","to":"/build?day=1"}'       # / /fuel /learn /build /assess /plan /codemap /settings#tab /howto
+curl -s -X POST $H $F/api/ui -d '{"action":"open","to":"/build?day=1"}'       # / /fuel /learn /build /assess /plan /codemap /progress /settings#tab /howto
 curl -s -X POST $H $F/api/ui -d '{"action":"highlight","target":"#gitCard","text":"Your commits are here"}'
 curl -s -X POST $H $F/api/ui -d '{"action":"focus","minutes":25,"label":"text.py"}'   # also: focus-stop, fuel {"deck":"today|Greek|..."}, theme {"value":"dark"}, tour, toast {"text"}, refresh
 curl -s -X POST $H $F/api/ui -d '{"commands":[{"action":"toast","text":"Pace is 0.75x"},{"action":"refresh"}]}'
@@ -83,6 +83,7 @@ Use curl from Bash with the header `x-forge: 1` (required for every POST):
 F=${FORGE_URL:-http://127.0.0.1:8770}; H='-H x-forge:1 -H content-type:application/json'
 curl -s $F/api/state                                   # where the learner is, schedule status
 curl -s $F/api/config                                  # full config
+curl -s $F/api/insights                                # focus per day, score by topic (weakest first), missed questions, review queue, their notes
 curl -s -X POST $H $F/api/config -d '{"schedule":{"pace":0.5}}'          # pace (0.25-3)
 curl -s -X POST $H $F/api/schedule/pause -d '{"from":"2026-12-25","to":"2026-12-25","reason":"Christmas"}'
 curl -s -X POST $H $F/api/schedule/unpause -d '{"from":"2026-12-25"}'

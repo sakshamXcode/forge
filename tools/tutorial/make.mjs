@@ -86,52 +86,47 @@ function tts(text, out) {
 // ---------------- the script ----------------
 // Each chapter: a title, where it starts, and beats. A beat is narration + what happens on screen meanwhile.
 const CHAPTERS = [
-  { title: 'Welcome', sub: 'Your study system, on your own computer', start: '/', beats: [
-    { say: 'This is Forge, your personal study system. It runs on your own computer, and it starts with Windows.', act: async (t) => { await t.move('main h1', 0.4); } },
-    { say: 'Every day has three parts. Learn the ideas, build them into your real project, then assess yourself to unlock the next day.', act: async (t) => { for (const h of ['/learn', '/build', '/assess']) { await t.ring(`.nav-item[href="${h}"]`, h.slice(1)); await sleep(1500); } await t.clear(); } },
-    { say: 'Open it any time from the Forge icon on your desktop, or press Control, Alt, F.', act: async (t) => { await t.move('.brand', 0.5); } },
+  { title: 'Welcome', sub: 'One day at a time', start: '/', beats: [
+    { say: 'This is Forge. It runs on your own computer, and it has one job: to get you to build something real, a little every day.', act: async (t) => { await t.move('.dayclock'); } },
+    { say: 'Each day has three parts. Learn the ideas. Build them into your project. Then assess yourself, to unlock the next day.', act: async (t) => { for (const h of ['/learn', '/build', '/assess']) { await t.ring(`.nav-item[href="${h}"]`, h.slice(1)); await sleep(1500); } await t.clear(); } },
+    { say: 'The clock counts down to four in the morning, when the day closes. Late night study still counts.', act: async (t) => { await t.zoom('.dayclock', 1.14); await sleep(3000); await t.unzoom(); } },
   ] },
-  { title: 'Your day', sub: 'The day clock and today\u2019s flow', start: '/', beats: [
-    { say: 'The day clock counts down to when today\u2019s work is judged. The day ends at four in the morning, so late night study still counts.', act: async (t) => { await t.zoom('.dayclock', 1.18); await sleep(4200); await t.unzoom(); } },
-    { say: 'Underneath is today\u2019s rhythm. The orange dot shows what comes next, and each reminder can also reach your phone.', act: async (t) => { await t.ring('#events', 'today\u2019s reminders'); } },
-    { say: 'Today\u2019s flow walks you through the day. The marble shows where you are, and you can click any stop to jump there.', act: async (t) => { await t.clear(); await t.scrollTo('#flow'); await t.click('#replay'); await sleep(2600); await t.ring('#rail', 'learn, build, assess'); } },
-    { say: 'When you sit down to study, start the focus timer. It tracks your study time for today.', act: async (t) => { await t.clear(); await t.scrollTo('main', 'start'); await t.click('#timerBtn'); await sleep(2600); await t.click('#timerBtn'); } },
+  { title: 'The Mentor bar', sub: 'It runs the whole app', start: '/', beats: [
+    { say: 'This bar is on every page, and it controls everything. Press Control K, and just say what you want.', act: async (t) => { await t.ring('.mb-bar', 'ctrl + k'); await sleep(1900); await t.clear(); await t.keys('k'); } },
+    { say: 'Ask how you are doing, and the answer is instant.', act: async (t) => { await t.type('.mb-in', 'am I on track?'); await t.press('Enter'); await sleep(900); } },
+    { say: 'Tell it to take a day off. The plan moves, and you can undo it with one click.', act: async (t) => { await t.type('.mb-in', 'take tomorrow off'); await t.press('Enter'); await sleep(2600); } },
+    { say: 'Say, open the plan, and you are there. Anything it does not know by heart goes to Claude, who can see the page you are on.', act: async (t) => { await sleep(1200); await t.type('.mb-in', 'open the plan'); await t.press('Enter'); await sleep(2600); } },
   ] },
-  { title: 'Learn', sub: 'Short lessons, videos and practice', start: '/', beats: [
-    { say: 'Learn has about three short lessons a day.', act: async (t) => { await t.nav('/learn'); } },
-    { say: 'Each lesson starts with why it matters, then teaches the idea with clear examples.', act: async (t) => { await t.ring('.lesson .why', 'why it matters'); await sleep(2200); await t.clear(); await t.scroll(380); } },
-    { say: 'Watch the suggested videos, read the resources, and try the short practice.', act: async (t) => { await t.scrollTo('.lesson .videos'); await t.ring('.lesson .videos', 'videos'); } },
-    { say: 'When you finish a lesson, tick Done. Your progress updates on the right. And the day selector lets you revisit earlier days, or peek at tomorrow.', act: async (t) => { await t.clear(); await t.scrollTo('.lesson .check'); await t.click('.lesson .check'); await sleep(1500); await t.scrollTo('main', 'start'); await t.ring('#dSel', 'pick a day'); } },
+  { title: 'Fuel', sub: 'Two minutes before you start', start: '/fuel', beats: [
+    { say: 'The first time you open Forge each day, Fuel plays. Verses from the Gita, stories from the epics, and the Greeks.', act: async (t) => { await t.click('#playToday'); await sleep(4200); await t.press('ArrowRight'); } },
+    { say: 'Every piece ends with one line about today\u2019s work. Tap for the next one, hold to pause, and save the ones that stay with you.', act: async (t) => { await sleep(1500); await t.press('ArrowRight'); await sleep(3600); await t.press('ArrowRight'); await sleep(1500); } },
+    { say: 'Then, you build.', act: async (t) => { for (let k = 0; k < 4; k++) { await t.press('ArrowRight'); await sleep(60); } await sleep(6600); await t.press('Escape'); } },
   ] },
-  { title: 'Build', sub: 'A real feature in your project, every day', start: '/learn', beats: [
-    { say: 'Build is today\u2019s mission for your real project, with clear steps, and the exact contract the checks expect.', act: async (t) => { await t.clear(); await t.nav('/build'); await sleep(800); await t.scroll(420); } },
-    { say: 'Write the code in your project folder, then press Run checks. Forge runs its tests, and checks that you committed and pushed today.', act: async (t) => { await t.scrollTo('main', 'start'); await t.ring('#runAll', 'run the checks'); } },
-    { say: 'Git and GitHub shows your branch and recent commits. You can also ask your mentor to review your code.', act: async (t) => { await t.ring('#gitCard', 'commits and push'); } },
+  { title: 'Learn', sub: 'Read it, run it, write it down', start: '/learn', beats: [
+    { say: 'Learn has about three short lessons a day. Each one starts with why it matters.', act: async (t) => { await t.ring('.lesson .why', 'why it matters'); await sleep(2600); await t.clear(); } },
+    { say: 'The examples are alive. Press Run. Change the code, and run it again.', act: async (t) => { await t.scrollTo('.runbox'); await t.click('.runbox [data-run]'); await sleep(2200); } },
+    { say: 'Select anything you do not understand, and ask about exactly that.', act: async (t) => { await t.select('.lesson .body p:nth-of-type(2)'); await sleep(2600); } },
+    { say: 'Keep notes in your own words. They save as you type. Then tick the lesson done.', act: async (t) => { await t.deselect(); await t.scrollTo('.lesson .notes'); await t.click('.lesson .notes summary'); await t.type('.lesson .notes textarea', 'venv = one private toolbox per project'); await sleep(500); await t.scrollTo('.lesson .check'); await t.click('.lesson .check'); } },
   ] },
-  { title: 'Assess', sub: 'Three rounds to unlock the next day', start: '/build', beats: [
-    { say: 'Assess has three rounds: easy, medium, and hard. Pass each one to unlock the next.', act: async (t) => { await t.clear(); await t.nav('/assess'); await sleep(700); await t.ring('.stepper', 'easy, medium, hard'); } },
-    { say: 'Questions mix multiple choice, predicting the output, filling in the blanks, and small coding tasks that run safely on your computer.', act: async (t) => { await t.clear(); await t.click('[data-start="easy"]'); await sleep(1600); await t.click('.opt'); } },
-    { say: 'Questions you miss come back later as warm ups, so you keep remembering them.', act: async (t) => { await t.scroll(260); } },
+  { title: 'Focus', sub: 'One thing, no phone', start: '/learn', beats: [
+    { say: 'When you sit down to work, press Focus. Pick a time, and everything else disappears.', act: async (t) => { await t.click('#timerBtn'); await sleep(1900); await t.click('[data-again="25"]'); } },
+    { say: 'Minimise it, and the countdown stays in the corner while you study.', act: async (t) => { await sleep(1500); await t.click('[data-min]'); await sleep(700); await t.ring('#timerBtn', 'still running'); } },
   ] },
-  { title: 'Plan and Code Map', sub: 'The big picture of your programme and your code', start: '/assess', beats: [
-    { say: 'Plan shows the whole programme, day by day, and when you will finish at your current pace.', act: async (t) => { await t.nav('/plan'); await sleep(900); await t.scroll(520); } },
-    { say: 'Code Map draws your project\u2019s files, and how they connect. It fills in as you build.', act: async (t) => { await t.nav('/codemap'); await sleep(900); await t.move('main .card', 0.5); } },
+  { title: 'Build', sub: 'A real feature, every day', start: '/learn', beats: [
+    { say: 'Build is today\u2019s mission for your real project, with clear steps, and the exact names the checks expect.', act: async (t) => { await t.nav('/build'); await sleep(700); await t.scroll(380); } },
+    { say: 'Write the code, then press Run checks. Forge tests it, and makes sure you committed and pushed.', act: async (t) => { await t.scrollTo('main', 'start'); await t.ring('#runAll', 'run the checks'); } },
   ] },
-  { title: 'Mentor and settings', sub: 'Claude, your schedule and your alerts', start: '/codemap', beats: [
-    { say: 'Your mentor is Claude, in one continuous chat. Ask it to explain something, help with a failing test, or change your plan.', act: async (t) => { await t.nav('/admin'); await sleep(700); await t.ring('#input', 'talk to your mentor'); } },
-    { say: 'The tabs control your schedule, the AI engine, phone alerts, GitHub, and publishing.', act: async (t) => { await t.clear(); await t.ring('#tabs', 'settings'); } },
-    { say: 'In Schedule, you can change your pace, add rest days, or pause for a holiday.', act: async (t) => { await t.clear(); await t.click('#tabs [data-t="schedule"]'); await sleep(900); await t.move('#pane', 0.5); } },
-    { say: 'Alerts connects Telegram, so the morning brief and your reminders reach your phone.', act: async (t) => { await t.click('#tabs [data-t="notify"]'); await sleep(900); await t.move('#pane', 0.4); } },
+  { title: 'Assess', sub: 'Three rounds to unlock tomorrow', start: '/build', beats: [
+    { say: 'Assess has three rounds: easy, medium, and hard. Pass all three, and the next day opens.', act: async (t) => { await t.clear(); await t.nav('/assess'); await sleep(600); await t.ring('.stepper', 'easy, medium, hard'); } },
+    { say: 'Questions you miss come back days later, until you own them.', act: async (t) => { await t.clear(); await t.click('[data-start="easy"]'); await sleep(1400); await t.click('.opt'); } },
   ] },
-  { title: 'Shortcuts', sub: 'Search everything, switch the theme', start: '/', beats: [
-    { say: 'Press Control K to search. Jump to any page or day, start the next round, or replay the tour.', act: async (t) => { await t.keys('k'); await sleep(500); await t.type('.cmdk input', 'day 2'); await sleep(1400); await t.press('Escape'); } },
-    { say: 'Prefer the dark theme? Switch it at the bottom of the sidebar.', act: async (t) => { await t.click('#themeBtn'); await sleep(2400); await t.click('#themeBtn'); await sleep(300); await t.click('#themeBtn'); } },
+  { title: 'Progress', sub: 'What your own answers say', start: '/assess', beats: [
+    { say: 'Progress shows your focused time, and which topics need work, straight from your real answers.', act: async (t) => { await t.nav('/progress'); await sleep(600); await t.ring('#topics', 'weakest first'); } },
+    { say: 'And every note you ever wrote, in one place you can search.', act: async (t) => { await t.clear(); await t.scrollTo('#notes'); await t.type('#nq', 'venv'); } },
   ] },
-  { title: 'Getting help', sub: 'The guide, the helper and the tour', start: '/', beats: [
-    { say: 'Whenever you are stuck, open How to. You will find this video, the full guide, and a helper you can ask anything.', act: async (t) => { await t.nav('/howto'); await sleep(900); await t.scrollTo('#ask'); } },
-    { say: 'Type any question. For example: how do I connect Telegram?', act: async (t) => { await t.type('#askIn', 'How do I connect Telegram?'); await t.press('Enter'); } },
-    { say: 'The helper answers in a few seconds, using the guide and your own progress, with links straight to the right page.', act: async (t) => { await t.waitAnswer(); await t.ring('#hchat .bub.bot:last-child', 'answer'); } },
-    { say: 'And you can replay the guided tour from here at any time. Enjoy building!', act: async (t) => { await t.clear(); await t.scrollTo('main', 'start'); await t.click('#tour'); await sleep(2600); await t.press('ArrowRight'); await sleep(1800); await t.press('Escape'); } },
+  { title: 'Settings', sub: 'Your pace, your alerts, your limits', start: '/progress', beats: [
+    { say: 'You can change your pace, rest days and reminders in Settings. Or just tell the bar.', act: async (t) => { await t.nav('/settings'); await sleep(600); await t.move('#pane'); } },
+    { say: 'Forge also watches your Claude usage, and stops before you would ever pay extra.', act: async (t) => { await t.click('#tabs [data-t="ai"]'); await sleep(700); await t.scrollTo('#lim'); await t.ring('#lim', 'your limit'); } },
   ] },
 ];
 
@@ -199,6 +194,8 @@ function tutor(page) {
     async type(sel, text) { await t.click(sel); await page.keyboard.type(text, { delay: 55 }); },
     async press(k) { await page.keyboard.press(k); await sleep(200); },
     async keys(k) { await page.keyboard.down('Control'); await page.keyboard.press(k); await page.keyboard.up('Control'); },
+    async select(sel) { await page.evaluate((q) => { const e = document.querySelector(q); e.scrollIntoView({ block: 'center' }); }, sel); await sleep(300); const b = await (await page.$(sel)).boundingBox(); await page.mouse.move(b.x + 4, b.y + 12, { steps: 22 }); await page.mouse.down(); await page.mouse.move(b.x + Math.min(b.width - 8, 430), b.y + 12, { steps: 26 }); await page.mouse.up(); await sleep(250); await page.mouse.move(b.x + 200, b.y - 30, { steps: 12 }); },
+    async deselect() { await page.evaluate(() => { getSelection().removeAllRanges(); document.querySelector('.mb-sel')?.classList.remove('on'); }); },
     async waitAnswer() { await page.waitForFunction(() => document.querySelectorAll('#hchat .bub.bot .md').length > 0, { timeout: 120000 }).catch(() => null); await sleep(600); await page.evaluate(() => { const c = document.getElementById('hchat'); c.scrollTop = c.scrollHeight; }); },
   };
   return t;
@@ -206,20 +203,25 @@ function tutor(page) {
 
 // ---------------- title cards ----------------
 // fonts are embedded so the cards never depend on loading anything
+const LAKE = fs.existsSync(path.join(MEDIA, 'lake.mp4')) ? path.join(MEDIA, 'lake.mp4') : null; // your footage behind the first and last card
 const FONT = {
   orbitron: fs.readFileSync(path.join(ROOT, 'node_modules', '@fontsource-variable', 'orbitron', 'files', 'orbitron-latin-wght-normal.woff2')).toString('base64'),
   inter: fs.readFileSync(path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2')).toString('base64'),
 };
 function cardHtml({ n, total, title, sub, kind }) {
-  const tone = kind === 'outro' ? 'flame' : kind === 'intro' ? 'ink' : (n % 2 ? 'ink' : 'flame');
-  const C = tone === 'ink'
-    ? { bg: '#0c0c0d', fg: '#ffffff', mute: 'rgba(255,255,255,.66)', grid: 'rgba(255,255,255,.07)', acc: '#ff6414', logoBg: '#ff6414', logoFg: '#0c0c0d', dot: 'rgba(255,255,255,.18)', done: '#ffffff' }
-    : { bg: '#ff6414', fg: '#0c0c0d', mute: 'rgba(12,12,13,.72)', grid: 'rgba(12,12,13,.09)', acc: '#ffffff', logoBg: '#0c0c0d', logoFg: '#ff6414', dot: 'rgba(12,12,13,.22)', done: '#0c0c0d' };
+  const film = kind !== 'chapter' && LAKE;
+  const tone = film ? 'film' : n % 2 ? 'flame' : 'paper';
+  const C = {
+    film: { bg: 'transparent', fg: '#ffffff', mute: 'rgba(255,255,255,.92)', grid: 'transparent', acc: '#ffffff', logoBg: '#ffffff', logoFg: '#ff5a00', dot: 'rgba(255,255,255,.3)', done: '#fff' },
+    flame: { bg: 'linear-gradient(118deg,#ff3d00 0%,#ff6a00 38%,#ff9500 72%,#ffb800 100%)', fg: '#0c0c0d', mute: 'rgba(12,12,13,.8)', grid: 'rgba(12,12,13,.08)', acc: '#ffffff', logoBg: '#0c0c0d', logoFg: '#ff8a00', dot: 'rgba(12,12,13,.2)', done: '#0c0c0d' },
+    paper: { bg: '#ffffff', fg: '#0c0c0d', mute: '#5a5a5e', grid: 'rgba(255,106,0,.1)', acc: '#ff6a00', logoBg: '#ff6a00', logoFg: '#0c0c0d', dot: 'rgba(12,12,13,.13)', done: '#0c0c0d' },
+  }[tone];
   const dots = Array.from({ length: total || 0 }, (_, i) => `<i style="background:${i + 1 < n ? C.done : i + 1 === n ? C.acc : C.dot}"></i>`).join('');
   return `<!DOCTYPE html><html><head><style>
   @font-face{font-family:Orbitron;src:url(data:font/woff2;base64,${FONT.orbitron});font-weight:400 900}@font-face{font-family:Inter;src:url(data:font/woff2;base64,${FONT.inter});font-weight:100 900}
-  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:${C.bg};font-family:Inter,sans-serif;color:${C.fg}}
-  body{background-image:linear-gradient(${C.grid} 1px,transparent 1px),linear-gradient(90deg,${C.grid} 1px,transparent 1px);background-size:96px 96px}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;font-family:Inter,sans-serif;color:${C.fg}${tone === 'film' ? ';text-shadow:0 6px 50px rgba(120,20,0,.55)' : ''}}
+  html{background:${C.bg}}
+  body{background:linear-gradient(${C.grid} 1px,transparent 1px) 0 0/96px 96px,linear-gradient(90deg,${C.grid} 1px,transparent 1px) 0 0/96px 96px}
   .top{position:absolute;left:120px;top:96px;display:flex;align-items:center;gap:18px;font:800 22px Orbitron;letter-spacing:.12em}
   .logo{width:56px;height:56px;border-radius:14px;background:${C.logoBg};display:grid;place-items:center}
   .num{position:absolute;left:108px;top:232px;font:900 320px/1 Orbitron;letter-spacing:-.02em;color:${C.fg}}
@@ -232,12 +234,24 @@ function cardHtml({ n, total, title, sub, kind }) {
   .dots{position:absolute;left:420px;bottom:122px;display:flex;gap:12px}.dots i{width:46px;height:8px;border-radius:8px}
   .kb{position:absolute;left:124px;top:660px;font:700 32px Inter;color:${C.fg}}.kb b{display:inline-block;border:3px solid ${C.fg};border-bottom-width:6px;border-radius:10px;padding:4px 14px;margin:0 4px;font:800 28px Inter}
   </style></head><body>
-  ${kind === 'chapter' ? '' : '<div class="blk"></div><div class="blk2"></div>'}
   <div class="top"><span class="logo"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4 4 14l6 6 10-10" stroke="${C.logoFg}"/><path d="m14 4 6 6" stroke="${C.logoFg}"/><path d="M3 21l4-4" stroke="${C.logoFg}"/></svg></span>FORGE · HOW TO</div>
   ${kind === 'chapter' ? `<div class="num">${String(n).padStart(2, '0')}<span>.</span></div>` : ''}
   <h1>${title}</h1><p>${sub}</p>
   ${kind === 'outro' ? '<div class="kb">Open Forge any time: <b>Ctrl</b>+<b>Alt</b>+<b>F</b> &nbsp; Search: <b>Ctrl</b>+<b>K</b></div>' : ''}
   <div class="bar"></div>${kind === 'chapter' ? `<div class="dots">${dots}</div>` : ''}</body></html>`;
+}
+
+/** Sample answers and focus time, written only into the throwaway copy, so the Progress chapter is not empty. */
+export function demoHistory(dir) {
+  const f = path.join(dir, 'progress.json');
+  const p = JSON.parse(fs.readFileSync(f, 'utf8'));
+  const day = JSON.parse(fs.readFileSync(path.join(ROOT, 'curriculum', 'days', 'day-01.json'), 'utf8'));
+  const right = { python: 0.9, react: 0.55, stack: 0.72, career: 0.8 };
+  p.focus = {};
+  [22, 45, 0, 50, 75, 30, 25, 0, 60, 95, 40, 55, 80].forEach((m, i) => { const d = new Date(Date.now() - 4 * 3600e3 - (13 - i) * 864e5); p.focus[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`] = m * 60000; });
+  const results = day.assessment.rounds.flatMap((r) => r.questions).map((q, i) => { const ok = ((i * 37) % 100) / 100 < (right[q.topic] ?? 0.7); return { qid: q.id, correct: ok, score: ok ? 1 : 0 }; });
+  p.days['999'] = { lessons: {}, rounds: { easy: { attempts: [{ submittedAt: new Date().toISOString(), passed: true, score: 0.8, results }] } } };
+  fs.writeFileSync(f, JSON.stringify(p));
 }
 
 // ---------------- main ----------------
@@ -247,9 +261,11 @@ async function main() {
   fs.mkdirSync(MEDIA, { recursive: true });
 
   // 1. demo copy of the state - never the real one, never secrets, chat or the mentor session
-  const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups']);
+  const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups', 'fuel.json', 'focus.json', 'notes.json']);
   fs.cpSync(path.join(ROOT, 'state'), path.join(WORK, 'state'), { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) || path.dirname(src) !== path.join(ROOT, 'state') });
   log('demo state copied (no secrets, chat or mentor session)');
+
+  demoHistory(path.join(WORK, 'state'));
 
   // 2. narration first, so we know how long each beat needs
   let k = 0;
@@ -271,6 +287,7 @@ async function main() {
   try {
     for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* starting */ } await sleep(500); }
 
+    await fetch(`${BASE}/api/fuel`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: '{"auto":false}' }); // Fuel plays only where the script says
     browser = await puppeteer.launch({ executablePath: BROWSER, headless: true, defaultViewport: { width: W, height: H, deviceScaleFactor: DSF }, args: ['--no-first-run', '--hide-scrollbars', '--force-color-profile=srgb'] });
     const page = await browser.newPage();
     await page.evaluateOnNewDocument(PAGE_HELPERS);
@@ -279,9 +296,9 @@ async function main() {
     // 4. title cards
     const cardPage = await browser.newPage();
     await cardPage.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
-    const shot = async (opts, file) => { await cardPage.setContent(cardHtml(opts), { waitUntil: 'load' }); await cardPage.evaluate(async () => { await document.fonts.load('900 80px Orbitron'); await document.fonts.load('800 80px Inter'); await document.fonts.ready; }); if (!(await cardPage.evaluate(() => document.fonts.check('900 80px Orbitron')))) log('warning: card font did not load'); await sleep(150); await cardPage.screenshot({ path: file }); };
-    await shot({ kind: 'intro', title: 'How Forge works', sub: 'Learn \u2192 Build \u2192 Assess, every day. A five-minute tour.' }, path.join(WORK, 'card-intro.png'));
-    await shot({ kind: 'outro', title: 'You\u2019re ready.', sub: 'Open Today and start your first lesson.' }, path.join(WORK, 'card-outro.png'));
+    const shot = async (opts, file) => { await cardPage.setContent(cardHtml(opts), { waitUntil: 'load' }); await cardPage.evaluate(async () => { await document.fonts.load('900 80px Orbitron'); await document.fonts.load('800 80px Inter'); await document.fonts.ready; }); if (!(await cardPage.evaluate(() => document.fonts.check('900 80px Orbitron')))) log('warning: card font did not load'); await sleep(150); await cardPage.screenshot({ path: file, omitBackground: opts.kind !== 'chapter' && !!LAKE }); };
+    await shot({ kind: 'intro', title: 'How Forge works', sub: 'A few minutes, then you build.' }, path.join(WORK, 'card-intro.png'));
+    await shot({ kind: 'outro', title: 'Now go build.', sub: 'Open Today and start your first lesson.' }, path.join(WORK, 'card-outro.png'));
     for (const [i, ch] of CHAPTERS.entries()) await shot({ kind: 'chapter', n: i + 1, total: CHAPTERS.length, title: ch.title, sub: ch.sub }, path.join(WORK, `card-${i}.png`));
     await cardPage.close();
 
@@ -316,11 +333,17 @@ async function main() {
   // 6. edit: cards + clips -> one video, narration on a timeline
   const segs = [];
   const enc = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '30', '-an'];
+  const filmSeg = (png, out, dur, from) => { // title over the lake, easing in a moment after the picture
+    if (!LAKE) { cardSeg(png, out, dur); return; }
+    ff(['-ss', String(from), '-t', String(dur), '-i', LAKE, '-loop', '1', '-framerate', '30', '-t', String(dur), '-i', png, '-filter_complex',
+      `[0:v]fps=30,scale=-2:1080,crop=1920:1080,setsar=1[bg];[1:v]format=rgba,fade=t=in:st=0.7:d=0.7:alpha=1[t];[bg][t]overlay=0:'max(0,26-26*(t-0.7)/0.7)':shortest=1,fade=t=in:st=0:d=0.5:color=0xff6a00,fade=t=out:st=${dur - 0.4}:d=0.4:color=0xff6a00`, ...enc, out]);
+    segs.push({ file: out, dur: duration(out) });
+  };
   const cardSeg = (png, out, dur = CARD) => {
-    ff(['-framerate', '30', '-loop', '1', '-t', String(dur), '-i', png, '-vf', `zoompan=z='1+0.025*on/${Math.round(dur * 30)}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,fade=t=in:st=0:d=0.35:color=0x0c0c0d,fade=t=out:st=${dur - 0.35}:d=0.35:color=0x0c0c0d`, ...enc, out]);
+    ff(['-framerate', '30', '-loop', '1', '-t', String(dur), '-i', png, '-vf', `zoompan=z='1+0.025*on/${Math.round(dur * 30)}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,fade=t=in:st=0:d=0.35:color=0xff6a00,fade=t=out:st=${dur - 0.35}:d=0.35:color=0xff6a00`, ...enc, out]);
     segs.push({ file: out, dur });
   };
-  cardSeg(path.join(WORK, 'card-intro.png'), path.join(WORK, 'seg-intro.mp4'), 3.6);
+  filmSeg(path.join(WORK, 'card-intro.png'), path.join(WORK, 'seg-intro.mp4'), 5, 2);
   const timeline = [];
   for (const [i, ch] of CHAPTERS.entries()) {
     const chapterStart = segs.reduce((a, s) => a + s.dur, 0);
@@ -328,12 +351,12 @@ async function main() {
     cardSeg(path.join(WORK, `card-${i}.png`), path.join(WORK, `seg-card-${i}.mp4`));
     const clipStart = chapterStart + CARD;
     const out = path.join(WORK, `seg-ch-${i}.mp4`);
-    ff(['-i', ch.file, '-vf', `fps=30,scale=1920:1080:flags=lanczos,setsar=1,trim=0:${ch.len.toFixed(2)},setpts=PTS-STARTPTS,fade=t=in:st=0:d=0.3:color=0x0c0c0d,fade=t=out:st=${(ch.len - 0.35).toFixed(2)}:d=0.35:color=0x0c0c0d`, ...enc, out]);
+    ff(['-i', ch.file, '-vf', `fps=30,scale=1920:1080:flags=lanczos,setsar=1,trim=0:${ch.len.toFixed(2)},setpts=PTS-STARTPTS,fade=t=in:st=0:d=0.3:color=0xff6a00,fade=t=out:st=${(ch.len - 0.35).toFixed(2)}:d=0.35:color=0xff6a00`, ...enc, out]);
     const d = duration(out);
     segs.push({ file: out, dur: d });
     for (const b of ch.beats) timeline.push({ wav: b.wav, at: clipStart + b.at, dur: b.dur, text: b.say });
   }
-  cardSeg(path.join(WORK, 'card-outro.png'), path.join(WORK, 'seg-outro.mp4'), 4.5);
+  filmSeg(path.join(WORK, 'card-outro.png'), path.join(WORK, 'seg-outro.mp4'), 6, 12);
   const total = segs.reduce((a, s) => a + s.dur, 0);
 
   fs.writeFileSync(path.join(WORK, 'list.txt'), segs.map((s) => `file '${s.file.replace(/\\/g, '/')}'`).join('\n'));
@@ -344,7 +367,7 @@ async function main() {
     + `;${timeline.map((_, i) => `[a${i}]`).join('')}amix=inputs=${timeline.length}:normalize=0:dropout_transition=0,apad,atrim=0:${total.toFixed(2)},loudnorm=I=-16:TP=-1.5:LRA=11[out]`;
   ff([...inputs, '-filter_complex', fc, '-map', '[out]', '-ar', '48000', '-ac', '2', path.join(WORK, 'voice.wav')]);
   ff(['-i', path.join(WORK, 'video.mp4'), '-i', path.join(WORK, 'voice.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', path.join(MEDIA, 'tutorial.mp4')]);
-  ff(['-i', path.join(WORK, 'card-intro.png'), '-q:v', '3', path.join(MEDIA, 'tutorial.jpg')]);
+  ff(['-ss', '2.6', '-i', path.join(WORK, 'seg-intro.mp4'), '-frames:v', '1', '-q:v', '3', path.join(MEDIA, 'tutorial.jpg')]);
 
   // 7. captions + chapters
   const ts = (s) => { const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const sec = (s % 60).toFixed(3).padStart(6, '0'); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${sec}`; };
@@ -372,13 +395,13 @@ async function cardsOnly() {
   const browser = await puppeteer.launch({ executablePath: BROWSER, headless: true });
   const pg = await browser.newPage();
   await pg.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
-  const all = [{ kind: 'intro', title: 'How Forge works', sub: 'Learn \u2192 Build \u2192 Assess, every day. A five-minute tour.' },
+  const all = [{ kind: 'intro', title: 'How Forge works', sub: 'A few minutes, then you build.' },
     ...CHAPTERS.map((c, i) => ({ kind: 'chapter', n: i + 1, total: CHAPTERS.length, title: c.title, sub: c.sub })),
-    { kind: 'outro', title: 'You\u2019re ready.', sub: 'Open Today and start your first lesson.' }];
+    { kind: 'outro', title: 'Now go build.', sub: 'Open Today and start your first lesson.' }];
   for (const [i, c] of all.entries()) {
     await pg.setContent(cardHtml(c), { waitUntil: 'load' });
     await pg.evaluate(() => document.fonts.ready);
-    await pg.screenshot({ path: path.join(WORK, `cardtest-${i}.png`) });
+    await pg.screenshot({ path: path.join(WORK, `cardtest-${i}.png`), omitBackground: c.kind !== 'chapter' && !!LAKE });
   }
   await browser.close();
   log(`cards written to ${WORK}`);

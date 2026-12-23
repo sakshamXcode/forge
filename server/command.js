@@ -6,12 +6,13 @@ import * as P from './progress.js';
 import * as F from './focus.js';
 
 const PAGES = {
-  '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/settings': 'Settings', '/howto': 'How to',
+  '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/progress': 'Progress', '/settings': 'Settings', '/howto': 'How to',
 };
 const WORDS = [
   [/^(today|home|dashboard|main page|today page)$/, '/'], [/^fuel$/, '/fuel'], [/^(learn|lessons?|today'?s lessons?|learning)$/, '/learn'],
   [/^(build|mission|today'?s mission|project)$/, '/build'], [/^(assess|assessments?|tests?|quiz(?:zes)?|rounds?|exam)$/, '/assess'],
   [/^(plan|roadmap|programme|program|schedule overview|calendar)$/, '/plan'], [/^(code ?map|map|graph)$/, '/codemap'],
+  [/^(progress|insights?|stats|statistics|analytics)$/, '/progress'], [/^(notes|notebook)$/, '/progress#notes'], [/^(weak spots?|weaknesses|strengths?)$/, '/progress#topics'],
   [/^(settings|admin|preferences|config)$/, '/settings'], [/^(schedule|pauses|pace settings|schedule settings)$/, '/settings#schedule'], [/^(alerts?|telegram|notifications?)(?: settings)?$/, '/settings#notify'],
   [/^(github|git)(?: settings)?$/, '/settings#github'], [/^(changes|publish(?:ing)?|change queue)$/, '/settings#changes'], [/^(ai|engine|model)(?: settings)?$/, '/settings#ai'],
   [/^(jobs)$/, '/settings#jobs'], [/^(logs?|system)$/, '/settings#system'], [/^(how ?to|guide|help|manual|tutorial video|tutorial)$/, '/howto'],
@@ -114,7 +115,7 @@ export function instant(raw, vm, api = {}) {
     return { reply: `**${S.fmtDate(d)}** is a study day again.`, ui: [{ action: 'refresh' }] };
   }
   // answers straight from the state
-  if (/^(?:status|where am i|how am i doing|how is it going|am i on track|what'?s my status|my progress|progress|show my progress)$/.test(t)) {
+  if (/^(?:status|where am i|how am i doing|how is it going|am i on track|what'?s my status|give me a status)$/.test(t)) {
     const st = vm.today;
     const word = { on_track: 'on track', done_today: 'done for today', ahead: `${st.ahead} day(s) ahead`, behind: `**${st.behind} day(s) behind**`, not_started: 'not started yet', graduated: 'finished' }[st.state] || st.state;
     return { reply: `Day **${vm.currentDay} of ${vm.total}**, ${word}. Streak ${vm.streak}. ${stageText(vm)} ${hoursLeft(vm)} left today. Finish around **${finishText()}**.`, ui: [], links: [{ label: 'Continue', to: stagePath(vm) }] };

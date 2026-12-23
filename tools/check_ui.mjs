@@ -18,6 +18,10 @@ const state = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-ui-state-'));
 const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups', 'fuel.json', 'focus.json']);
 for (const f of fs.readdirSync(path.join(ROOT, 'state'))) if (!SKIP.has(f)) fs.cpSync(path.join(ROOT, 'state', f), path.join(state, f), { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });
+if (want.includes('progress')) { // same sample history the tutorial uses
+  const src = fs.readFileSync(path.join(ROOT, 'tools', 'tutorial', 'make.mjs'), 'utf8').match(/export function demoHistory\(dir\) \{[\s\S]*?\n\}/)[0].replace('export ', '');
+  new Function('fs', 'path', 'ROOT', `${src}; return demoHistory;`)(fs, path, ROOT)(state);
+}
 
 const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, windowsHide: true, stdio: 'ignore', env: { ...process.env, FORGE_STATE_DIR: state, FORGE_PORT: String(PORT), FORGE_NO_SCHEDULER: '1', FORGE_NO_CONTENTGEN: '1', FORGE_SUPERVISED: '' } });
 const errors = [];
@@ -36,8 +40,14 @@ const open = async (p, u, ms = 1900) => { const from = p.url().replace(BASE, '')
 const say = async (p, t, ms = 900) => { await p.click('.mb-in'); await p.keyboard.type(t); await p.keyboard.press('Enter'); await sleep(ms); };
 
 const S = {
-  async pages() { const p = await tab(); for (const u of ['/', '/learn', '/build', '/assess', '/plan', '/codemap', '/settings', '/howto', '/fuel']) { await open(p, u, 1700); await shot(p, `page${u.replace(/\W/g, '-')}`); } },
+  async pages() { const p = await tab(); for (const u of ['/', '/learn', '/build', '/assess', '/plan', '/codemap', '/progress', '/settings', '/howto', '/fuel']) { await open(p, u, 1700); await shot(p, `page${u.replace(/\W/g, '-')}`); } },
   async dark() { const p = await tab({ theme: 'dark' }); for (const u of ['/', '/learn', '/settings']) { await open(p, u, 1700); await shot(p, `dark${u.replace(/\W/g, '-')}`); } },
+  async progress() { // sample answers, notes and focus time in the throwaway copy
+    const p = await tab();
+    for (const [l, t] of [['py', 'venv = one private toolbox per project.\nActivate it before pip install, every time.'], ['react', 'const by default. let only when it really changes. Never var.'], ['stack', 'git add chooses, git commit saves, git push shares.']]) await fetch(`${BASE}/api/notes/1`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: JSON.stringify({ lesson: l, text: t }) });
+    await open(p, '/progress', 2200); await p.hover('.cols button:nth-of-type(10)'); await sleep(300);
+    await p.screenshot({ path: path.join(OUT, 'progress-full.png'), fullPage: true });
+  },
   async bar() {
     const p = await tab(); await open(p, '/learn');
     await p.keyboard.down('Control'); await p.keyboard.press('k'); await p.keyboard.up('Control'); await sleep(700); await shot(p, 'bar-1-open');
@@ -80,7 +90,7 @@ const S = {
 };
 try {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* starting */ } await sleep(250); }
-  const names = want.length ? want : Object.keys(S).filter((n) => n !== 'mentor');
+  const names = want.length ? want : Object.keys(S).filter((n) => !['mentor', 'progress'].includes(n));
   const serial = names.filter((n) => n === 'fuel'); // fuel flips the shared auto-play setting, so it runs alone
   await Promise.all(names.filter((n) => n !== 'fuel').map((n) => S[n]().catch((e) => errors.push(`${n}: ${e.message.split('\n')[0]}`))));
   for (const n of serial) await S[n]().catch((e) => errors.push(`${n}: ${e.message.split('\n')[0]}`));
