@@ -1,6 +1,7 @@
 // Shared front-end helpers for every Forge page.
 import { marked } from '/vendor/marked.js';
 import { mountEarth } from '/earth.js';
+import { cityOf } from '/journey-data.js';
 
 mountEarth(); // the planet behind every page
 
@@ -172,6 +173,7 @@ export async function renderNav(active) {
     revealSoon();
     import('/mentor.js').then((m) => m.mountMentor(s));
     import('/focus.js').then((m) => m.initFocus(s));
+    if (['/', '/plan'].includes(active)) import('/journey.js').then((m) => m.startJourney(s));
     tourOnLoad(active);
     fuelOnLoad(s, active);
     bootActions();
@@ -333,7 +335,8 @@ export function celebrate(day) {
   const v = shellState?.scenes?.cheers;
   const o = document.createElement('div');
   o.className = 'cheer';
-  o.innerHTML = `${v ? `<video autoplay muted loop playsinline src="${v.src}" poster="${v.poster}"></video>` : ''}<div><h1>You earned this.</h1><p>Day ${day} is done. Close the laptop, or keep the lead.</p><div class="row"><button class="btn primary" data-x>Good night</button><a class="btn" href="/learn">Start day ${day + 1}</a></div></div>`;
+  const total = shellState?.total || 84; const next = day < total ? cityOf(day + 1, total).name : null;
+  o.innerHTML = `${v ? `<video autoplay muted loop playsinline src="${v.src}" poster="${v.poster}"></video>` : ''}<div><h1>You earned this.</h1><p>${next ? `Day ${day} is done. Next stop: ${next}.` : 'You went all the way around the world.'}</p><div class="row">${next ? `<a class="btn primary" href="/?arrive=${day + 1}">Fly to ${next}</a>` : ''}<button class="btn" data-x>${next ? 'Stay here' : 'Close'}</button></div></div>`;
   document.body.appendChild(o);
   const close = () => { o.classList.add('out'); setTimeout(() => o.remove(), 400); document.removeEventListener('keydown', esc1, true); };
   const esc1 = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -453,7 +456,7 @@ const TOUR = [
   { page: '/build', sel: ['#runAll', '#checks'], card: true, title: 'Build', text: 'Today\'s mission for your project, step by step. Write the code, then press <b>Run checks</b> - Forge tests it and checks you committed and pushed.' },
   { page: '/build', sel: '#gitCard', title: 'Git & GitHub', text: 'Your branch and commits. <b>Request review</b> on a check asks the mentor to read your code and judge it.' },
   { page: '/assess', sel: ['main .card', 'main'], title: 'Assess', text: 'Three rounds - Easy, Medium, Hard. Pass each to unlock the next; pass all three (and the build checks) to qualify for tomorrow. Missed questions come back later as warm-ups.' },
-  { page: '/plan', sel: ['main .card', 'main'], title: 'Plan', text: 'The whole programme day by day, and your projected finish date at the current pace.' },
+  { page: '/plan', sel: ['.voyage .txt', 'main'], title: 'Around the world', text: 'Every day you finish takes you to the next city. Drag the Earth to spin it, point at a stop to see that day.' },
   { page: '/codemap', sel: ['main .card', 'main'], title: 'Code Map', text: 'A live map of your project: files, what they import and their functions. Today\'s mission files are highlighted.' },
   { page: '/progress', sel: ['main .card', 'main'], title: 'Progress', text: 'Your focused time, what you are strong and weak at from your real answers, what is coming back for review, and every note you wrote.' },
   { page: '/settings', sel: ['#pane', 'main'], title: 'Settings', text: 'Pace, pauses, phone alerts, the AI engine, GitHub and start-up. You rarely need this page: just tell the Mentor.' },

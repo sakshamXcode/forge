@@ -20,6 +20,7 @@ export const facts = () => { const d = S.currentDay; const n = stops.length; ret
 /** Put the route on the planet and look at today's stop. Safe to call twice (cached state first, fresh state after). */
 export function startJourney(state, view = {}) {
   const first = !S;
+  let seen = first ? null : at;
   S = state;
   stops = route(state.total); at = Math.min(state.currentDay, stops.length) - 1;
   if (first) {
@@ -34,9 +35,10 @@ export function startJourney(state, view = {}) {
   const p = state.photos?.avatar;
   if (p && !pin.firstChild) pin.innerHTML = `<img src="${p.src}" alt="" style="object-position:${p.pos || '50% 30%'}">`;
   // arrived somewhere new since the last look? start at the old stop and travel
-  let seen = at; try { seen = Number(localStorage.getItem('forge.stop') ?? at); localStorage.setItem('forge.stop', String(at)); } catch { /* private mode */ }
+  try { if (first) seen = Number(localStorage.getItem('forge.stop') ?? at); localStorage.setItem('forge.stop', String(at)); } catch { seen ??= at; }
   const look = (i, ms) => planet.aim?.({ ...view, at: stops[i].lon + (view.dx || 0), lat: Math.max(-48, Math.min(52, stops[i].lat + (view.dy || 0))) }, ms);
-  if (first && seen < at) { look(seen, 0); grow = 0; setTimeout(() => { growFrom = performance.now(); look(at, 3200); }, 1300); } else look(at, first ? 1700 : 600);
+  if (!first && seen === at) return;
+  if (seen < at) { look(seen, first ? 0 : 400); grow = 0; setTimeout(() => { growFrom = performance.now(); look(at, 3200); }, 1300); } else look(at, 1700);
 }
 
 const line = (g, pts, project) => { g.beginPath(); let pen = false; for (const q of pts) { const p = project(q); if (!p.front) { pen = false; continue; } if (pen) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); pen = true; } };
