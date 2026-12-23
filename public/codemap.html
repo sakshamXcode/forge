@@ -29,7 +29,7 @@ if (data.missing || !data.nodes.length) {
     <div class="eyebrow">Code Map</div><h1>Your code map appears as you build</h1>
     <p class="muted" style="max-width:560px;margin:8px auto 18px">Every file you add to <span class="mono">${esc(data.repo || 'your project')}</span> shows up here with its functions and the files it imports, so you can see how data flows through the product. Today's mission files are highlighted.</p>
     <a class="btn primary" href="/build">Open today's mission →</a></div>`;
-  throw new Error('empty');
+  await new Promise(() => {}); // nothing to draw yet: the rest of this script never runs
 }
 
 const byId = new Map(data.nodes.map((n) => [n.id, n]));
