@@ -280,14 +280,14 @@ async function pipeline() {
     const r = await writeDay(1, 'setup');
     if (!r.ok) throw new Error(`day 1 could not be written: ${r.errors?.join('; ') || r.note || 'unknown error'}`);
   }
-  step(load(), 'lessons', 'done', 'day 1 ready - days 2+ are written each morning (or Admin → Jobs → Write upcoming days)');
+  step(load(), 'lessons', 'done', 'day 1 ready - days 2+ are written each morning (or Settings → Daily jobs → Write upcoming days)');
 
   // 6. run at startup (the learner gave permission in the wizard)
   s = load();
   if (d.autostart !== false) {
     step(s, 'autostart', 'running');
-    try { const a = AUTO.enable(); step(load(), 'autostart', 'done', a.how); } catch (e) { step(load(), 'autostart', 'failed', `${e.message} - you can enable it later in Admin → System`); }
-  } else step(s, 'autostart', 'skipped', 'enable it any time in Admin → System');
+    try { const a = AUTO.enable(); step(load(), 'autostart', 'done', a.how); } catch (e) { step(load(), 'autostart', 'failed', `${e.message} - you can enable it later in Settings → System`); }
+  } else step(s, 'autostart', 'skipped', 'enable it any time in Settings → System');
 
   // 7. finish
   s = load();
