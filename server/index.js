@@ -397,12 +397,18 @@ route('POST', '/api/admin/restart', () => {
 
 // ---------------- SSE: mentor chat stream ----------------
 // every change asked through the mentor becomes its own local commit (queued for publishing)
+// (a turn that only answered or read files commits nothing: whatever else is pending was not made by it)
+const LOOKING = new Set(['Read', 'Grep', 'Glob', 'LS', 'WebSearch', 'WebFetch', 'TodoWrite', 'read_file', 'list_dir']);
 const turnText = new Map();
+let turnActed = false;
 mentor.on('event', (ev) => {
   if (ev.kind === 'queued' && ev.source === 'user') turnText.set(ev.id, ev.text);
+  if (ev.kind === 'turn_start') turnActed = false;
+  if (ev.kind === 'tool_use' && !LOOKING.has(ev.name)) turnActed = true;
   if (ev.kind === 'turn_end' && turnText.has(ev.id)) {
     const text = turnText.get(ev.id);
     turnText.delete(ev.id);
+    if (!turnActed) return;
     CHANGES.commitPending(text).catch((e) => log('changes', `auto-commit failed: ${e.message}`));
   }
 });
