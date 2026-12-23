@@ -1,5 +1,5 @@
 // node tools/check_ui.mjs <output folder> [scenario ...] - opens a throwaway copy of Forge in headless Edge/Chrome, walks the UI,
-// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today plan bar focus fuel learn dark
+// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn dark
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,6 +47,15 @@ const S = {
     await p.evaluate(() => scrollTo(0, innerHeight - 60)); await sleep(4000); await shot(p, 'today-2');
     await p.evaluate(() => { scrollTo(0, 0); import('/app.js').then((m) => m.celebrate(1)); }); await sleep(1500); await shot(p, 'today-3-celebrate');
     if (!(await p.$('.cheer'))) errors.push('celebrate: nothing shown');
+  },
+  async tour() { // every step of the guided tour must point at something that is really on its page
+    const src = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8').match(/const TOUR = (\[[\s\S]*?\n\]);/)[1];
+    const steps = new Function(`return ${src}`)(); const p = await tab(); let at = '';
+    for (const s of steps) {
+      if (s.page !== at) { at = s.page; await open(p, at, 1500); }
+      const found = !s.sel || await p.evaluate((q) => [].concat(q).some((x) => { const r = document.querySelector(x)?.getBoundingClientRect(); return r && r.width > 0 && r.height > 0; }), s.sel);
+      if (!found) errors.push(`tour: "${s.title}" points at nothing (${s.sel}) on ${s.page}`);
+    }
   },
   async plan() { // spin the globe, choose a day from the list, see its card and the planet turning there
     const p = await tab(); await open(p, '/plan', 1200); await p.waitForSelector('.earth.on', { timeout: 15000 }).catch(() => errors.push('plan: the planet did not appear'));

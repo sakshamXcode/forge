@@ -41,7 +41,7 @@ app.innerHTML = `
       <div class="muted small">${data.stats.files} files · ${data.stats.edges} import links · ${data.stats.lines.toLocaleString()} lines · arrows point from a file to what it uses</div></div>
     <div class="row"><input id="q" placeholder="Filter files…" style="width:200px"><div class="seg" id="seg"><button data-f="app" class="on">App</button><button data-f="test">Tests</button><button data-f="all">All</button></div></div>
   </div>
-  <div class="legend" style="margin-bottom:10px"><span><i style="background:${COLORS.py}"></i>Python</span><span><i style="background:${COLORS.ts}"></i>TypeScript / JS</span><span><i style="background:${COLORS.test}"></i>Test</span><span><i style="border:1.5px dashed ${COLORS.mission}"></i>Today's mission</span><span class="faint">scroll to zoom · drag to pan · click a file</span></div>
+  <div class="legend over" style="margin-bottom:10px"><span><i style="background:${COLORS.py}"></i>Python</span><span><i style="background:${COLORS.ts}"></i>TypeScript / JS</span><span><i style="background:${COLORS.test}"></i>Test</span><span><i style="border:1.5px dashed ${COLORS.mission}"></i>Today's mission</span><span class="faint">scroll to zoom · drag to pan · click a file</span></div>
   <div class="cmap">
     <div class="pane tree" id="tree"></div>
     <div class="pane" style="position:relative"><svg class="graph" id="g"><g id="vp"></g></svg>

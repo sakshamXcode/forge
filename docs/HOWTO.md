@@ -25,6 +25,9 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - The **target** tells you which day must be finished tonight. If you miss it, Forge closes the day as missed,
   your streak resets and the Today page offers **Catch up now** or **Re-plan with mentor**.
 
+- Behind every page is a live Earth: white land, golden water. It keeps turning while you move between pages, and slows down when
+  you read or switch to another window, to go easy on the battery.
+
 ## Fuel
 - **Fuel** is a full-screen show with **your own photos**: a line written for each picture, then verses, dialogues and short
   stories from the Bhagavad Gita, the Upanishads, the Mahabharata, the Ramayana and the Greeks, each with one line about today's work.
@@ -48,6 +51,8 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
   stretch goals and a demo.
 - Write the code in your project folder (shown on the page), then press **Run checks**. Forge runs its tests,
   checks that the files exist, and that you committed and pushed today.
+- Your Python environment can have any name (`.venv`, `.myenv`...): Forge finds it, runs the checks with it, and keeps it out of the
+  nightly commit and the Code Map. Python projects usually call it `.venv`, which this project's `.gitignore` already covers.
 - **Git & GitHub** shows your branch and recent commits. Typing the git commands yourself is better practice;
   **Commit all & push** is the shortcut.
 - **Request review** asks the mentor to read your code and judge each criterion; the verdict appears on the page.
@@ -60,7 +65,10 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - Passing all three rounds plus the build checks qualifies you for the next day.
 
 ## Plan
-- **Plan** shows the whole programme day by day: done, current and upcoming days, with titles and tracks.
+- **Plan** is your trip around the world: one city for every study day, eastward from Mumbai until you are home again. Finish a day
+  and you travel to the next city. Your photo marks where you are, a solid line shows where you have been, dots show the way ahead.
+- Drag the Earth to spin it. Point at a stop to see its day, click it to open the lessons, the mission or the outline.
+- Below the Earth are the phases and every week, with each day's city, title and expected date.
 - Your projected finish date moves with your pace and pauses.
 
 ## Progress
@@ -126,6 +134,10 @@ System (start with your computer, restart, logs). You can also just tell the Men
 - **No questions for a day yet** - Forge writes upcoming days every morning at 05:00; the mentor can write one now.
 - **Telegram stopped** - Settings → Alerts → Send test; reconnect if the token changed.
 - Logs live in the Forge folder under `state/logs/forge.log`.
+- **After a power cut** - nothing to do: Forge saves every change safely, repairs a damaged file from its last good copy, and keeps
+  daily backups in `state/backups`.
+- **The Earth is a still picture** - your graphics card is still waking up (a few seconds after a cold start), or your browser has
+  hardware acceleration switched off. Everything else works the same.
 
 ## Privacy
 Everything runs locally on 127.0.0.1 - other devices can't open Forge. Your keys and tokens are stored in
