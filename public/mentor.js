@@ -27,7 +27,7 @@ export async function runUI(commands = []) {
     else if (c.action === 'tour') { close(); startTour(0); }
     else if (c.action === 'search') open();
     else if (c.action === 'toast') toast(c.text);
-    else if (c.action === 'highlight') spotlight(c.target, c.text);
+    else if (c.action === 'highlight') { close(); spotlight(c.target, c.text); } // step aside so the thing pointed at is visible; the answer peeks in after
     else if (c.action === 'refresh') await refresh();
   }
 }
@@ -87,9 +87,19 @@ function mentorSays(text, { links, undo, instant } = {}) {
   scroll();
   return b;
 }
+// what a tool call means to the learner, not the command line
+function describe(e) {
+  const c = String(e.input || '');
+  const rules = [[/api\/ui/, 'Showing you'], [/api\/schedule|"schedule"/, 'Changing your schedule'], [/api\/config/, 'Changing a setting'], [/api\/(state|plan|day|assess|git|focus|notes)/, 'Checking your progress'], [/pytest|vitest|npm (?:run )?test|node --test/, 'Running tests'],
+    [/\bgit (?:log|diff|show|status|-C)/, 'Looking at your commits'], [/check_ui|node --check/, 'Checking the change works'], [/curriculum/, 'Working on your lessons'], [/state[\\/]notes/, 'Reading your notes'], [/api\/admin\/restart/, 'Restarting Forge']];
+  const hit = rules.find(([re]) => re.test(c));
+  if (hit) return hit[1];
+  const verb = TOOL_TEXT[e.name] || 'Working on';
+  return /^(Bash|PowerShell|run_command)$/.test(e.name) ? 'Running a command' : `${verb} ${c.split(/[\\/]/).pop().slice(0, 50)}`.trim();
+}
 function step(e) {
   if (!steps) { steps = document.createElement('details'); steps.className = 'mb-steps'; steps.innerHTML = '<summary><i></i><span></span></summary><div></div>'; feed.appendChild(steps); }
-  const what = `${TOOL_TEXT[e.name] || e.name} ${String(e.input || '').split(/[\\/]/).pop().slice(0, 70)}`.trim();
+  const what = describe(e);
   steps.querySelector('span').textContent = what;
   const row = document.createElement('div');
   row.id = `st-${e.id}`;
@@ -144,7 +154,7 @@ function paintUsage(u) {
 
 // ---------------- suggestions while typing (and page-aware chips) ----------------
 function places() {
-  const list = [['Today', '/'], ['Fuel', '/fuel'], ['Learn', '/learn'], ['Build', '/build'], ['Assess', '/assess'], ['Plan', '/plan'], ['Code Map', '/codemap'], ['Settings', '/settings'], ['How to', '/howto'],
+  const list = [['Today', '/'], ['Fuel', '/fuel'], ['Learn', '/learn'], ['Build', '/build'], ['Assess', '/assess'], ['Plan', '/plan'], ['Code Map', '/codemap'], ['Progress', '/progress'], ['My notes', '/progress#notes'], ['Settings', '/settings'], ['How to', '/howto'],
     ['Settings: schedule and pauses', '/settings#schedule'], ['Settings: AI engine', '/settings#ai'], ['Settings: alerts', '/settings#notify'], ['Settings: GitHub', '/settings#github'], ['Settings: publish changes', '/settings#changes'], ['Settings: start-up and logs', '/settings#system']];
   const days = S ? Array.from({ length: Math.min(S.total, S.currentDay + 2) }, (_, i) => S.currentDay + 2 - i).filter((d) => d > 0 && d <= S.total).map((d) => [`Day ${d}`, `/learn?day=${d}`]) : [];
   return [...list, ...days].map(([l, to]) => ({ l, k: 'Open', f: () => go(to) }));
@@ -169,6 +179,7 @@ function pageChips() {
     '/assess': ['Explain my last mistake', 'More practice on my weak spot', 'Start the next round'],
     '/plan': ['Make a realistic plan with me', 'Slow down', 'Speed up', 'When do I finish'],
     '/codemap': ['How does data flow here', 'What should I refactor'],
+    '/progress': ['What should I revise first', 'Quiz me on my weakest topic', 'Summarise my notes'],
     '/fuel': ['Play today\u2019s fuel', 'Play the Gita', 'Play the Greek stories'],
   }[p] || ['What can you do', 'How am I doing', 'What\u2019s next'];
   chips.innerHTML = L.map((x) => `<button class="chip">${esc(x)}</button>`).join('');

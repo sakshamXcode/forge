@@ -14,7 +14,7 @@ const vm = { currentDay: 3, total: 84, streak: 2, today: { state: 'on_track', be
 const go = (t, v = vm, api) => CMD.instant(t, v, api);
 
 test('navigation in many phrasings', () => {
-  const cases = { 'open the plan': '/plan', 'Go to settings': '/settings', 'show me my lessons': '/learn', 'please open code map': '/codemap', 'learn': '/learn', 'take me to day 12': '/learn?day=12', 'open build day 4': '/build?day=4', 'telegram settings': '/settings#notify', "let's go to the plan page": '/plan' };
+  const cases = { 'open the plan': '/plan', 'Go to settings': '/settings', 'show me my lessons': '/learn', 'please open code map': '/codemap', 'learn': '/learn', 'take me to day 12': '/learn?day=12', 'open build day 4': '/build?day=4', 'telegram settings': '/settings#notify', 'show me my progress': '/progress', 'my notes': '/progress#notes', "let's go to the plan page": '/plan' };
   for (const [t, to] of Object.entries(cases)) assert.equal(go(t)?.ui[0]?.to, to, t);
 });
 test('focus, fuel, theme, checks and rounds', () => {

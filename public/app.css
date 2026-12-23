@@ -1109,3 +1109,6 @@ html[data-enter]::after { background: var(--flame); }
 .phero { background: linear-gradient(rgba(12, 12, 13, .07) 1px, transparent 1px) 0 0 / 48px 48px, linear-gradient(90deg, rgba(12, 12, 13, .07) 1px, transparent 1px) 0 0 / 48px 48px, var(--flame) !important; background-size: 48px 48px, 48px 48px, 100% 100% !important; box-shadow: var(--glow); }
 .phero .muted, .phero .small { color: rgba(12, 12, 13, .82); }
 .fuel-col { min-height: 172px; padding-bottom: 66px; }
+
+.mb-body { interpolate-size: allow-keywords; } .mb.open .mb-body { height: auto; max-height: min(66vh, 620px); } .mb.open .mb-feed { min-height: 150px; }
+.mb.busy.open .mb-in { flex: 1 1 40%; } .mb.busy.open .mb-live { flex: 0 1 auto; }

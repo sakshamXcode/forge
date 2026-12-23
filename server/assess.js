@@ -8,7 +8,7 @@ import { loadConfig } from './config.js';
 
 const LEVELS = ['easy', 'medium', 'hard'];
 
-function findQuestion(qid) {
+export function findQuestion(qid) {
   const n = Number(qid.slice(1, 3));
   const day = getDay(n);
   for (const r of day?.assessment?.rounds || []) {

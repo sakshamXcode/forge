@@ -62,6 +62,11 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - **Plan** shows the whole programme day by day: done, current and upcoming days, with titles and tracks.
 - Your projected finish date moves with your pace and pauses.
 
+## Progress
+- **Progress** shows your focused minutes for the last two weeks, how you score by topic (from your real answers, weakest
+  first), the questions coming back for review, and **every note you have written**, searchable, with a link to its lesson.
+- Ask the Mentor bar "what should I revise first" on this page: it reads the same data and your notes.
+
 ## Code Map
 - **Code Map** draws your project's files and how they import each other, so you can see how data flows.
   Today's mission files are highlighted. Click a file to see its functions and code.

@@ -128,4 +128,8 @@ test('mentor bar API: instant commands, app control, notes, runnable code, fuel'
   assert.equal(f.due, false);
   assert.deepEqual(f.likes, ['gita-2-47']);
   assert.equal((await fetch(`${B}/admin`)).status, 200); // old address still works
+  const ins = await get('/api/insights');
+  assert.equal(ins.focus.length, 14);
+  assert.equal(ins.notes[0].text, 'my note');
+  assert.ok(ins.topics.every((t) => t.percent >= 0 && t.percent <= 100));
 });

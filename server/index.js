@@ -25,6 +25,7 @@ import * as CMD from './command.js';
 import * as FOCUS from './focus.js';
 import * as KIT from './learnkit.js';
 import { usageGuard } from './guard.js';
+import { insights } from './insights.js';
 
 const VERSION = '1.0.0';
 const STARTED = Date.now();
@@ -67,7 +68,7 @@ const VENDOR = {
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
   '/fonts/jbmono-600.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-600-normal.woff2'),
 };
-const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html' };
+const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html', '/progress': 'progress.html' };
 
 function serveStatic(req, res, pathname) {
   let file = VENDOR[pathname] || (PAGES[pathname] ? path.join(PUBLIC, PAGES[pathname]) : path.join(PUBLIC, pathname));
@@ -315,6 +316,7 @@ route('POST', '/api/ui', (_, b) => {
 
 // ---------------- focus sessions, notes, runnable lesson code, Fuel ----------------
 route('GET', '/api/focus', () => FOCUS.status());
+route('GET', '/api/insights', () => insights());
 route('POST', '/api/focus/:what', ({ what }, b) => {
   const f = { start: () => FOCUS.start(b), pause: FOCUS.pause, resume: FOCUS.resume, extend: () => FOCUS.extend(b.minutes), stop: () => FOCUS.finish(false) }[what];
   if (!f) throw Object.assign(new Error('unknown focus action'), { status: 404 });

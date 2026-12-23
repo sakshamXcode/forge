@@ -112,6 +112,7 @@ export const ICONS = {
   logo: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4 4 14l6 6 10-10"/><path d="m14 4 6 6"/><path d="M3 21l4-4"/></svg>',
   arrow: I('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   help: I('<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>'),
+  chart: I('<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>'),
   gear: I('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M2.5 12h3M18.5 12h3M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>'),
   eye: I('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   play: I('<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/>'),
@@ -120,7 +121,7 @@ export const ICONS = {
 
 const NAV = [
   ['Practice', [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess']]],
-  ['Project', [['/plan', 'Plan', 'plan'], ['/codemap', 'Code Map', 'code']]],
+  ['Project', [['/plan', 'Plan', 'plan'], ['/progress', 'Progress', 'chart'], ['/codemap', 'Code Map', 'code']]],
   ['Forge', [['/settings', 'Settings', 'gear'], ['/howto', 'How to', 'help']]],
 ];
 
@@ -483,6 +484,7 @@ const TOUR = [
   { page: '/assess', sel: ['main .card', 'main'], title: 'Assess', text: 'Three rounds - Easy, Medium, Hard. Pass each to unlock the next; pass all three (and the build checks) to qualify for tomorrow. Missed questions come back later as warm-ups.' },
   { page: '/plan', sel: ['main .card', 'main'], title: 'Plan', text: 'The whole programme day by day, and your projected finish date at the current pace.' },
   { page: '/codemap', sel: ['main .card', 'main'], title: 'Code Map', text: 'A live map of your project: files, what they import and their functions. Today\'s mission files are highlighted.' },
+  { page: '/progress', sel: ['main .card', 'main'], title: 'Progress', text: 'Your focused time, what you are strong and weak at from your real answers, what is coming back for review, and every note you wrote.' },
   { page: '/settings', sel: ['#pane', 'main'], title: 'Settings', text: 'Pace, pauses, phone alerts, the AI engine, GitHub and start-up. You rarely need this page: just tell the Mentor.' },
   { page: '/howto', sel: '.nav-item[href="/howto"]', title: 'Help lives here', text: 'The tutorial video, the full guide and an AI helper that answers how-to questions. The tour starts from here too. Enjoy!' },
 ];
