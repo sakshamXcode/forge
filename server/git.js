@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { excludeVenvs } from './venv.js';
 
 export function git(repo, args, { timeoutMs = 120000, env } = {}) {
   return new Promise((resolve) => {
@@ -97,6 +98,8 @@ export async function branchMatches(repo, pattern) {
 /** Stage everything, commit if needed, push. Returns a log of what happened. */
 export async function commitAndPush(repo, message) {
   const log = [];
+  const kept = excludeVenvs(repo);
+  if (kept.length) log.push(`left out virtual environment ${kept.join(', ')}`);
   const add = await git(repo, ['add', '-A']);
   log.push(`git add -A -> ${add.code}`);
   const staged = await git(repo, ['diff', '--cached', '--quiet']);

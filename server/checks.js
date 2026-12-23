@@ -5,19 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as git from './git.js';
+import { venvPython } from './venv.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { curriculumDir } from './config.js';
 export const checkpointsDir = () => path.join(curriculumDir(), 'checkpoints');
 
 export function findVenvPython(repo) {
-  const cands = [
-    path.join(repo, 'backend', '.venv', 'Scripts', 'python.exe'),
-    path.join(repo, '.venv', 'Scripts', 'python.exe'),
-    path.join(repo, 'backend', '.venv', 'bin', 'python'),
-  ];
-  for (const c of cands) if (fs.existsSync(c)) return { python: c, venv: true };
-  return { python: process.env.FORGE_PYTHON || 'python', venv: false };
+  const v = venvPython(repo);
+  return v ? { python: v.python, venv: v.dir } : { python: process.env.FORGE_PYTHON || 'python', venv: false };
 }
 
 /** Spawn a process and collect output (no shell). */
@@ -85,10 +81,10 @@ export async function runPytestSuite(suite, repo) {
   const passed = tests.filter((t) => t.ok).length;
   const ok = r.code === 0 && tests.length > 0;
   let summary;
-  if (/No module named pytest/.test(r.out)) summary = `pytest is not installed in ${venv ? 'backend/.venv' : 'your Python'} - run: python -m pip install pytest`;
+  if (/No module named pytest/.test(r.out)) summary = `pytest is not installed in ${venv || 'your Python'} - run: python -m pip install pytest`;
   else if (r.timedOut) summary = 'Timed out (infinite loop or hanging network call?)';
   else summary = tests.length ? `${passed}/${tests.length} tests passed` : 'Tests could not be collected - see output';
-  return { ok, summary, tests, output: tail(r.out, 6000), python, venv };
+  return { ok, summary, tests, output: tail(r.out, 6000), python, venv: !!venv };
 }
 
 export async function runVitestSuite(suite, repo) {
