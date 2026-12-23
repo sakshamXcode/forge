@@ -768,7 +768,7 @@ html.fuel-open { overflow: hidden; } .fuel-ov { position: fixed; inset: 0; z-ind
 
 /* ---------------- the planet: white land, golden water, behind every page ---------------- */
 .world { position: fixed; inset: 0; z-index: -2; overflow: hidden; background: #fff; } :root[data-theme="dark"] .world { background: #12100a; } .world.flat { background: url("/img/marble.webp") center / cover; }
-.earth { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .45s; view-transition-name: earth; } .earth.on { opacity: 1; }
+.world .still { position: absolute; inset: 0; width: 100%; height: 100%; } .earth { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .45s; view-transition-name: earth; } .earth.on { opacity: 1; }
 body.immersive .world::after { content: ""; position: absolute; inset: 0; background: linear-gradient(92deg, rgba(255, 255, 255, .88) 0, rgba(255, 255, 255, .66) 32%, rgba(255, 255, 255, .14) 56%, transparent 72%); } :root[data-theme="dark"] body.immersive .world::after { background: linear-gradient(92deg, rgba(18, 16, 10, .9) 0, rgba(18, 16, 10, .66) 34%, rgba(18, 16, 10, .1) 62%, transparent 76%); }
 /* page changes: only the content moves, the planet turns on underneath and the camera flies to its next view */
 :root { view-transition-name: none; } main { view-transition-name: page; } .pagehead { view-transition-name: head; }

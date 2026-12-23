@@ -1,5 +1,5 @@
 // node tools/check_ui.mjs <output folder> [scenario ...] - opens a throwaway copy of Forge in headless Edge/Chrome, walks the UI,
-// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages bar focus fuel learn dark
+// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today plan bar focus fuel learn dark
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,6 +47,15 @@ const S = {
     await p.evaluate(() => scrollTo(0, innerHeight - 60)); await sleep(4000); await shot(p, 'today-2');
     await p.evaluate(() => { scrollTo(0, 0); import('/app.js').then((m) => m.celebrate(1)); }); await sleep(1500); await shot(p, 'today-3-celebrate');
     if (!(await p.$('.cheer'))) errors.push('celebrate: nothing shown');
+  },
+  async plan() { // spin the globe, choose a day from the list, see its card and the planet turning there
+    const p = await tab(); await open(p, '/plan', 1200); await p.waitForSelector('.earth.on', { timeout: 15000 }).catch(() => errors.push('plan: the planet did not appear'));
+    await sleep(2200); await shot(p, 'plan-1');
+    const where = () => p.$eval('.pin', (e) => e.style.transform);
+    const a = await where(); await p.mouse.move(950, 450); await p.mouse.down(); await p.mouse.move(760, 430, { steps: 8 }); await p.mouse.up(); await sleep(700);
+    if ((await where()) === a) errors.push('plan: dragging did not turn the planet');
+    await p.$eval('.tile[data-day="41"]', (e) => e.click()); await sleep(2400); await shot(p, 'plan-2-day41');
+    const t = await p.$eval('#card', (e) => e.innerText); if (!/Day 41/.test(t)) errors.push(`plan: the card shows ${t.slice(0, 60)}`);
   },
   async progress() { // sample answers, notes and focus time in the throwaway copy
     const p = await tab();
