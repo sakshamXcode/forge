@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { curriculumDir } from './config.js';
-import { readJSON, deepMerge } from './store.js';
+import { deepMerge } from './store.js';
 import { validateDay } from './schema.js';
 
 const cache = new Map(); // file -> {mtime, data}
@@ -13,7 +13,9 @@ function cachedJSON(file) {
   try { mtime = fs.statSync(file).mtimeMs; } catch { cache.delete(file); return null; }
   const hit = cache.get(file);
   if (hit && hit.mtime === mtime) return hit.data;
-  const data = readJSON(file, null);
+  // read-only here: the author script may be writing this file right now, so a broken file is only skipped until it changes
+  let data = null;
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* unfinished */ }
   cache.set(file, { mtime, data });
   return data;
 }
@@ -31,8 +33,9 @@ export function roadmapDay(n) {
   return roadmap()?.days.find((d) => d.day === n) || null;
 }
 
+/** A lesson pack that can really be read: a file a power cut left empty or cut short counts as missing and is written again. */
 export function hasDayFile(n) {
-  return fs.existsSync(dayFile(n));
+  return !!cachedJSON(dayFile(n));
 }
 
 /**

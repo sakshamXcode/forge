@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ROOT, STATE, loadConfig } from '../config.js';
+import { writeFileAtomic } from '../store.js';
 
 const MAX_READ = 200_000;
-const BLOCKED = [/[\\/]\.git[\\/]/i, /secrets\.json$/i, /[\\/]node_modules[\\/]/i, /whatsapp-auth/i, /\.env(\.|$)/i];
+const BLOCKED = [/[\\/]\.git[\\/]/i, /secrets\.json/i, /[\\/]node_modules[\\/]/i, /whatsapp-auth/i, /\.env(\.|$)/i];
 
 function roots() {
   const cfg = loadConfig();
@@ -86,8 +87,7 @@ export async function executeTool(name, input) {
   if (name === 'write_file') {
     need(input, 'path', 'contents');
     const p = safePath(input.path);
-    fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.writeFileSync(p, input.contents);
+    writeFileAtomic(p, input.contents);
     return `wrote ${input.contents.length} chars to ${path.relative(ROOT, p) || p}`;
   }
   if (name === 'edit_file') {
@@ -97,7 +97,7 @@ export async function executeTool(name, input) {
     const i = s.indexOf(input.old_text);
     if (i < 0) throw new Error('old_text not found');
     if (s.indexOf(input.old_text, i + 1) >= 0) throw new Error('old_text occurs more than once - include more context');
-    fs.writeFileSync(p, s.slice(0, i) + input.new_text + s.slice(i + input.old_text.length));
+    writeFileAtomic(p, s.slice(0, i) + input.new_text + s.slice(i + input.old_text.length));
     return 'edited';
   }
   if (name === 'run_command') {

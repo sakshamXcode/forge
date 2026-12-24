@@ -2,8 +2,8 @@
 import { usageGuard } from './guard.js';
 import { cityOf } from '../public/journey-data.js';
 import fs from 'node:fs';
-import { loadConfig, statePath } from './config.js';
-import { readJSON, writeJSON } from './store.js';
+import { STATE, loadConfig, statePath } from './config.js';
+import { readJSON, writeJSON, backupState } from './store.js';
 import { getDay, roadmap, totalDays } from './curriculum.js';
 import * as P from './progress.js';
 import * as S from './schedule.js';
@@ -188,16 +188,7 @@ export async function jobFinalCall() {
 export async function forgeSnapshot() {
   const out = {};
   try {
-    const day = S.programDate();
-    const dir = statePath('backups', day);
-    fs.mkdirSync(dir, { recursive: true });
-    for (const f of ['progress.json', 'config.json', 'scheduler.json', 'mentor.json']) {
-      const src = statePath(f);
-      if (fs.existsSync(src)) fs.copyFileSync(src, `${dir}/${f}`);
-    }
-    const keep = S.addDays(day, -30);
-    for (const d of fs.readdirSync(statePath('backups'))) if (d < keep) fs.rmSync(statePath('backups', d), { recursive: true, force: true });
-    out.backup = dir;
+    out.backup = backupState(STATE, S.programDate(), { refresh: true }); // today's copy again, now with today's work
   } catch (e) { out.backupError = e.message; }
   try {
     const root = statePath('..');

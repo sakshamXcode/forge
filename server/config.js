@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { readJSON, writeJSON, deepMerge } from './store.js';
+import { readJSON, writeJSON, writeFileAtomic, deepMerge } from './store.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, '..');
@@ -73,7 +73,7 @@ let cacheMtime = 0;
 
 export function loadConfig() {
   let mtime = 0;
-  try { mtime = fs.statSync(CONFIG_FILE).mtimeMs; } catch { /* missing */ }
+  try { mtime = fs.statSync(CONFIG_FILE).mtimeMs; } catch (e) { if (e.code !== 'ENOENT') { if (cache) return cache; throw e; } }
   if (cache && mtime === cacheMtime) return cache;
   const stored = readJSON(CONFIG_FILE, {});
   cache = deepMerge(DEFAULTS, stored);
@@ -121,14 +121,13 @@ export function curriculumDir() {
   return path.resolve(ROOT, loadConfig().programDir || 'curriculum');
 }
 
-/** Local secrets (API keys, tokens) - state/secrets.json, never committed. */
+/** Local secrets (API keys, tokens) - state/secrets.json, never committed, never copied (no .bak, not in the daily backups). */
 export function readSecrets() {
-  try { return JSON.parse(fs.readFileSync(statePath('secrets.json'), 'utf8')); } catch { return {}; }
+  try { return JSON.parse(fs.readFileSync(statePath('secrets.json'), 'utf8')) || {}; } catch { return {}; }
 }
 export function writeSecrets(patch) {
   const next = { ...readSecrets(), ...patch };
   for (const k of Object.keys(next)) if (next[k] === null || next[k] === '') delete next[k];
-  fs.mkdirSync(STATE, { recursive: true });
-  fs.writeFileSync(statePath('secrets.json'), JSON.stringify(next, null, 2) + '\n');
+  writeFileAtomic(statePath('secrets.json'), `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
   return next;
 }

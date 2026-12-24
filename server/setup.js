@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import { ROOT, CURRICULUM, statePath, loadConfig, patchConfig, writeSecrets } from './config.js';
-import { readJSON, writeJSON } from './store.js';
+import { readJSON, writeJSON, writeFileAtomic } from './store.js';
 import * as ai from './ai/index.js';
 import * as gh from './github.js';
 import * as git from './git.js';
@@ -207,7 +207,7 @@ async function pipeline() {
 
   // 1. profile + config
   step(s, 'profile', 'running');
-  fs.writeFileSync(statePath('profile.md'), profileMarkdown(d));
+  writeFileAtomic(statePath('profile.md'), profileMarkdown(d));
   const programDir = d.product.mode === 'sample' ? 'curriculum' : `programs/${slug}`;
   const prevDir = loadConfig().programDir;
   patchConfig({
@@ -309,7 +309,8 @@ function archiveProgress(prevDir) {
   if (!has) return;
   const dest = statePath('archive', `${new Date().toISOString().replace(/[:.]/g, '-')}-${slugify(prevDir)}`);
   fs.mkdirSync(dest, { recursive: true });
-  for (const f of ['progress.json', 'scheduler.json']) if (fs.existsSync(statePath(f))) fs.renameSync(statePath(f), path.join(dest, f));
+  // the previous saves and the daily backups go along: a damaged file must never bring the old programme back
+  for (const f of ['progress.json', 'scheduler.json', 'progress.json.bak', 'scheduler.json.bak', 'backups']) if (fs.existsSync(statePath(f))) fs.renameSync(statePath(f), path.join(dest, f));
   P.reload();
   log('setup', `previous programme progress archived to ${dest}`);
 }
