@@ -1,5 +1,5 @@
 // node tools/check_ui.mjs <output folder> [scenario ...] - opens a throwaway copy of Forge in headless Edge/Chrome, walks the UI,
-// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn dark
+// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn dark router
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -94,6 +94,54 @@ const S = {
     await open(p, '/', 1500); await p.waitForSelector('.fuel-ov', { timeout: 6000 }).catch(() => {}); await sleep(2600); if (!(await p.$('.fuel-ov'))) errors.push('fuel: did not play on the first visit of the day'); await shot(p, 'fuel-0');
     for (let i = 1; i <= 8; i++) { await p.keyboard.press('ArrowRight'); await sleep([3].includes(i) ? 5200 : 2300); await shot(p, `fuel-${i}`); }
     await p.keyboard.press('Escape'); await open(p, '/', 2600); if (await p.$('.fuel-ov')) errors.push('fuel: played twice on the same day');
+  },
+  async router() { // one window for all pages: nothing is rebuilt, nothing left behind acts on the page that follows
+    const p = await tab(); const bad = (m) => errors.push(`router: ${m}`);
+    await p.evaluateOnNewDocument(() => { // count what must stay constant, and let some answers come late when asked to
+      const C = window.count = { Worker: 0, EventSource: 0, timers: new Set() };
+      for (const k of ['Worker', 'EventSource']) { const Real = window[k]; window[k] = class extends Real { constructor(...a) { super(...a); C[k] += 1; } }; }
+      const { setInterval: on, clearInterval: off, fetch: get } = window;
+      window.setInterval = (f, ms) => { const t = on(f, ms); C.timers.add(t); return t; }; window.clearInterval = (t) => { C.timers.delete(t); off(t); };
+      window.fetch = async (u, o) => { const r = await get(u, o); if (window.slow && /api\/(day|plan|insights)/.test(u)) await new Promise((ok) => setTimeout(ok, 700)); return r; };
+    });
+    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.lesson', '/build': '#checks .chk', '/assess': '.stepper', '/plan': '#card h2', '/progress': '.pg', '/codemap': 'h1', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
+    const nav = (u) => p.click(`.nav-item[href="${u}"]`);
+    const is = async (u, how) => { // the right page is there, whole, in the same window
+      await p.waitForFunction((path, sel) => location.pathname === path && document.querySelector(`main ${sel}`), { timeout: 6000 }, u, HAS[u]).catch(() => {});
+      const s = await p.evaluate((sel) => ({ at: location.pathname, on: document.querySelector('.nav-item.active')?.getAttribute('href'), has: !!document.querySelector(`main ${sel}`), whole: window.whole === 1, shells: ['.sidebar', '.mb', 'main', '.world canvas'].map((x) => document.querySelectorAll(x).length).join(), title: document.title }), HAS[u]);
+      if (s.at !== u || s.on !== u || !s.has || s.shells !== '1,1,1,1' || !s.title.startsWith('Forge')) bad(`${how}: expected ${u}, got ${JSON.stringify(s)}`); else if (!s.whole) bad(`${how}: ${u} was a full page load`);
+    };
+    const timers = () => p.evaluate(() => window.count.timers.size);
+    await open(p, '/', 2500); await p.evaluate(() => { window.whole = 1; }); const before = await timers();
+    for (const u of [...Object.keys(HAS).slice(1), '/']) { await nav(u); await is(u, 'menu'); }
+    await sleep(600); if (await timers() !== before) bad(`timers grew from ${before} to ${await timers()} after a walk round all pages`);
+    // back and forward, at the place where the page was left
+    await nav('/learn'); await is('/learn', 'menu'); await p.evaluate(() => scrollTo(0, 1400)); await sleep(200); await nav('/build'); await is('/build', 'menu');
+    if (await p.evaluate(() => scrollY)) bad('a new page did not start at the top');
+    await p.goBack(); await is('/learn', 'back'); await sleep(500); const y = await p.evaluate(() => scrollY); if (Math.abs(y - 1400) > 3) bad(`back returned to ${y}px instead of 1400px`);
+    await p.goForward(); await is('/build', 'forward');
+    // three clicks in a row: only the last page may show; then pages left while their answers are on the way
+    await p.evaluate(() => ['/learn', '/plan', '/fuel'].forEach((u) => document.querySelector(`.nav-item[href="${u}"]`).click())); await is('/fuel', 'quick clicks');
+    await p.evaluate(() => { window.slow = true; }); for (const u of ['/learn', '/plan', '/progress', '/build', '/settings']) { await nav(u); await sleep(120); }
+    await is('/settings', 'leaving early'); await sleep(1300); const rest = await p.evaluate(() => ({ at: location.pathname, left: document.querySelectorAll('.lesson, .voyage, .pg, #checks').length })); if (rest.left || rest.at !== '/settings') bad(`a page that was left came back: ${JSON.stringify(rest)}`);
+    await p.evaluate(() => { window.slow = false; }); await shot(p, 'router-1-settings');
+    // places inside a page that appear late
+    const go = (u) => p.evaluate((to) => import('/router.js').then((m) => m.go(to)), u);
+    await go('/progress#notes'); await is('/progress', 'late hash'); await sleep(400); if (!(await p.$eval('#notes', (e) => { const r = e.getBoundingClientRect(); return r.top < innerHeight - 80; }))) bad('#notes is not in view');
+    await go('/settings#ai'); await is('/settings', 'late hash'); if (!(await p.$('#tabs [data-t="ai"].on'))) bad('/settings#ai did not open that tab');
+    await say(p, 'open the plan', 1200); await is('/plan', 'Mentor'); if (!(await p.$('.mb-peek.on'))) bad('the Mentor said nothing after opening the plan');
+    // the tour, all the way
+    await p.evaluate(() => import('/app.js').then((m) => m.startTour(0))); let steps = 0; let of = 0;
+    for (let i = 1; i <= 30; i++) {
+      const n = await p.waitForFunction((k) => { const m = document.querySelector('.tour-pop .stepn')?.textContent.match(/STEP (\d+) OF (\d+)/); return m && Number(m[1]) === k ? Number(m[2]) : 0; }, { timeout: 7000 }, i).then((h) => h.jsonValue()).catch(() => 0);
+      if (!n) { bad(`the tour stopped before step ${i}`); break; }
+      steps = i; of = n; if (i === 9) await shot(p, 'router-2-tour'); await p.$eval('.tour-pop [data-n]', (b) => b.click()); if (i === n) break;
+    }
+    if (steps !== of || await p.$('.tour-pop')) bad(`the tour ended at ${steps} of ${of}`); await is('/howto', 'tour');
+    const made = await p.evaluate(() => [window.count.Worker, window.count.EventSource].join()); if (made !== '1,1') bad(`planets and streams made: ${made} instead of 1,1`);
+    // F5 on a deep link, and the window still works afterwards
+    await go('/plan?day=41'); await is('/plan', 'deep link'); await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => /Day 41/.test(document.querySelector('#card')?.innerText), { timeout: 6000 }).catch(() => bad('F5 on /plan?day=41 lost the day'));
+    await p.evaluate(() => { window.whole = 1; }); await nav('/learn'); await is('/learn', 'after F5'); await shot(p, 'router-3-learn');
   },
   // Uses Claude (a little plan usage), so it only runs when asked for by name.
   async mentor() {
