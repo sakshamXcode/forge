@@ -103,6 +103,7 @@ function seconds(s) {
 
 // ---------------- player: full screen, tap or arrows to move, hold or space to pause ----------------
 let open = null;
+document.addEventListener('forge-page', () => open?.close());
 export function play(slides, { startAt = 0, onClose, state = null } = {}) {
   open?.close();
   const ov = document.createElement('div');

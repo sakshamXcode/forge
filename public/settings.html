@@ -18,8 +18,9 @@
   </div>
 </main>
 <script type="module">
-import { api, renderNav, paintTop, esc, toast, fmtDate } from '/app.js';
+import { page, paintTop, esc, toast, fmtDate } from '/app.js';
 
+const { api, renderNav, onPage, wait } = page();
 let state = await renderNav('/settings');
 const pane = document.getElementById('pane');
 let cfg = await api.get('/api/config');
@@ -199,7 +200,7 @@ const panes = {
     pane.querySelector('#rl').onclick = () => panes.system();
     api.get('/api/autostart').then((a) => { const cb = pane.querySelector('#autoRun'); cb.checked = a.enabled; pane.querySelector('#autoHow').textContent = `(${a.how})`; cb.disabled = !!a.unsupported;
       cb.onchange = async () => { try { const r = await api.post('/api/autostart', { enable: cb.checked }); toast(r.enabled ? 'Forge will start with this computer' : 'Autostart turned off', 'ok'); } catch (x) { toast(x.message, 'err'); cb.checked = !cb.checked; } }; });
-    pane.querySelector('#rs').onclick = async () => { await api.post('/api/admin/restart'); toast('Restarting… reload in a few seconds'); setTimeout(() => location.reload(), 5000); };
+    pane.querySelector('#rs').onclick = async () => { await api.post('/api/admin/restart'); toast('Restarting… reload in a few seconds'); await wait(5000); location.reload(); };
   },
 };
 function openTab(t, remember = true) {
@@ -209,7 +210,7 @@ function openTab(t, remember = true) {
 }
 document.querySelectorAll('#tabs button').forEach((b) => { b.onclick = () => openTab(b.dataset.t); });
 openTab(panes[location.hash.slice(1)] ? location.hash.slice(1) : 'schedule', false);
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (panes[h]) openTab(h, false); });
+onPage(window, 'hashchange', () => { const h = location.hash.slice(1); if (panes[h]) openTab(h, false); });
 </script>
 </body>
 </html>

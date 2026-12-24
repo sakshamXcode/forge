@@ -1,4 +1,5 @@
 // Mission check runners: files, pytest/vitest checkpoint suites, commands, git, grep, mentor, manual.
+import { count } from './words.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -113,7 +114,7 @@ export async function runCommandCheck(cmd, cwdRel, repo, timeoutMs = 600000) {
 
 export function runFilesCheck(paths, repo) {
   const missing = paths.filter((p) => !fs.existsSync(path.join(repo, p)));
-  return { ok: missing.length === 0, summary: missing.length ? `missing: ${missing.join(', ')}` : `${paths.length} file(s) present`, missing };
+  return { ok: missing.length === 0, summary: missing.length ? `missing: ${missing.join(', ')}` : `${count(paths.length, 'file')} there`, missing };
 }
 
 export function runGrepCheck(rel, pattern, repo) {
@@ -128,7 +129,7 @@ export async function runGitCheck(rule, value, repo, sinceDate) {
   if (!git.isRepo(repo)) return { ok: false, summary: 'not a git repository' };
   if (rule === 'commit_today') {
     const n = await git.commitsSince(repo, sinceDate);
-    return { ok: n > 0, summary: n > 0 ? `${n} commit(s) today` : 'no commit yet today' };
+    return { ok: n > 0, summary: n > 0 ? `${count(n, 'commit')} today` : 'no commit yet today' };
   }
   if (rule === 'pushed') {
     const s = await git.syncStatus(repo);
@@ -136,8 +137,8 @@ export async function runGitCheck(rule, value, repo, sinceDate) {
     if (s.noUpstream) return { ok: false, summary: 'branch has no upstream - run: git push -u origin main' };
     const ok = s.ahead === 0 && !s.dirty;
     const parts = [];
-    if (s.ahead) parts.push(`${s.ahead} commit(s) not pushed - run: git push`);
-    if (s.dirty) parts.push(`${s.changedFiles} uncommitted change(s): ${s.changedSample.join(', ')}${s.changedFiles > 3 ? ', ...' : ''} - commit them (or add to .gitignore)`);
+    if (s.ahead) parts.push(`${count(s.ahead, 'commit')} not pushed. Run: git push`);
+    if (s.dirty) parts.push(`${count(s.changedFiles, 'file')} not committed: ${s.changedSample.join(', ')}${s.changedFiles > 3 ? ' and more' : ''}. Commit them or add them to .gitignore`);
     return { ok, summary: ok ? 'everything committed and pushed' : parts.join('; ') };
   }
   if (rule === 'tag') {
@@ -151,7 +152,7 @@ export async function runGitCheck(rule, value, repo, sinceDate) {
   }
   if (rule === 'min_commits') {
     const n = await git.commitCount(repo);
-    return { ok: n >= Number(value), summary: `${n} commit(s) in history (need ${value})` };
+    return { ok: n >= Number(value), summary: `${count(n, 'commit')} so far, ${value} needed` };
   }
   return { ok: false, summary: `unknown git rule ${rule}` };
 }

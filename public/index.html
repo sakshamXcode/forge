@@ -6,7 +6,6 @@
 <title>Forge · Today</title>
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
-<link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
 <script src="/theme.js"></script>
 <script type="module" src="/shell.js" blocking="render"></script>
@@ -14,9 +13,11 @@
 <body class="immersive">
 <main id="app"></main>
 <script type="module">
-import { api, renderNav, setMd, esc, fmtMs, fmtDate, ICONS, odometer } from '/app.js';
+import { page, setMd, esc, fmtMs, fmtDate, ICONS, odometer, bust, count, toast } from '/app.js';
+import { again } from '/router.js';
 import { cityOf, kmBetween } from '/journey-data.js';
 
+const { api, renderNav, every, wait, onLeave } = page();
 const s = await renderNav('/');
 const app = document.getElementById('app');
 const hour = new Date().getHours();
@@ -27,74 +28,80 @@ const t = s.today;
 const endHour = s.schedule.dayStartHour;
 const pad = (n) => String(n).padStart(2, '0');
 const first = esc(String(s.user.name || '').split(' ')[0]);
-const stage = !e.learn.ok ? 0 : !e.build.ok ? 1 : !e.complete ? 2 : 3;
 const here = cityOf(s.currentDay, s.total);
 const next = s.currentDay < s.total ? cityOf(s.currentDay + 1, s.total) : null;
-const [goTo, goText] = [['/learn', e.learn.done ? 'Continue learning' : 'Start learning'], ['/build', 'Open the mission'], ['/assess', 'Take the next round'], ['/plan', 'See what is next']][stage];
-const target = !t.started ? `The programme starts ${fmtDate(s.schedule.startDate)}. You can begin early.`
-  : t.state === 'graduated' ? 'You finished the programme.'
-  : !t.active ? (t.paused ? `Today is off (${esc(t.paused.reason || 'rest')}).` : 'Rest day.')
-  : t.remainingToday === 0 ? 'Tonight\u2019s target is done. Anything more puts you ahead.'
-  : `until day ${t.targetTonight} has to be done${t.remainingToday > 1 ? `, ${t.remainingToday} days to finish tonight` : ''}`;
+const N = s.tonight; // {state, day, title, finished, closesAt, minutes, parts, next}, the same everywhere in Forge
+const working = N.state === 'open';
+const span = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);
+const late = t.state === 'behind' && working;
+const caption = !t.started ? `The programme starts ${fmtDate(s.schedule.startDate)}. You can begin early.`
+  : late ? `left to finish day ${s.currentDay}. <span class="late">You are ${count(t.behind, 'day')} behind.</span>`
+  : working ? `left to finish day ${s.currentDay}. It takes about ${span(N.minutes)}.` : '';
+const head = { done: `Day ${N.finished} is done.`, off: 'Today is off.', over: 'You made it around the world.' }[N.state];
+const after = { done: `Next: ${N.title}, about ${span(N.minutes)}. It can wait until tomorrow.`, off: `${t.paused?.reason ? `${esc(t.paused.reason)}. ` : ''}Day ${N.day} waits for you.`, over: 'Every day of the programme is finished.' }[N.state];
+const you = s.photos?.today?.cut;
 
 app.innerHTML = `
   <section class="stage">
     <div class="txt">
-      ${s.missed.length && t.state === 'behind' ? `<div class="behind"><span>You are ${t.behind} day${t.behind > 1 ? 's' : ''} behind.</span><button class="btn sm" data-ask="I fell behind. Look at my progress and propose a realistic catch-up plan (pace, pauses or merging days). Apply it after I confirm.">Make a plan with me</button></div>` : ''}
       <div class="hi">${greet}, ${first}. ${fmtDate(t.today)}</div>
-      <div class="clock" role="timer" aria-label="Time until the day closes"><span id="ch"></span><b>:</b><span id="cm"></span><span class="sec" id="cs"></span></div>
-      <div class="cap">${target}</div>
-      <h1>${esc(d.title)}</h1>
-      <div class="lead md" id="summary"></div>
-      <div class="go"><a class="btn primary" href="${goTo}">${goText}</a><a class="btn" href="/build">Today\u2019s mission</a><button class="btn" id="fuelBtn">Fuel me</button></div>
+      ${working ? '<div class="clock" role="timer" aria-label="Time until the day closes"><span id="ch"></span><b>:</b><span id="cm"></span><span class="sec" id="cs"></span></div>' : `<h1 class="big">${head}</h1>`}
+      <div class="cap">${working ? caption : after}</div>
+      ${working ? `<h1 class="${d.title.length > 34 ? 'long' : ''}">${esc(d.title)}</h1><div class="lead md" id="summary"></div>` : ''}
+      <div class="go">${working ? `<a class="btn primary lg" href="${esc(N.next.to)}" title="${esc(N.next.detail)}">${esc(N.next.label)}</a>` : '<a class="btn primary lg" href="/plan">See what is next</a>'}
+        ${late ? `<button class="btn lg" id="accept">Accept the delay</button><button class="btn lg" data-ask="I fell behind. Look at my progress and propose a realistic catch-up plan (pace, pauses or merging days). Apply it after I confirm.">Plan it with me</button>`
+          : `${N.state === 'done' || N.state === 'off' ? `<a class="btn lg" href="${esc(N.next.to)}">Start day ${N.day} now</a>` : ''}<button class="btn lg" id="fuelBtn">Fuel me</button>`}</div>
       <a class="leg" href="/plan">You are in <b>${esc(here.name)}</b>.${next && next.name === here.name ? ' You stay here one more day.' : next ? ` Finish today and you reach <b>${esc(next.name)}</b>, ${kmBetween(here, next).toLocaleString('en-IN')} km on.` : ' This is the last stop.'}</a>
     </div>
-    ${s.photos?.today ? `<img class="hero-pic" src="${s.photos.today.src}" alt="">` : ''}
+    ${you ? `<img class="hero-pic" src="${you.src}" alt="" style="--w:${you.w};--h:${you.h};--fx:${you.x / you.w}">` : ''}
     <div class="rhythm" id="events"></div>
   </section>
   <section class="sheet"><div class="grid side">
     <div class="stack">
       ${d.mentor_notes_md || d.remedial_md ? '<div class="card note"><h3>From your Mentor</h3><div class="md" id="mnotes"></div></div>' : ''}
       <div class="card flow" id="flow">
-        <div class="row between"><h3 style="margin:0">Today, step by step</h3><button class="btn ghost sm" id="replay">Replay</button></div>
+        <div class="row between"><h3>Today <em>step by step</em></h3><button class="btn ghost sm" id="replay">Replay</button></div>
         <div class="flow-chat" id="chat" aria-live="polite"></div>
-        <div class="track-rail" id="rail"><div class="rail"><i id="railFill"></i></div><span class="marble" id="marble"></span>
-          ${[['Learn', '/learn', 'learn', e.learn.done, e.learn.total], ['Build', '/build', 'build', e.build.passed, e.build.total], ['Assess', '/assess', 'assess', e.assess.passed, 3]].map(([l, h, i, a, b], k) => `<a class="stn ${b && a >= b ? 'done' : ''}" href="${h}" style="left:${[8, 50, 92][k]}%"><span class="pin">${ICONS[i]}</span><span>${l} ${a}/${b}</span></a>`).join('')}</div>
+        <div class="track-rail" id="rail"><div class="rail"><i id="railFill"></i></div>
+          ${[['Learn', '/learn', 'learn', e.learn.done, e.learn.total], ['Build', '/build', 'build', e.build.passed, e.build.total], ['Assess', '/assess', 'assess', e.assess.passed, 3]].map(([l, h, i, a, b], k) => `<a class="stn ${b && a >= b ? 'done' : ''}" href="${h}" style="left:${[8, 50, 92][k]}%"><span class="dot">${ICONS[i]}</span><span>${l} ${a} of ${b}</span></a>`).join('')}</div>
       </div>
       <div class="card">
-        <div class="row between"><h3 style="margin:0">Two weeks</h3><a class="small" href="/plan">Full plan</a></div>
-        <div class="strip" style="margin-top:14px">${s.week.map((w) => `<div class="d ${w.today ? 'today' : ''} ${w.hit === true ? 'hit' : w.hit === false ? 'miss' : ''} ${!w.active ? 'off' : ''}" title="${w.label}${w.paused ? ' (day off)' : ''}">${esc(w.label.split(' ')[0].replace(',', ''))}<b>${w.label.split(' ')[1]}</b></div>`).join('')}</div>
-        <div class="legend" style="margin-top:12px"><span><i style="background:var(--foil)"></i>target hit</span><span><i style="background:#1a160d"></i>missed</span><span><i style="box-shadow:0 0 0 2px var(--accent)"></i>today</span></div>
+        <div class="row between"><h3>Two weeks <em>of daily targets</em></h3><a class="small" href="/plan">Full plan</a></div>
+        <div class="strip">${s.week.map((w) => `<div class="d ${w.today ? 'today' : ''} ${w.hit === true ? 'hit' : w.hit === false ? 'miss' : ''} ${!w.active ? 'off' : ''}" title="${w.label}${w.paused ? ' (day off)' : w.hit === true ? ', done' : w.hit === false ? ', missed' : ''}">${esc(w.label.split(' ')[0].replace(',', ''))}<b>${w.label.split(' ')[1]}</b></div>`).join('')}</div>
+        <div class="legend" style="margin-top:12px"><span><i style="background:var(--foil)"></i>done</span><span><i style="box-shadow:inset 0 0 0 1.5px var(--clay)"></i>missed</span><span><i style="box-shadow:inset 0 0 0 2px var(--gold-ink)"></i>today</span></div>
       </div>
-      <div class="card"><div class="row between"><h3 style="margin:0">The whole programme</h3><span class="small muted" id="heatInfo"></span></div>
-        <div style="overflow-x:auto;margin-top:14px"><div class="heat" id="heat"></div></div></div>
+      <div class="card"><div class="row between"><h3>The whole programme <em>one square a day</em></h3><span class="small muted">${s.completed} of ${s.total} days</span></div>
+        <div class="heat" id="heat"></div></div>
     </div>
     <div class="stack">
-      <button class="fuelcard" id="fuelCard">${s.photos?.fuel ? `<img src="${(s.photos.stories?.find((x) => /mile/.test(x.src)) || s.photos.fuel).src}" alt="">` : ''}<div><b>Fuel up before you build</b><span>Two minutes, your own story</span></div></button>
+      <button class="fuelcard" id="fuelCard"><div><b>Fuel up before you build</b><span>Two minutes, your own story</span></div>${bust(s.photos?.assess?.cut || s.photos?.fuel?.cut, { head: 128, x: '76%', y: 34 })}</button>
       <div class="card">
         <h3>Where you are</h3>
         <div class="row" style="align-items:baseline;gap:8px;margin:12px 0"><span class="kpi">${s.completed}</span><span class="muted">of ${s.total} days</span></div>
-        <div class="bar"><i style="width:${(100 * s.completed) / s.total}%"></i></div>
-        <div class="grid g2" style="margin-top:16px;gap:12px">
-          <div class="stat"><span class="lbl">Streak</span><b>${s.streak} day${s.streak === 1 ? '' : 's'}</b></div>
+        <div class="bar"><i style="--v:${s.completed / s.total}"></i></div>
+        <div class="grid g2" style="margin-top:18px;gap:14px 24px">
+          <div class="stat"><span class="lbl">In a row</span><b>${count(s.streak, 'day')}</b></div>
           <div class="stat"><span class="lbl">Focus today</span><b>${fmtMs(s.timer.todayMs)}</b></div>
-          <div class="stat"><span class="lbl">Pace</span><b>${s.schedule.pace}\u00d7</b></div>
+          <div class="stat"><span class="lbl">Pace</span><b>${s.schedule.pace === 1 ? 'A day a day' : `${s.schedule.pace} days a day`}</b></div>
           <div class="stat"><span class="lbl">Finish</span><b>${t.projectedFinish ? fmtDate(t.projectedFinish) : 'not set'}</b></div></div>
-        ${s.warmupDue ? `<a class="btn sm" style="margin-top:14px" href="/assess#warmup">${s.warmupDue} review question${s.warmupDue > 1 ? 's' : ''} due</a>` : ''}
+        
       </div>
-      ${s.telegram?.connected ? '' : '<a class="card" href="/settings#notify"><b>Get reminders on your phone</b><div class="small muted" style="margin-top:4px">Connect Telegram in one minute.</div></a>'}
+      ${s.telegram?.connected ? '' : '<a class="card" href="/settings#notify"><h3 style="margin:0">Get reminders on your phone</h3><div class="muted" style="margin-top:4px">Connect Telegram in one minute.</div></a>'}
     </div></div></section>`;
 
-setMd(document.getElementById('summary'), d.summary_md || d.tagline || '');
+if (working) setMd(document.getElementById('summary'), d.summary_md || d.tagline || '');
 const mn = document.getElementById('mnotes');
 if (mn) setMd(mn, [d.mentor_notes_md, d.remedial_md && `**Extra practice**\n\n${d.remedial_md}`].filter(Boolean).join('\n\n'));
 const fuel = () => import('/fuel.js').then((m) => m.playToday(s));
 document.getElementById('fuelCard').onclick = fuel;
-document.getElementById('fuelBtn').onclick = fuel;
+document.getElementById('fuelBtn')?.addEventListener('click', fuel);
+document.getElementById('accept')?.addEventListener('click', async () => {
+  await api.post('/api/schedule/rebase');
+  toast('The plan starts again from today. Nothing you finished is lost.', 'ok'); again();
+});
 
 api.get('/api/plan').then((p) => {
   document.getElementById('heat').innerHTML = p.days.map((x) => `<i class="${x.status === 'done' ? 'l3' : x.status === 'current' ? 'cur' : ''}" title="Day ${x.day}: ${esc(x.title)}"></i>`).join('');
-  document.getElementById('heatInfo').textContent = `${p.completed} of ${p.days.length} days`;
 });
 
 // ---- the clock and the day's rhythm ----
@@ -103,48 +110,50 @@ const events = [[s.schedule.times.morning, 'Morning brief'], [s.schedule.times.e
   .map(([tm, l]) => ({ tm, l, m: l === 'Day closes' ? 1440 : toMin(tm) })).sort((a, b) => a.m - b.m);
 const evBox = document.getElementById('events');
 evBox.style.setProperty('--n', events.length);
-let lastNext = null;
+let lastNext = null; const closes = new Date(N.closesAt);
 function tickClock() {
   const now = new Date();
+  if (now >= closes) { again(); return; } // the day closed while this window was open: show the new one
   const close = new Date(now);
   close.setHours(endHour, 0, 0, 0);
   if (close <= now) close.setDate(close.getDate() + 1);
   const sec = Math.floor((close - now) / 1000);
-  odometer(document.getElementById('ch'), pad(Math.floor(sec / 3600)));
-  odometer(document.getElementById('cm'), pad(Math.floor((sec % 3600) / 60)));
-  odometer(document.getElementById('cs'), pad(sec % 60));
+  if (working) {
+    odometer(document.getElementById('ch'), pad(Math.floor(sec / 3600)));
+    odometer(document.getElementById('cm'), pad(Math.floor((sec % 3600) / 60)));
+    odometer(document.getElementById('cs'), pad(sec % 60));
+  }
   const nowM = (now.getHours() * 60 + now.getMinutes() - endHour * 60 + 1440) % 1440;
   const next = events.find((x) => x.m > nowM);
-  if (next === lastNext) return;
-  lastNext = next;
-  evBox.innerHTML = events.map((x) => `<div class="${x === next ? 'next' : x.m <= nowM ? 'past' : ''}">${esc(x.l)}<b>${x.tm}</b></div>`).join('');
+  if (`${next?.tm}${nowM}` === lastNext) return; // once a minute is enough
+  lastNext = `${next?.tm}${nowM}`;
+  const mins = next ? next.m - nowM : 0;
+  evBox.innerHTML = events.map((x) => `<div class="${x === next ? 'next' : x.m <= nowM ? 'past' : ''}"><b>${x.tm}</b><span>${esc(x.l)}${x === next ? `, in ${mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`}` : ''}</span></div>`).join('');
 }
 tickClock();
-setInterval(tickClock, 1000);
+every(tickClock, 1000);
 
-// ---- today, step by step: the Mentor's walkthrough and the marble rolling to where you are ----
-const stops = [8, 50, 92, 100];
+// ---- today, step by step: the Mentor's walkthrough, and the line filling up to where you are ----
+const stops = [0, 0.5, 1, 1];
 const dayInfo = await api.get(`/api/day/${s.currentDay}`).then((r) => r.day).catch(() => null);
 const lessons = (dayInfo?.lessons || []).map((l) => l.title);
-const cta = [`${e.learn.done} of ${e.learn.total} lessons done. <a href="/learn">Keep going</a>`, `Lessons done, ${e.build.passed} of ${e.build.total} checks pass. <a href="/build">Open the mission</a>`, `The mission passes. Round ${Math.min(3, e.assess.passed + 1)} of 3 is next. <a href="/assess">Start it</a>`, `Day ${s.currentDay} is complete. <a href="/plan">See the plan</a>`][stage];
+const stage = !e.learn.ok ? 0 : !e.build.ok ? 1 : !e.complete ? 2 : 3;
+const cta = `${{ review: `First, ${count(s.warmupDue, 'question')} to review.`, learn: `${e.learn.done} of ${e.learn.total} lessons done.`, build: `The lessons are done. ${e.build.passed} of ${e.build.total} checks pass.`, assess: `The mission passes. ${e.assess.passed} of 3 rounds passed.` }[N.next.kind] || `Day ${s.currentDay} is complete.`} <a href="${esc(N.next.to)}">${esc(N.next.label)}</a>`;
 const script = [
   ['bot', `<b>${esc(d.title)}</b>. ${esc(d.tagline || '')}`], ['me', 'Let\u2019s go.'],
   lessons.length ? ['bot', `Learn first: ${lessons.map((x) => esc(x)).join(', ')}.`] : null,
   dayInfo?.mission?.title ? ['bot', `Then ship it: <b>${esc(dayInfo.mission.title)}</b>.`] : null,
   ['bot', `Three rounds, easy to hard, and day ${s.currentDay + 1} opens.`], ['cta', cta],
 ].filter(Boolean);
-const chat = document.getElementById('chat'); const marble = document.getElementById('marble'); const fill = document.getElementById('railFill');
+const chat = document.getElementById('chat'); const fill = document.getElementById('railFill');
 let run = 0;
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function play() {
   const id = ++run;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   chat.innerHTML = '';
-  for (const x of [marble, fill]) x.style.transition = 'none';
-  marble.style.left = '0%'; fill.style.width = '0%';
+  fill.style.transition = 'none'; fill.style.setProperty('--v', 0);
   document.querySelectorAll('#rail .stn').forEach((x) => x.classList.remove('cur'));
-  void marble.offsetWidth;
-  for (const x of [marble, fill]) x.style.transition = '';
+  void fill.offsetWidth; fill.style.transition = '';
   for (const [who, html] of script) {
     if (id !== run) return;
     const b = document.createElement('div');
@@ -152,15 +161,16 @@ async function play() {
     b.innerHTML = html;
     chat.appendChild(b);
     if (who === 'cta') {
-      marble.classList.remove('roll'); void marble.offsetWidth; marble.classList.add('roll');
-      marble.style.left = `${stops[stage]}%`; fill.style.width = `${stops[stage]}%`;
+      fill.style.setProperty('--v', stops[stage]);
       document.querySelectorAll('#rail .stn')[stage]?.classList.add('cur');
     }
     if (!still) await wait(480);
   }
 }
 document.getElementById('replay').onclick = play;
-new IntersectionObserver((ents, ob) => { if (ents.some((x) => x.isIntersecting)) { ob.disconnect(); play(); } }, { threshold: 0.3 }).observe(document.getElementById('flow'));
+const seen = new IntersectionObserver((ents, ob) => { if (ents.some((x) => x.isIntersecting)) { ob.disconnect(); play(); } }, { threshold: 0.3 });
+seen.observe(document.getElementById('flow'));
+onLeave(() => seen.disconnect());
 </script>
 </body>
 </html>

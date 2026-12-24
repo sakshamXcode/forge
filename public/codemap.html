@@ -6,7 +6,6 @@
 <title>Forge · Code Map</title>
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
-<link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
 <script src="/theme.js"></script>
 <script type="module" src="/shell.js" blocking="render"></script>
@@ -14,8 +13,9 @@
 <body>
 <main id="app"></main>
 <script type="module">
-import { api, renderNav, esc, toast, highlight } from '/app.js';
+import { page, esc, toast, highlight } from '/app.js';
 
+const { api, renderNav, onPage } = page();
 await renderNav('/codemap');
 const app = document.getElementById('app');
 const data = await api.get('/api/codemap');
@@ -177,8 +177,8 @@ svg.addEventListener('wheel', (e) => {
 }, { passive: false });
 let drag = null;
 svg.addEventListener('mousedown', (e) => { drag = { x: e.clientX - view.x, y: e.clientY - view.y }; });
-window.addEventListener('mousemove', (e) => { if (drag) { view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; applyView(); } });
-window.addEventListener('mouseup', () => { drag = null; });
+onPage(window, 'mousemove', (e) => { if (drag) { view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; applyView(); } });
+onPage(window, 'mouseup', () => { drag = null; });
 svg.addEventListener('click', () => { if (selected) { selected = null; draw(); } });
 document.getElementById('zin').onclick = () => { view.k = Math.min(2.5, view.k * 1.2); applyView(); };
 document.getElementById('zout').onclick = () => { view.k = Math.max(0.2, view.k / 1.2); applyView(); };

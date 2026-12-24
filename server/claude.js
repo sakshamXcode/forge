@@ -106,7 +106,7 @@ class Mentor extends EventEmitter {
 
   pump() {
     if (this.current || this.leaving || !this.queue.length) return;
-    if (!this.proc) { this.spawnProc(); }
+    if (!this.proc) { this.spawnProc(); if (!this.proc) return; } // Claude is not on this computer: spawnProc told everyone
     if (this.state === 'starting') return; // pump again on init
     const item = this.queue.shift();
     this.current = { ...item, startedAt: new Date().toISOString() };
@@ -133,7 +133,7 @@ class Mentor extends EventEmitter {
   spawnProc() {
     const exe = findClaude();
     if (!exe) {
-      const err = 'Claude Code CLI not found (install it, or set mentor.claudePath in state/config.json)';
+      const err = 'Claude could not start on this computer. Lessons, checks and rounds still work. Settings, AI and limits shows what is missing.';
       const q = this.queue.splice(0);
       for (const it of q) it.reject(new Error(err));
       this.emit('event', { kind: 'error', text: err });

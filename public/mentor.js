@@ -1,7 +1,8 @@
 // The Mentor bar: sits on top of every page and controls the whole app.
 // Direct commands run instantly on the server (no AI); anything else goes to Claude with what is on screen, and Claude can
 // drive the app back through POST /api/ui (arrives here as "ui" events).
-import { api, md, setMd, highlight, esc, toast, ICONS, paintTop, celebrate, startTour, go, leavingReset, fmtTime } from '/app.js';
+import { api, md, setMd, highlight, esc, toast, ICONS, paintTop, celebrate, startTour, go, fmtTime } from '/app.js';
+import { again, appear } from '/router.js';
 
 const store = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* private mode */ } return null; };
 const CID = store('forge.cid') || (() => { const id = Math.random().toString(36).slice(2, 10); store('forge.cid', id); return id; })();
@@ -19,7 +20,7 @@ let selection = '';
 // ---------------- app control ----------------
 export async function runUI(commands = []) {
   for (const c of commands) {
-    if (c.action === 'open') { if (el.classList.contains('open') && innerWidth < 900) close(); go(c.to); return; }
+    if (c.action === 'open') { if (el.classList.contains('open') && innerWidth < 900) close(); await go(c.to); }
     if (c.action === 'theme') window.forgeTheme?.set(c.value);
     else if (c.action === 'fuel') { close(); (await import('/fuel.js')).playDeck(S, c.deck); }
     else if (c.action === 'focus') { close(); (await import('/focus.js')).startFocus(c.minutes, c.label); }
@@ -32,13 +33,13 @@ export async function runUI(commands = []) {
   }
 }
 async function refresh() {
+  if (['/', '/plan', '/settings', '/admin'].includes(location.pathname)) { await again(); return; } // these pages show schedule data throughout
   S = await api.get('/api/state').catch(() => S);
   paintTop(S);
-  if (['/', '/plan', '/settings', '/admin'].includes(location.pathname)) { setTimeout(() => location.reload(), 900); } // these pages show schedule data throughout
 }
-function spotlight(target, text) {
+async function spotlight(target, text) {
   let t = null;
-  try { t = document.querySelector(target); } catch { /* bad selector */ }
+  try { t = await appear(() => document.querySelector(target)); } catch { /* bad selector */ } // the page may have been opened a moment ago
   if (!t) { if (text) toast(text); return; }
   t.scrollIntoView({ behavior: 'smooth', block: 'center' });
   setTimeout(() => {
@@ -199,11 +200,12 @@ export async function send(text, { ai = false, force = false } = {}) {
   try {
     const r = await api.post('/api/command', { text, ai, force, cid: CID, screen: screen() });
     if (r.instant) {
-      const leaving = r.ui.some((c) => c.action === 'open');
-      if (leaving || r.ui.some((c) => c.action === 'refresh')) store(PEEK, JSON.stringify({ reply: r.reply, links: r.links, undo: r.undo }));
+      const leaving = r.ui.some((c) => c.action === 'open'); const moves = leaving || r.ui.some((c) => c.action === 'refresh');
+      if (moves) store(PEEK, JSON.stringify({ reply: r.reply, links: r.links, undo: r.undo })); // read by the next window if this turns into a full load
       mentorSays(r.reply, { ...r, instant: true });
-      if (leaving) { store(OPEN, null); el.classList.remove('open'); }
+      if (leaving) close();
       await runUI(r.ui);
+      if (moves) { store(PEEK, null); if (!el.classList.contains('open')) peek(r); }
       return;
     }
     if (r.blocked) {
@@ -291,6 +293,12 @@ function selectionPill() {
 }
 
 // ---------------- mount ----------------
+/** A page has just been opened: what is on screen, and so the chips, changed. `question` comes from links like /admin?ask=... */
+export function pageShown(question) {
+  selection = '';
+  if (el.classList.contains('open')) { pageChips(); paintContext(); setTimeout(paintContext, 600); } // the title is known once the page has drawn itself
+  if (question) { history.replaceState(history.state, '', location.pathname); ask(question); } // asked once, not again after F5
+}
 export function mountMentor(state) {
   if (el) { S = state; return; }
   S = state;
@@ -342,21 +350,20 @@ export function mountMentor(state) {
 
   selectionPill();
   paintUsage(state.mentor?.usage);
-  // One live stream per visible window. Browsers allow only 6 connections per site, so a page that is left, cached for
-  // "back" or hidden for a minute must let go of its stream, or the next page would never load.
+  // One live stream for as long as the window is visible, whatever page it shows. Browsers allow only 6 connections per site,
+  // so a window that is closed, cached for "back" or hidden for a minute must let go of its stream.
   let es = null; let sleepTimer = 0;
   const listen = () => { if (es) return; es = new EventSource(`/api/chat/stream?cid=${CID}`); es.onmessage = (m) => { try { onEvent(JSON.parse(m.data)); } catch { /* ignore a bad frame */ } }; };
   const drop = () => { es?.close(); es = null; };
   listen();
   addEventListener('pagehide', drop);
-  addEventListener('pageshow', (e) => { if (e.persisted) { leavingReset(); listen(); } });
+  addEventListener('pageshow', (e) => { if (e.persisted) listen(); });
+  document.addEventListener('forge-page', () => document.querySelectorAll('.mb-spot').forEach((x) => x.remove()));
   document.addEventListener('visibilitychange', () => { clearTimeout(sleepTimer); if (document.hidden) sleepTimer = setTimeout(drop, 60000); else { if (!es && loaded) loadHistory(); listen(); } });
 
   const p = store(PEEK);
   if (store(OPEN)) open(false);
   else if (p) setTimeout(() => peek(JSON.parse(p)), 700);
   store(PEEK, null);
-  const q = new URLSearchParams(location.search).get('ask');
-  if (q) ask(q);
 }
 export { highlight };

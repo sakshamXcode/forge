@@ -6,7 +6,6 @@
 <title>Forge · How to</title>
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
-<link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
 <script src="/theme.js"></script>
 <script type="module" src="/shell.js" blocking="render"></script>
@@ -14,8 +13,9 @@
 <body>
 <main id="app"></main>
 <script type="module">
-import { api, renderNav, md, esc, ICONS, highlight, startTour } from '/app.js';
+import { page, md, esc, ICONS, highlight, startTour } from '/app.js';
 
+const { api, renderNav, wait } = page();
 const s = await renderNav('/howto');
 const app = document.getElementById('app');
 const g = await api.get('/api/help');
@@ -134,7 +134,7 @@ async function ask(q) {
 }
 document.getElementById('askForm').onsubmit = (e) => { e.preventDefault(); ask(input.value); };
 document.getElementById('chips').querySelectorAll('.chip').forEach((c) => { c.onclick = () => ask(c.textContent); });
-if (location.hash === '#ask') setTimeout(() => input.focus(), 400);
+if (location.hash === '#ask') wait(400).then(() => input.focus());
 </script>
 </body>
 </html>

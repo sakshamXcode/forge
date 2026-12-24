@@ -7,6 +7,7 @@ import { roadmap, getDay, hasDayFile, totalDays } from './curriculum.js';
 import * as P from './progress.js';
 import * as S from './schedule.js';
 import * as A from './assess.js';
+import { tonight } from './tonight.js';
 import * as B from './build.js';
 import * as J from './jobs.js';
 import * as git from './git.js';
@@ -75,8 +76,6 @@ function readBody(req, limit) {
 const VENDOR = {
   '/vendor/marked.js': path.join(ROOT, 'node_modules', 'marked', 'lib', 'marked.esm.js'),
   '/vendor/hljs.js': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'highlight.min.js'),
-  '/vendor/hljs.css': path.join(PUBLIC, 'hljs-dark.css'),
-  '/vendor/hljs-light.css': path.join(PUBLIC, 'hljs-light.css'),
   '/fonts/cinzel.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'cinzel', 'files', 'cinzel-latin-wght-normal.woff2'),
   '/fonts/inter.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-opsz-normal.woff2'),
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
@@ -112,6 +111,7 @@ function weekStrip(s) {
 
 function stateVM() {
   const cfg = loadConfig();
+  const reviews = A.warmupDue();
   const completed = P.completedCount();
   const st = S.scheduleStatus(completed);
   const n = P.currentDay();
@@ -125,6 +125,7 @@ function stateVM() {
     program: { name: roadmap()?.program?.name, product: roadmap()?.program?.product, trackLabels: roadmap()?.program?.track_labels || null },
     user: cfg.user,
     today: st,
+    tonight: tonight(reviews),
     currentDay: n,
     completed,
     total: totalDays(),
@@ -139,7 +140,7 @@ function stateVM() {
     telegram: { connected: !!(cfg.notify.telegram?.enabled && cfg.notify.telegram.chatId), bot: cfg.notify.telegram?.bot || '' },
     mentor: mentor.status(),
     schedule: cfg.schedule,
-    warmupDue: A.warmupDue(),
+    warmupDue: reviews,
     focus: FOCUS.status(),
     fuel: KIT.fuelState(),
     scenes: KIT.scenes(),
@@ -217,6 +218,8 @@ route('POST', '/api/day/:n/mentor-review', ({ n }) => {
 
 route('GET', '/api/assess/:n', ({ n }) => ({ ...A.status(Number(n)), eval: P.evaluate(Number(n)), current: P.currentDay() }));
 route('POST', '/api/assess/:n/:level/start', ({ n, level }) => A.start(Number(n), level));
+route('POST', '/api/assess/:n/:level/draft', ({ n, level }, b) => A.draft(Number(n), level, String(b.attemptId), b.answers));
+route('GET', '/api/assess/:n/:level/last', ({ n, level }) => A.review(Number(n), level));
 route('POST', '/api/assess/:n/:level/submit', async ({ n, level }, b) => A.submit(Number(n), level, b.attemptId, b.answers || {}));
 route('POST', '/api/assess/try', async (_, b) => A.tryCode(String(b.qid), String(b.code || '')));
 route('GET', '/api/warmup', () => ({ questions: A.warmup() }));
@@ -306,8 +309,8 @@ route('POST', '/api/command', async (_, b) => {
   if (r) {
     mentor.record({ role: 'user', source: 'user', text, instant: true });
     if (r.run === 'sync') {
-      const x = await J.jobSync().catch((e) => ({ ok: false, error: e.message }));
-      r.reply = x?.nothing ? 'Nothing new to push. Everything is on GitHub.' : x?.ok ? 'Committed and pushed to GitHub.' : `The push failed: ${x?.error || x?.skipped || 'unknown reason'}.`;
+      const x = await J.jobSync('asked').catch((e) => ({ ok: false, error: e.message }));
+      r.reply = x?.nothing ? 'Nothing new to push. Everything is on GitHub.' : x?.ok ? 'Committed and pushed to GitHub.' : x?.skipped ? 'There is no project repository to push yet. Step 1 of the first mission creates it.' : `The push did not go through: ${x?.error || 'GitHub gave no reason'}.`;
       r.ui = [{ action: 'refresh' }];
     }
     say(r.reply, r.links);
@@ -509,7 +512,7 @@ async function shutdown(code = 0) {
     for (const res of sseClients) res.end();
     try { mentor.release('shutdown'); mentor.kill(); } catch { /* ignore */ }
     const left = await stopAll(8000);
-    if (left) log('server', `${left} program(s) did not end in time`);
+    if (left) log('server', `programs that did not end in time: ${left}`);
     server.closeAllConnections();
   } catch (e) { log('server', `shutdown: ${e.message}`); }
   process.exit(code);

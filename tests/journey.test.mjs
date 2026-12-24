@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { route, cityOf, kmBetween, kmTo } from '../public/journey-data.js';
+import { route, cityOf, kmBetween, kmTo, spot, flight } from '../public/journey-data.js';
 
 test('84 different cities, each with real coordinates', () => {
   const r = route(84);
@@ -30,4 +30,16 @@ test('distances: Mumbai to Pune is about 120 km, and the trip only grows', () =>
   assert.equal(kmTo(1), 0);
   for (let d = 2; d <= 84; d++) { const k = kmTo(d); assert.ok(k > last, `day ${d}`); last = k; }
   assert.ok(last > 40075, 'at least once around the Earth');
+});
+
+test('flights start and end on the ground at their cities, lifted in between', () => {
+  const size = (p) => Math.hypot(...p); const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-9;
+  const r = route(84);
+  for (let i = 1; i < r.length; i++) {
+    const f = flight(r[i - 1], r[i]);
+    assert.ok(near(f(0), spot(r[i - 1])) && near(f(1), spot(r[i])), `${r[i - 1].name} to ${r[i].name}`);
+    assert.ok(size(f(0.5)) > 1 && size(f(0.5)) <= 1.1001);
+    assert.ok(Math.abs(f.angle * 6371 - kmBetween(r[i - 1], r[i])) < 2);
+  }
+  assert.ok(near(flight(r[0], r[0])(0.5), spot(r[0])), 'staying in the same city');
 });

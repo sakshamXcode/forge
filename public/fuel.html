@@ -12,12 +12,13 @@
 <body>
 <main id="app"></main>
 <script type="module">
-import { renderNav, esc } from '/app.js';
+import { page, esc } from '/app.js';
 import { FUEL, TRADITIONS, art, likes, loadFuel, setAuto, playToday, playList } from '/fuel.js';
 
+const { renderNav, hold } = page();
 const s = await renderNav('/fuel');
 const app = document.getElementById('app');
-const fuel = await loadFuel();
+const fuel = await hold(loadFuel());
 const inTradition = (t, f) => f.from === t.key || (t.also || []).includes(f.from);
 let filter = 'all';
 

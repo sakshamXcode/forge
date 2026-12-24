@@ -23,3 +23,15 @@ const R = Math.PI / 180;
 export const kmBetween = (a, b) => Math.round(12742 * Math.asin(Math.sqrt(Math.sin((b.lat - a.lat) * R / 2) ** 2 + Math.cos(a.lat * R) * Math.cos(b.lat * R) * Math.sin((b.lon - a.lon) * R / 2) ** 2)));
 /** Kilometres from the first stop to the city of `day`, along the route. */
 export const kmTo = (day, total = 84) => { const s = route(total); let km = 0; for (let i = 1; i < Math.min(day, total); i++) km += kmBetween(s[i - 1], s[i]); return km; };
+/** A place as a point on the planet: radius 1, y towards the north pole. */
+export const spot = (p) => [Math.cos(p.lat * R) * Math.sin(p.lon * R), Math.sin(p.lat * R), Math.cos(p.lat * R) * Math.cos(p.lon * R)];
+/** The flight from one stop to the next: along a great circle, lifted a little off the ground. Call it with a share (0 to 1) of the way; `angle` is its length. */
+export function flight(from, to) {
+  const A = spot(from); const B = spot(to);
+  const w = Math.acos(Math.min(1, Math.max(-1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]))); const lift = Math.min(0.10, w * 0.11);
+  const at = (t) => {
+    const a = w < 1e-4 ? 1 - t : Math.sin((1 - t) * w) / Math.sin(w); const b = w < 1e-4 ? t : Math.sin(t * w) / Math.sin(w); const h = 1 + lift * Math.sin(Math.PI * t);
+    return A.map((x, i) => (x * a + B[i] * b) * h);
+  };
+  return Object.assign(at, { angle: w });
+}

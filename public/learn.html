@@ -6,7 +6,6 @@
 <title>Forge · Learn</title>
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
-<link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
 <script src="/theme.js"></script>
 <script type="module" src="/shell.js" blocking="render"></script>
@@ -14,8 +13,11 @@
 <body>
 <main id="app"></main>
 <script type="module">
-import { api, renderNav, setMd, esc, toast, ytThumb, daySelector, TRACK_LABEL, qs } from '/app.js';
+import { page, setMd, esc, toast, ytThumb, daySelector, TRACK_LABEL, qs, pageHead, count, go, api as always } from '/app.js';
 
+const post = always.post; // a note is saved even when you have already left the page
+
+const { api, renderNav, onLeave } = page();
 const s = await renderNav('/learn');
 const app = document.getElementById('app');
 let n = Number(qs('day')) || s.currentDay;
@@ -30,13 +32,14 @@ function runnable(pre) {
   box.className = 'runbox';
   pre.replaceWith(box);
   box.append(pre);
-  box.insertAdjacentHTML('beforeend', `<div class="run-bar"><span>${/^py/.test(lang) ? 'Python' : 'JavaScript'}. Click the code to edit it.</span><button data-reset hidden>Reset</button><button data-run title="Ctrl + Enter">Run</button></div><div class="run-out" aria-live="polite"></div>`);
+  box.insertAdjacentHTML('beforeend', `<div class="run-bar"><span>${/^py/.test(lang) ? 'Python' : 'JavaScript'}. Click the code to change it.</span><button class="btn sm ghost" data-reset hidden>Reset</button><button class="btn sm" data-run title="Ctrl + Enter">Run</button></div><div class="run-out" aria-live="polite"></div>`);
+  let leaving = false; // Esc, then Tab, moves on from the code
   const out = box.querySelector('.run-out'); const reset = box.querySelector('[data-reset]'); const btn = box.querySelector('[data-run]');
   code.contentEditable = 'plaintext-only'; code.spellcheck = false;
   const paint = () => { delete code.dataset.highlighted; const t = code.textContent; code.textContent = t; window.hljs?.highlightElement(code); };
   code.addEventListener('input', () => { reset.hidden = code.textContent === original; });
   code.addEventListener('blur', paint);
-  code.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '    '); } });
+  code.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } if (e.key === 'Escape') leaving = true; else if (e.key === 'Tab' && !leaving && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '    '); } else if (e.key !== 'Shift') leaving = false; });
   async function run() {
     btn.disabled = true; btn.textContent = 'Running'; out.className = 'run-out';
     try {
@@ -49,59 +52,59 @@ function runnable(pre) {
   btn.onclick = run;
   reset.onclick = () => { code.textContent = original; paint(); reset.hidden = true; out.textContent = ''; };
 }
-function notesBox(lesson, text) {
+/** Notes save as you type. The day is fixed when the box is made, and a copy stays on this computer until the server has it. */
+function notesBox(day, lesson, text) {
+  const KEEP = `forge.note:${day}:${lesson}`; const store = (v) => { try { if (v == null) localStorage.removeItem(KEEP); else localStorage.setItem(KEEP, v); } catch { /* storage full or private */ } };
+  let kept = null; try { kept = localStorage.getItem(KEEP); } catch { /* private mode */ }
   const d = document.createElement('details');
-  d.className = 'notes'; d.open = !!text;
-  d.innerHTML = '<summary>My notes<span></span></summary><textarea placeholder="Write it in your own words. Saved as you type."></textarea>';
-  const t = d.querySelector('textarea'); const s = d.querySelector('span'); let timer = 0;
-  t.value = text;
-  t.oninput = () => { clearTimeout(timer); s.textContent = ''; timer = setTimeout(async () => { try { await api.post(`/api/notes/${n}`, { lesson, text: t.value }); s.textContent = 'saved'; } catch (e) { s.textContent = e.message; } }, 600); };
+  d.className = 'notes'; d.open = !!(kept ?? text);
+  d.innerHTML = '<summary class="arr">My notes<span aria-live="polite"></span></summary><textarea aria-label="My notes" placeholder="Write it in your own words. It saves as you type."></textarea>';
+  const t = d.querySelector('textarea'); const say = d.querySelector('span'); let timer = 0;
+  const save = async () => {
+    clearTimeout(timer); timer = 0; const v = t.value;
+    try { await post(`/api/notes/${day}`, { lesson, text: v }); if (t.value === v) { store(null); say.textContent = 'Saved'; } } catch { say.textContent = 'Kept on this computer. It saves again when Forge answers.'; timer = setTimeout(save, 5000); }
+  };
+  t.value = kept ?? text;
+  t.oninput = () => { store(t.value); say.textContent = 'Saving'; clearTimeout(timer); timer = setTimeout(save, 600); };
+  t.onblur = () => { if (timer) save(); };
+  if (kept != null && kept !== text) save();
   return d;
 }
 
 async function load() {
   history.replaceState(null, '', n === s.currentDay ? '/learn' : `/learn?day=${n}`);
   const [r, notes] = await Promise.all([api.get(`/api/day/${n}`), api.get(`/api/notes/${n}`).catch(() => ({}))]);
-  app.innerHTML = '';
-  const head = document.createElement('div');
-  head.className = 'row between phero';
-  head.style.marginBottom = '14px';
-  head.innerHTML = `<div><div class="eyebrow">Learn · Day ${n} · Week ${r.day.week}</div><h1 style="margin:2px 0">${esc(r.day.title)}</h1><div class="muted">${esc(r.day.tagline || '')}</div></div>`;
-  head.appendChild(daySelector(s.currentDay, n, (k) => { n = k; load(); }));
-  app.appendChild(head);
+  const d = r.day;
+  app.innerHTML = pageHead({ eyebrow: `Learn. Day ${n}, week ${d.week}`, title: d.title, line: r.locked || r.peek ? d.tagline || '' : `${count(d.lessons.length, 'lesson')}, about ${d.lessons.filter((l) => !l.optional).reduce((t, l) => t + l.minutes, 0)} min. ${d.tagline || ''}`, name: `Day ${n}: ${d.title}` });
+  app.querySelector('.ctl').append(daySelector(s.currentDay, n, (k) => { n = k; load(); }));
 
   if (r.locked && !r.peek) {
-    app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big"><i class="ic ic-lock"></i></div><h2>Day ${n} is locked</h2><p class="muted">Finish day ${r.current} first. Forge unlocks one day at a time so each lesson builds on the last.</p></div>`);
+    app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big"><i class="ic ic-lock"></i></div><h2>Day ${n} is locked</h2><p class="muted">Finish day ${r.current} first. Days open one at a time, so each lesson builds on the last.</p><a class="btn primary" href="/learn">Go to day ${r.current}</a></div>`);
     return;
   }
-  const d = r.day;
   const done = r.progress.lessons || {};
+  const nextUp = d.lessons.find((l) => !done[l.id]);
+  app.querySelector('.ctl').insertAdjacentHTML('beforeend', `<a class="btn primary" id="cont" href="${nextUp ? `#lesson-${esc(nextUp.id)}` : `/build${n === s.currentDay ? '' : `?day=${n}`}`}">${nextUp ? (Object.keys(done).length ? 'Continue' : 'Start reading') : 'Go to the mission'}</a>`);
   const body = document.createElement('div');
   body.className = 'grid side';
   body.innerHTML = `
     <div class="stack" id="lessons">
-      ${r.peek ? `<div class="card note small"><i class="ic ic-eye"></i> Preview — this day unlocks after you finish day ${r.current}. You can read ahead, but progress is saved only once it unlocks.</div>` : ''}
-      ${d._generated ? `<div class="card warn small">This day's detailed lesson pack is still being prepared — you are seeing the roadmap outline. Ask the mentor to generate it if it is today.</div>` : ''}
-      ${d.mentor_notes_md || d.remedial_md ? `<div class="card note"><h3><i class="ic ic-compass"></i> Mentor notes for today</h3><div class="md" id="mnotes"></div></div>` : ''}
-      <div class="card"><div class="md" id="summary"></div></div>
+      ${r.peek ? `<div class="card note"><b>Preview.</b> This day opens when you finish day ${r.current}. You can read ahead; ticks are saved once it is open.</div>` : ''}
+      ${d._generated ? `<div class="card warn"><b>This day is still being written.</b> You see the outline for now. If you need it today, ask the Mentor to write it.</div>` : ''}
+      ${d.mentor_notes_md || d.remedial_md ? `<div class="card note"><h3>From your Mentor</h3><div class="md" id="mnotes"></div></div>` : ''}
+      ${d.summary_md ? '<div class="card"><h3>In short</h3><div class="md" id="summary"></div></div>' : ''}
     </div>
-    <div class="stack" style="position:sticky;top:76px">
+    <div class="stack rail">
       <div class="card">
-        <h3>Today's lessons</h3>
-        <div id="toc" class="stack small"></div>
-        <div class="bar" style="margin-top:12px"><i id="lbar"></i></div>
-        <div class="small muted" id="lcount" style="margin-top:6px"></div>
+        <div class="row between"><h3>Lessons</h3><span class="small muted" id="lcount"></span></div>
+        <div class="bar" style="margin-bottom:12px"><i id="lbar"></i></div>
+        <nav id="toc" class="toc" aria-label="Lessons"></nav>
+        <a class="btn" style="margin-top:16px;width:100%" href="/build${n === s.currentDay ? '' : `?day=${n}`}">Then build it</a>
       </div>
-      <div class="card small">
-        <b>How to use this page</b>
-        <ol class="muted" style="padding-left:18px;margin:6px 0 0">
-          <li>Read "why it matters", then the lesson.</li><li>Watch the suggested part of the video.</li>
-          <li>Do the 5-10 min practice in a terminal.</li><li>Mark the lesson done.</li></ol>
-        <a class="btn primary sm" style="margin-top:10px" href="/build${n === s.currentDay ? '' : `?day=${n}`}">Next: build →</a>
-      </div>
+      ${s.currentDay <= 3 ? '<div class="card note small"><b>How a day works.</b> Read the lesson, run and change its code, do the short practice, then mark it done. Build comes next, and three rounds of questions open the next day.</div>' : ''}
     </div>`;
   app.appendChild(body);
-  setMd(body.querySelector('#summary'), d.summary_md || '');
+  if (d.summary_md) setMd(body.querySelector('#summary'), d.summary_md);
   const mn = body.querySelector('#mnotes');
   if (mn) setMd(mn, [d.mentor_notes_md, d.remedial_md && `**Extra practice**\n\n${d.remedial_md}`].filter(Boolean).join('\n\n'));
 
@@ -110,30 +113,33 @@ async function load() {
   const paintCount = () => {
     const base = d.lessons.filter((l) => !l.optional);
     const k = base.filter((l) => done[l.id]).length;
-    body.querySelector('#lbar').style.width = `${(100 * k) / base.length}%`;
-    body.querySelector('#lcount').textContent = `${k}/${base.length} lessons done`;
-    toc.innerHTML = d.lessons.map((l) => `<a href="#lesson-${esc(l.id)}" class="row" style="color:inherit"><span class="ico ${done[l.id] ? 'pass' : 'todo'}">${done[l.id] ? '✓' : ''}</span><span class="grow">${esc(l.title)}</span><span class="faint tiny">${l.minutes}m</span></a>`).join('');
+    body.querySelector('#lbar').style.setProperty('--v', k / base.length);
+    body.querySelector('#lcount').textContent = `${k} of ${base.length} done`;
+    toc.innerHTML = d.lessons.map((l) => `<a href="#lesson-${esc(l.id)}"><span class="ico ${done[l.id] ? 'pass' : ''}">${done[l.id] ? '\u2713' : ''}</span><span>${esc(l.title)}</span><span class="tiny">${l.minutes} min</span></a>`).join('');
   };
+  // the lesson on screen is marked in the list
+  const seen = new IntersectionObserver((all) => all.forEach((x) => { if (x.isIntersecting) toc.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.hash === `#${x.target.id}`)); }), { rootMargin: '-20% 0px -70%' });
+  onLeave(() => seen.disconnect());
   for (const l of d.lessons) {
     const c = document.createElement('section');
     c.className = 'card lesson';
     c.id = `lesson-${l.id}`;
     c.innerHTML = `
-      <div class="row between"><div class="row"><span class="track ${esc(l.track)}">${TRACK_LABEL[l.track] || esc(l.track)}</span><span class="faint small">${l.minutes} min${l.optional ? ' · optional' : ''}</span></div>
-        <label class="check"><input type="checkbox" ${done[l.id] ? 'checked' : ''} ${r.locked ? 'disabled' : ''}> <span class="small">Done</span></label></div>
-      <h2 style="margin-top:8px">${esc(l.title)}</h2>
-      <div class="why md"></div>
+      <div class="row between"><div class="row"><span class="track">${esc(TRACK_LABEL[l.track] || l.track)}</span><span class="muted">${l.minutes} min${l.optional ? ', optional' : ''}</span></div>
+        <label class="check"><input type="checkbox" ${done[l.id] ? 'checked' : ''} ${r.locked ? 'disabled' : ''}><span>${done[l.id] ? 'Done' : 'Mark as done'}</span></label></div>
+      <h2>${esc(l.title)}</h2>
+      ${l.why_md ? '<div class="why md"></div>' : ''}
       <div class="md body"></div>
-      ${l.key_points?.length ? `<h3 style="margin-top:18px">Cheat sheet</h3><ul class="keypoints md">${l.key_points.map((k) => `<li class="kp"></li>`).join('')}</ul>` : ''}
-      ${l.videos?.length ? `<h3 style="margin-top:18px"><i class="ic ic-play"></i> Watch</h3><div class="videos">${l.videos.map((v) => {
+      ${l.key_points?.length ? `<h3>Remember this</h3><ul class="keypoints md">${l.key_points.map(() => '<li class="kp"></li>').join('')}</ul>` : ''}
+      ${l.videos?.length ? `<h3>Watch <em>${l.videos.length > 1 ? 'the first one; the rest if you want more' : ''}</em></h3><div class="videos">${l.videos.map((v) => {
         const th = ytThumb(v.url);
         return `<a class="video" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">
           ${th ? `<img loading="lazy" src="${th}" alt="">` : '<div class="ph"><i class="ic ic-search"></i></div>'}
-          <div class="t">${esc(v.title)}</div><div class="c">${esc(v.channel)}${v.minutes ? ` · ${v.minutes} min` : ''}${v.watch ? `<br><span class="faint">▶ ${esc(v.watch)}</span>` : ''}</div></a>`;
+          <div class="t">${esc(v.title)}</div><div class="c">${esc(v.channel)}${v.minutes ? `, ${v.minutes} min` : ''}${v.watch ? `<br>Watch ${esc(v.watch)}` : ''}</div></a>`;
       }).join('')}</div>` : ''}
-      ${l.resources?.length ? `<h3 style="margin-top:18px"><i class="ic ic-book"></i> Read</h3><ul class="reslist">${l.resources.map((x) => `<li><span class="pill">${esc(x.kind)}</span><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}
-      ${l.practice_md ? `<h3 style="margin-top:18px"><i class="ic ic-pencil"></i> Practice (5-10 min)</h3><div class="md practice keypoints"></div>` : ''}`;
-    setMd(c.querySelector('.why'), `**Why it matters:** ${l.why_md || ''}`);
+      ${l.resources?.length ? `<h3>Read</h3><ul class="reslist">${l.resources.map((x) => `<li><span class="pill plain">${esc(x.kind)}</span><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}
+      ${l.practice_md ? '<h3>Practise <em>5 to 10 minutes</em></h3><div class="md practice keypoints"></div>' : ''}`;
+    if (l.why_md) setMd(c.querySelector('.why'), `**Why it matters.** ${l.why_md}`);
     setMd(c.querySelector('.body'), l.body_md || '');
     c.querySelectorAll('.kp').forEach((li, i) => { setMd(li, l.key_points[i]); li.innerHTML = li.innerHTML.replace(/^<p>|<\/p>\s*$/g, ''); });
     const pr = c.querySelector('.practice');
@@ -142,16 +148,28 @@ async function load() {
       try {
         await api.post(`/api/day/${n}/lesson`, { id: l.id, done: ev.target.checked });
         if (ev.target.checked) done[l.id] = true; else delete done[l.id];
+        const eb = c.querySelector('.lesson-end .btn'); if (eb) eb.textContent = eb.textContent.replace(/^Mark as done\. /, '');
+        ev.target.nextElementSibling.textContent = ev.target.checked ? 'Done' : 'Mark as done';
         paintCount();
-        toast(ev.target.checked ? `Lesson done: ${l.title}` : 'Unmarked', 'ok');
+        toast(!ev.target.checked ? 'Marked as not done' : d.lessons.every((x) => x.optional || done[x.id]) ? 'All lessons done. The mission is next.' : `Done: ${l.title}`, 'ok');
       } catch (e) { toast(e.message, 'err'); ev.target.checked = !ev.target.checked; }
     };
-    c.appendChild(notesBox(l.id, notes[l.id]?.text || ''));
+    c.appendChild(notesBox(n, l.id, notes[l.id]?.text || ''));
+    if (!r.locked) {
+      const nx = d.lessons[d.lessons.indexOf(l) + 1];
+      const end = document.createElement('div'); end.className = 'row lesson-end';
+      end.innerHTML = `<button class="btn primary">${done[l.id] ? '' : 'Mark as done. '}${nx ? 'Next lesson' : 'Go to the mission'}</button><span class="muted">${esc(nx ? nx.title : d.mission?.title || '')}</span>`;
+      end.querySelector('button').onclick = async () => {
+        const box = c.querySelector('input[type=checkbox]');
+        if (!box.checked) { box.checked = true; await box.onchange({ target: box }); if (!box.checked) return; }
+        if (nx) document.getElementById(`lesson-${nx.id}`).scrollIntoView({ behavior: 'smooth' }); else go(`/build${n === s.currentDay ? '' : `?day=${n}`}`);
+      };
+      c.appendChild(end);
+    }
     c.querySelectorAll('.body pre, .practice pre').forEach(runnable);
-    list.appendChild(c);
+    list.appendChild(c); seen.observe(c);
   }
   paintCount();
-  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
 }
 load().catch((e) => { app.innerHTML = `<div class="card warn">${esc(e.message)}</div>`; });
 </script>
