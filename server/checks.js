@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as git from './git.js';
-import { venvPython } from './venv.js';
+import { venvPython, excludeLocal } from './venv.js';
 import { run as runProcess } from './proc.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -73,6 +73,8 @@ export async function runVitestSuite(suite, repo) {
   const vitestBin = path.join(front, 'node_modules', 'vitest', 'vitest.mjs');
   if (!fs.existsSync(vitestBin)) return { ok: false, summary: 'vitest is not installed in frontend/ - run: npm install -D vitest @testing-library/react jsdom', tests: [] };
   const dest = path.join(front, 'src', '__forge__', suite);
+  excludeLocal(repo, ['/frontend/src/__forge__/']); // if the power goes out during the run, Forge's own tests must not end up in the learner's commits
+  fs.rmSync(path.join(front, 'src', '__forge__'), { recursive: true, force: true });
   fs.mkdirSync(dest, { recursive: true });
   for (const f of files) fs.copyFileSync(path.join(dir, f), path.join(dest, f));
   const json = path.join(os.tmpdir(), `forge-vitest-${process.pid}-${Date.now()}.json`);

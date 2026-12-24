@@ -5,6 +5,7 @@
 
 Exit code 75 from the server means "restart me" (Admin page / mentor). Create state/STOP to stop supervising.
 """
+import ctypes
 import json
 import os
 import shutil
@@ -44,13 +45,26 @@ def pid_alive(pid):
     try:
         out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True,
                              creationflags=CREATE_NO_WINDOW).stdout
-        return str(pid) in out
+        return str(pid) in out and "python" in out.lower()  # Windows gives old numbers to new programs
     except Exception:
         return False
 
 
-def other_launcher_running():
+def booted_at():
+    """When this PC was started (seconds since 1970), or 0 if unknown."""
     try:
+        ticks = ctypes.windll.kernel32.GetTickCount64
+        ticks.restype = ctypes.c_ulonglong
+        return time.time() - ticks() / 1000
+    except Exception:
+        return 0
+
+
+def other_launcher_running():
+    """After a power cut the pid file is still there; believing it would keep Forge switched off."""
+    try:
+        if PIDFILE.stat().st_mtime < booted_at() - 5:
+            return False
         pid = int(PIDFILE.read_text().strip())
     except Exception:
         return False

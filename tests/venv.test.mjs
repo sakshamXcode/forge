@@ -39,3 +39,14 @@ test('the autosave pushes the work and never the virtual environment', async () 
   assert.deepEqual(excludeVenvs(repo), [], 'written once');
   assert.ok(fs.existsSync(path.join(repo, 'backend', '.myenv', 'pyvenv.cfg')), 'still on disk');
 });
+
+test('Forge\'s own checkpoint tests never reach the learner\'s commits, even when a run is cut off', async () => {
+  const { excludeLocal } = await import('../server/venv.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-ex-'));
+  spawnSync('git', ['init', '-q', dir], { windowsHide: true });
+  assert.deepEqual(excludeLocal(dir, ['/frontend/src/__forge__/']), ['/frontend/src/__forge__/']);
+  assert.deepEqual(excludeLocal(dir, ['/frontend/src/__forge__/']), []);
+  fs.mkdirSync(path.join(dir, 'frontend', 'src', '__forge__', 'day-03'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'frontend', 'src', '__forge__', 'day-03', 'x.test.ts'), '');
+  assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8', windowsHide: true }).stdout, '');
+});
