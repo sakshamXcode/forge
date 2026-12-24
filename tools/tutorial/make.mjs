@@ -99,7 +99,7 @@ const CHAPTERS = [
   { title: 'Welcome', sub: 'One day at a time', start: '/', beats: [
     { say: 'This is Forge. It runs on your own computer, and it has one job: to get you to build something real, a little every day.', act: async (t) => { await t.move('.stage .clock'); } },
     { say: 'Each day has three parts. Learn the ideas. Build them into your project. Then assess yourself, to unlock the next day.', act: async (t) => { for (const h of ['/learn', '/build', '/assess']) { await t.ring(`.nav-item[href="${h}"]`, h.slice(1)); await sleep(1500); } await t.clear(); } },
-    { say: 'The clock counts down to four in the morning, when the day closes. Late night study still counts.', act: async (t) => { await t.zoom('.stage .clock', 1.08); await sleep(3000); await t.unzoom(); } },
+    { say: 'The clock counts down to four in the morning, when the day closes. And the gold button always leads to the next thing to do.', act: async (t) => { await t.zoom('.stage .clock', 1.08); await sleep(3000); await t.unzoom(); await sleep(500); await t.ring('.stage .go .btn.primary', 'start here'); await sleep(1800); await t.clear(); } },
   ] },
   { title: 'The Mentor bar', sub: 'It runs the whole app', start: '/', beats: [
     { say: 'This bar is on every page, and it controls everything. Press Control K, and just say what you want.', act: async (t) => { await t.ring('.mb-bar', 'ctrl + k'); await sleep(1900); await t.clear(); await t.keys('k'); } },
@@ -116,19 +116,19 @@ const CHAPTERS = [
     { say: 'Learn has about three short lessons a day. Each one starts with why it matters.', act: async (t) => { await t.ring('.lesson .why', 'why it matters'); await sleep(2600); await t.clear(); } },
     { say: 'The examples are alive. Press Run. Change the code, and run it again.', act: async (t) => { await t.scrollTo('.runbox'); await t.click('.runbox [data-run]'); await sleep(2200); } },
     { say: 'Select anything you do not understand, and ask about exactly that.', act: async (t) => { await t.select('.lesson .body p:nth-of-type(2)'); await sleep(2600); } },
-    { say: 'Keep notes in your own words. They save as you type. Then tick the lesson done.', act: async (t) => { await t.deselect(); await t.scrollTo('.lesson .notes'); await t.click('.lesson .notes summary'); await t.type('.lesson .notes textarea', 'venv = one private toolbox per project'); await sleep(500); await t.scrollTo('.lesson .check'); await t.click('.lesson .check'); } },
+    { say: 'Keep notes in your own words. They save as you type. Then one button marks the lesson done, and takes you to the next.', act: async (t) => { await t.deselect(); await t.scrollTo('.lesson .notes'); await t.click('.lesson .notes summary'); await t.type('.lesson .notes textarea', 'venv = one private toolbox per project'); await sleep(500); await t.scrollTo('.lesson-end'); await t.click('.lesson-end .btn'); } },
   ] },
   { title: 'Focus', sub: 'One thing, no phone', start: '/learn', beats: [
     { say: 'When you sit down to work, press Focus. Pick a time, and everything else disappears.', act: async (t) => { await t.click('#timerBtn'); await sleep(1900); await t.click('[data-again="25"]'); } },
-    { say: 'Minimise it, and the countdown stays in the corner while you study.', act: async (t) => { await sleep(1500); await t.click('[data-min]'); await sleep(700); await t.ring('#timerBtn', 'still running'); } },
+    { say: 'Keep it in the corner, and the countdown runs on while you study.', act: async (t) => { await sleep(1500); await t.click('[data-min]'); await sleep(700); await t.ring('#timerBtn', 'still running'); } },
   ] },
   { title: 'Build', sub: 'A real feature, every day', start: '/learn', beats: [
     { say: 'Build is today\u2019s mission for your real project, with clear steps, and the exact names the checks expect.', act: async (t) => { await t.nav('/build'); await sleep(700); await t.scroll(380); } },
-    { say: 'Write the code, then press Run checks. Forge tests it, and makes sure you committed and pushed.', act: async (t) => { await t.scrollTo('main', 'start'); await t.ring('#runAll', 'run the checks'); } },
+    { say: 'Write the code, then run the checks. Forge tests it, and makes sure you committed and pushed.', act: async (t) => { await t.scrollTo('main', 'start'); await t.ring('#runAll', 'run the checks'); } },
   ] },
   { title: 'Assess', sub: 'Three rounds to unlock tomorrow', start: '/build', beats: [
     { say: 'Assess has three rounds: easy, medium, and hard. Pass all three, and the next day opens.', act: async (t) => { await t.clear(); await t.nav('/assess'); await sleep(600); await t.ring('.stepper', 'easy, medium, hard'); } },
-    { say: 'Questions you miss come back days later, until you own them.', act: async (t) => { await t.clear(); await t.click('[data-start="easy"]'); await sleep(1400); await t.click('.opt'); } },
+    { say: 'Your answers are kept as you go. And questions you miss come back days later, until you own them.', act: async (t) => { await t.clear(); await t.click('[data-start="easy"]'); await sleep(1400); await t.click('.opt'); } },
   ] },
   { title: 'Progress', sub: 'What your own answers say', start: '/assess', beats: [
     { say: 'Progress shows your focused time, and which topics need work, straight from your real answers.', act: async (t) => { await t.nav('/progress'); await sleep(600); await t.ring('#topics', 'weakest first'); } },
