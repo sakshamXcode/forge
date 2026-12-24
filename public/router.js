@@ -82,7 +82,7 @@ for (const type of ['pointerover', 'focusin']) {
 
 // ---------------- showing it ----------------
 let styles = [...document.head.querySelectorAll('style')];
-let script = null;
+const AsyncFunction = (async () => {}).constructor;
 function swap(doc, id) {
   const old = document.querySelector('main');
   const main = document.importNode(doc.querySelector('main'), true);
@@ -92,12 +92,12 @@ function swap(doc, id) {
   document.title = doc.title;
   old.replaceWith(main);
   old.querySelectorAll('video, audio').forEach((m) => { m.pause(); m.removeAttribute('src'); m.replaceChildren(); m.load(); }); // or it keeps one of the browser's six connections
-  script?.remove();
-  script = document.createElement('script');
-  script.type = 'module';
-  script.textContent = doc.querySelector('body script[type=module]:not([src])').textContent.replace('page()', `page(${id})`);
-  script.onerror = () => { if (now.id === id) location.reload(); };
-  document.body.append(script);
+  // The browser keeps every module script, and through it the page's elements, for as long as the window lives. So the script runs as a
+  // function, which can be forgotten: its imports become the same thing written as code.
+  const code = doc.querySelector('body script[type=module]:not([src])').textContent
+    .replace(/^\s*import\s*(\{[^}]*\})\s*from\s*('[^']+'|"[^"]+");?/gm, (_, names, from) => `const ${names.replace(/ as /g, ': ')} = await import(${from});`)
+    .replace('page()', `page(${id})`);
+  new AsyncFunction(code)().catch((e) => { if (now.id === id) reportError(e); }); // seen in the console like any other error
 }
 /** Content arrives in pieces: hold on to a place until everything around it is there, or the learner scrolls. */
 function settle(scroll) {

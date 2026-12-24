@@ -31,7 +31,9 @@ export function md(text) {
 export function highlight(root = document) {
   if (!window.hljs) return;
   root.querySelectorAll('pre code:not(.hljs)').forEach((el) => {
-    try { window.hljs.highlightElement(el); } catch { /* ignore */ }
+    // A language it does not know stays plain. highlight.js would log the element, and the console keeps it, with its whole page, in memory.
+    const lang = /\blanguage-([\w-]+)/.exec(el.className)?.[1];
+    if (!lang || window.hljs.getLanguage(lang)) try { window.hljs.highlightElement(el); } catch { /* ignore */ }
     const pre = el.parentElement;
     if (pre && !pre.querySelector('.copy')) {
       const b = document.createElement('button');
