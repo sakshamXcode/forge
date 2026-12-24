@@ -1,7 +1,7 @@
 // The mentor: ONE persistent Claude Code session ("Forge Mentor") driven through the CLI's stream-json mode.
 // Every admin message and every scheduled job goes into the same session id, resumed - never forked -
 // so the whole conversation can also be opened in Claude Code with:  claude --resume "Forge Mentor"
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -10,14 +10,17 @@ import path from 'node:path';
 import { ROOT, statePath, loadConfig } from './config.js';
 import { readJSON, writeJSON, appendJSONL, readJSONL } from './store.js';
 import { log } from './log.js';
+import { track, whenGone, killTree } from './proc.js';
 
 const MENTOR_FILE = statePath('mentor.json');
 const CHAT_LOG = statePath('chat', 'log.jsonl');
 export const SESSION_NAME = 'Forge Mentor';
 
 let found = { at: 0, path: null };
+/** The program last found is used as long as it exists; looking again (every few minutes when missing) is only a few file checks. */
 export function findClaude() {
-  if (Date.now() - found.at < 120000 && (found.path === null || fs.existsSync(found.path))) return found.path;
+  const age = Date.now() - found.at;
+  if (found.path ? age < 6 * 3600_000 && fs.existsSync(found.path) : age < 120000) return found.path;
   found = { at: Date.now(), path: locateClaude() };
   return found.path;
 }
@@ -27,10 +30,8 @@ function locateClaude() {
   if (custom && fs.existsSync(custom)) return custom;
   const home = os.homedir();
   const cands = [];
-  try {
-    const out = execFileSync('where.exe', ['claude'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-    cands.push(...out.split(/\r?\n/).filter((l) => /\.exe$/i.test(l.trim())).map((l) => l.trim()));
-  } catch { /* not on PATH */ }
+  const names = process.platform === 'win32' ? ['claude.exe'] : ['claude'];
+  for (const d of (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean)) for (const n of names) cands.push(path.join(d.replace(/"/g, ''), n));
   cands.push(path.join(home, '.local', 'bin', 'claude.exe'));
   const extRoot = path.join(home, '.vscode', 'extensions');
   try {
@@ -51,6 +52,7 @@ class Mentor extends EventEmitter {
   constructor() {
     super();
     this.proc = null;
+    this.leaving = null; // a process that was told to stop and is still closing: nothing may be sent to it any more
     this.buf = '';
     this.queue = [];
     this.current = null;
@@ -103,7 +105,7 @@ class Mentor extends EventEmitter {
   history(n = 300) { return readJSONL(CHAT_LOG, n); }
 
   pump() {
-    if (this.current || !this.queue.length) return;
+    if (this.current || this.leaving || !this.queue.length) return;
     if (!this.proc) { this.spawnProc(); }
     if (this.state === 'starting') return; // pump again on init
     const item = this.queue.shift();
@@ -149,13 +151,20 @@ class Mentor extends EventEmitter {
     this.state = 'starting';
     this.stderr = '';
     this.buf = '';
-    const child = spawn(exe, args, { cwd: ROOT, windowsHide: true, env: { ...process.env, FORGE: '1', FORGE_URL: `http://127.0.0.1:${process.env.FORGE_PORT || loadConfig().port}` } });
+    const child = track(this.launch(exe, args));
     this.proc = child;
+    child.stdin.on('error', (e) => log('mentor', `could not write to Claude: ${e.message}`)); // it ended a moment ago: the close below handles it
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d) => this.onData(d));
     child.stderr.on('data', (d) => { this.stderr = (this.stderr + d.toString('utf8')).slice(-4000); });
-    child.on('error', (e) => { log('mentor', `spawn error: ${e.message}`); });
-    child.on('close', (code) => {
+    whenGone(child, (code, e) => {
+      if (e) this.stderr += ` ${e.message}`;
+      if (this.leaving === child) {
+        this.leaving = null;
+        this.emit('event', { kind: 'state', state: this.state });
+        this.pump();
+        return;
+      }
       if (this.proc !== child) return;
       this.proc = null;
       const wasBusy = !!this.current;
@@ -173,6 +182,10 @@ class Mentor extends EventEmitter {
     this.state = 'idle';
     this.emit('event', { kind: 'state', state: 'idle' });
     setImmediate(() => this.pump());
+  }
+
+  launch(exe, args) {
+    return spawn(exe, args, { cwd: ROOT, windowsHide: true, env: { ...process.env, FORGE: '1', FORGE_URL: `http://127.0.0.1:${process.env.FORGE_PORT || loadConfig().port}` } });
   }
 
   onData(chunk) {
@@ -280,20 +293,24 @@ class Mentor extends EventEmitter {
     if (!this.proc) return false;
     if (this.current) return false;
     log('mentor', `releasing claude process (${reason})`);
-    try { this.proc.stdin.end(); } catch { /* ignore */ }
-    const p = this.proc;
-    setTimeout(() => { if (this.proc === p) this.kill(); }, 8000);
+    const p = this.letGo();
+    try { p.stdin.end(); } catch { /* ignore */ }
+    setTimeout(() => killTree(p), 8000).unref();
     return true;
   }
 
-  kill() {
+  /** From here on messages wait until the old process is gone; then a new one resumes the session. */
+  letGo() {
     const p = this.proc;
-    if (!p) return;
-    if (process.platform === 'win32' && p.pid) {
-      try { spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }); } catch { /* ignore */ }
-    } else {
-      try { p.kill('SIGKILL'); } catch { /* ignore */ }
-    }
+    this.proc = null;
+    this.leaving = p;
+    this.state = 'stopped';
+    setTimeout(() => { if (this.leaving === p) { this.leaving = null; this.pump(); } }, 15000).unref(); // it refuses to end: go on without it
+    return p;
+  }
+
+  kill() {
+    if (this.proc) killTree(this.letGo());
   }
 }
 

@@ -1,11 +1,11 @@
 // Mission check runners: files, pytest/vitest checkpoint suites, commands, git, grep, mentor, manual.
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as git from './git.js';
 import { venvPython } from './venv.js';
+import { run as runProcess } from './proc.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { curriculumDir } from './config.js';
@@ -16,33 +16,10 @@ export function findVenvPython(repo) {
   return v ? { python: v.python, venv: v.dir } : { python: process.env.FORGE_PYTHON || 'python', venv: false };
 }
 
-/** Spawn a process and collect output (no shell). */
-export function run(cmd, args, { cwd, env, timeoutMs = 300000, shell = false } = {}) {
-  return new Promise((resolve) => {
-    let out = '';
-    let timedOut = false;
-    let child;
-    try {
-      child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, shell });
-    } catch (e) {
-      resolve({ code: -1, out: `failed to start ${cmd}: ${e.message}`, timedOut: false });
-      return;
-    }
-    const timer = setTimeout(() => { timedOut = true; killTree(child); }, timeoutMs);
-    child.stdout?.on('data', (d) => { out += d.toString('utf8'); if (out.length > 400000) out = out.slice(-200000); });
-    child.stderr?.on('data', (d) => { out += d.toString('utf8'); if (out.length > 400000) out = out.slice(-200000); });
-    child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, out: out + `\n${e.message}`, timedOut }); });
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code: code ?? -1, out, timedOut }); });
-  });
-}
-
-export function killTree(child) {
-  if (!child || child.exitCode !== null) return;
-  if (process.platform === 'win32' && child.pid) {
-    try { spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }); } catch { /* ignore */ }
-  } else {
-    try { child.kill('SIGKILL'); } catch { /* ignore */ }
-  }
+/** Run a program for a check: output of both streams in order, the last 200,000 characters. */
+export async function run(cmd, args, { cwd, env, timeoutMs = 300000, shell = false } = {}) {
+  const r = await runProcess(cmd, args, { cwd, env, timeoutMs, shell, both: true, keep: 200000 });
+  return { code: r.code, out: r.error ? `${r.out}\nfailed to start ${cmd}: ${r.error}` : r.out, timedOut: r.timedOut };
 }
 
 function parseJunit(xml) {

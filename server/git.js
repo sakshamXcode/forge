@@ -1,23 +1,17 @@
 // Small git helpers used by checks, the Build page and the nightly sync.
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { excludeVenvs } from './venv.js';
+import { run } from './proc.js';
 
-export function git(repo, args, { timeoutMs = 120000, env } = {}) {
-  return new Promise((resolve) => {
-    let out = '';
-    let err = '';
-    const child = spawn('git', args, {
-      cwd: repo, windowsHide: true,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', LC_ALL: 'C.UTF-8', ...env },
-    });
-    const timer = setTimeout(() => { try { child.kill(); } catch { /* */ } }, timeoutMs);
-    child.stdout.on('data', (d) => { out += d.toString('utf8'); });
-    child.stderr.on('data', (d) => { err += d.toString('utf8'); });
-    child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, out, err: err + e.message }); });
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code, out: out.trim(), err: err.trim() }); });
-  });
+// core.fsync=all: git normally leaves new objects in the write cache, and a power cut then leaves a commit full of zeros
+const QUIET = { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', LC_ALL: 'C.UTF-8', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fsync', GIT_CONFIG_VALUE_0: 'all' };
+
+export async function git(repo, args, { timeoutMs = 120000, env } = {}) {
+  const r = await run('git', args, { cwd: repo, timeoutMs, keep: 4_000_000, finish: true, env: { ...QUIET, ...env } });
+  const note = r.timedOut ? `git ${args[0]} took longer than ${Math.round(timeoutMs / 1000)} s and was stopped` : r.error || '';
+  return { code: r.timedOut ? -1 : r.code, out: r.out.trim(), err: [r.err.trim(), note].filter(Boolean).join('\n') };
 }
 
 export const isRepo = (repo) => fs.existsSync(path.join(repo, '.git'));
@@ -95,16 +89,48 @@ export async function branchMatches(repo, pattern) {
   return r.code === 0 && r.out.split('\n').some((b) => re.test(b));
 }
 
-/** Stage everything, commit if needed, push. Returns a log of what happened. */
-export async function commitAndPush(repo, message) {
+const turns = new Map(); // repo -> the job that is using it
+/** One commit job at a time per repository: two at once (a double click, or the nightly sync during a push) fail on git's own lock. */
+export function inTurn(repo, job) {
+  const mine = (turns.get(repo) || Promise.resolve()).then(job);
+  const done = mine.catch(() => {});
+  turns.set(repo, done);
+  done.then(() => { if (turns.get(repo) === done) turns.delete(repo); });
+  return mine;
+}
+
+/** A power cut in the middle of a commit leaves .git/index.lock behind and every later commit fails. A lock older than the last start of this PC has no owner. */
+export function clearStaleLocks(repo) {
+  const boot = Date.now() - os.uptime() * 1000 - 5000;
+  const gone = [];
+  const look = (rel, depth) => {
+    let list = [];
+    try { list = fs.readdirSync(path.join(repo, '.git', rel), { withFileTypes: true }); } catch { return; }
+    for (const e of list) {
+      const p = path.posix.join(rel, e.name);
+      if (e.isDirectory()) { if (depth > 0 && (rel || e.name === 'refs')) look(p, depth - 1); } else if (e.name.endsWith('.lock')) {
+        const f = path.join(repo, '.git', p);
+        try { if (fs.statSync(f).mtimeMs < boot) { fs.rmSync(f); gone.push(p); } } catch { /* in use after all */ }
+      }
+    }
+  };
+  look('', 5);
+  return gone;
+}
+
+/** Stage everything, commit if needed, push. Returns a log of what happened. date: when the work was done, if that was not now. */
+export const commitAndPush = (repo, message, opts) => inTurn(repo, () => commitAndPushNow(repo, message, opts));
+async function commitAndPushNow(repo, message, { date } = {}) {
   const log = [];
+  const stale = clearStaleLocks(repo);
+  if (stale.length) log.push(`removed ${stale.join(', ')} left by a power cut`);
   const kept = excludeVenvs(repo);
   if (kept.length) log.push(`left out virtual environment ${kept.join(', ')}`);
   const add = await git(repo, ['add', '-A']);
   log.push(`git add -A -> ${add.code}`);
   const staged = await git(repo, ['diff', '--cached', '--quiet']);
   if (staged.code === 1) {
-    const c = await git(repo, ['commit', '-m', message]);
+    const c = await git(repo, ['commit', '-m', message], date ? { env: { GIT_AUTHOR_DATE: date.toISOString(), GIT_COMMITTER_DATE: date.toISOString() } } : {});
     log.push(`git commit -> ${c.code} ${c.out.split('\n')[0] || c.err}`);
     if (c.code !== 0) return { ok: false, log, error: c.err || c.out };
   } else {

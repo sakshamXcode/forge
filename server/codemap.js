@@ -2,20 +2,20 @@
 // how the code fits together (and which files today's mission touches).
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { loadConfig } from './config.js';
 import { getDay } from './curriculum.js';
 import * as P from './progress.js';
 import { venvDirs } from './venv.js';
+import { git } from './git.js';
 
 const EXT = /\.(py|ts|tsx|js|jsx|mjs)$/;
 const SKIP = /(^|\/)(node_modules|\.venv|venv|dist|build|\.next|__pycache__|coverage|src\/__forge__)\//;
 const MAX_FILES = 700;
 const MAX_BYTES = 400_000;
 
-function listFiles(repo) {
-  const r = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: repo, encoding: 'utf8', windowsHide: true, timeout: 20000 });
-  if (r.status === 0) return r.stdout.split('\n').filter(Boolean).map((f) => f.replace(/\\/g, '/'));
+async function listFiles(repo) {
+  const r = await git(repo, ['-c', 'core.quotepath=off', 'ls-files', '--cached', '--others', '--exclude-standard'], { timeoutMs: 20000 });
+  if (r.code === 0) return r.out.split('\n').filter(Boolean).map((f) => f.replace(/\\/g, '/'));
   const out = [];
   const walk = (d, rel = '') => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = rel ? `${rel}/${e.name}` : e.name; if (e.isDirectory()) { if (!SKIP.test(`${p}/`) && !e.name.startsWith('.')) walk(path.join(d, e.name), p); } else out.push(p); } };
   walk(repo);
@@ -43,11 +43,26 @@ function symbolsOf(src, kind) {
   return out;
 }
 
+/** File texts, a few at a time, so that a big project never holds up the rest of Forge. */
+async function readAll(repo, files) {
+  const text = new Map();
+  const next = files.values();
+  const reader = async () => { for (const f of next) { try { const p = path.join(repo, f); if ((await fs.promises.stat(p)).size <= MAX_BYTES) text.set(f, await fs.promises.readFile(p, 'utf8')); } catch { /* unreadable */ } } };
+  await Promise.all(Array.from({ length: 8 }, reader));
+  return text;
+}
+
+let scanning = null;
+/** One scan at a time: a second window asking meanwhile gets the same answer. */
 export function scan() {
+  scanning ||= scanNow().finally(() => { scanning = null; });
+  return scanning;
+}
+async function scanNow() {
   const repo = loadConfig().repo;
   if (!repo || !fs.existsSync(repo)) return { repo, nodes: [], missing: true };
   const venvs = venvDirs(repo).map((d) => `${d}/`);
-  const files = listFiles(repo).filter((f) => EXT.test(f) && !SKIP.test(f) && !venvs.some((v) => f.startsWith(v))).slice(0, MAX_FILES);
+  const files = (await listFiles(repo)).filter((f) => EXT.test(f) && !SKIP.test(f) && !venvs.some((v) => f.startsWith(v))).slice(0, MAX_FILES);
   const set = new Set(files);
   // python module index: every dotted suffix of a .py path ("backend.stackscout.text", "stackscout.text", ...)
   const pyIndex = new Map();
@@ -80,9 +95,9 @@ export function scan() {
     const text = `${d?.mission?.contracts_md || ''}\n${(d?.mission?.checks || []).flatMap((c) => c.paths || []).join('\n')}`;
     for (const m of text.matchAll(/[\w./-]+\.(?:py|tsx?|jsx?|mjs)/g)) for (const f of files) if (f.endsWith(m[0].replace(/^\.?\//, ''))) mission.add(f);
   } catch { /* no day */ }
+  const text = await readAll(repo, files);
   const nodes = files.map((f) => {
-    let src = '';
-    try { const st = fs.statSync(path.join(repo, f)); if (st.size <= MAX_BYTES) src = fs.readFileSync(path.join(repo, f), 'utf8'); } catch { /* unreadable */ }
+    const src = text.get(f) || '';
     const kind = f.endsWith('.py') ? 'py' : 'ts';
     const imports = new Set();
     if (kind === 'py') {
@@ -109,10 +124,10 @@ export function scan() {
   return { repo, nodes, day: P.currentDay(), stats: { files: nodes.length, edges: nodes.reduce((a, n) => a + n.imports.length, 0), lines: nodes.reduce((a, n) => a + n.lines, 0) } };
 }
 
-export function fileContent(rel) {
+export async function fileContent(rel) {
   const repo = loadConfig().repo;
-  const files = new Set(listFiles(repo));
+  const files = new Set(await listFiles(repo));
   if (!files.has(rel)) throw Object.assign(new Error('not a file in the project repo'), { status: 404 });
-  const s = fs.readFileSync(path.join(repo, rel), 'utf8');
+  const s = await fs.promises.readFile(path.join(repo, rel), 'utf8');
   return { path: rel, content: s.length > 120_000 ? `${s.slice(0, 120_000)}\n… (truncated)` : s };
 }
