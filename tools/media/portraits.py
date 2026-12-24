@@ -129,6 +129,12 @@ def main():
             k = HEAD / hh
             f = crisp(fore[t:, l:r], k)
             m = np.clip(cv2.resize(a[t:, l:r], f.shape[1::-1], interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC), 0, 1)
+            fade = np.linspace(0, 1, max(8, int(f.shape[1] * .13)), dtype=np.float32)
+            fade = fade * fade * (3 - 2 * fade)
+            if l == 0 and (a[:, 0] > .5).mean() > .04:  # the photo cuts the body off here: let it melt away instead of ending in a straight line
+                m[:, :len(fade)] *= fade
+            if r >= a.shape[1] and (a[:, -1] > .5).mean() > .04:
+                m[:, -len(fade):] *= fade[::-1]
             Image.fromarray(np.dstack([f, (m * 255).astype(np.uint8)])).save(OUT / f"{p['id']}-cut.webp", quality=90, method=6)
             cuts[p["id"]] = {"w": f.shape[1], "h": f.shape[0], "x": round((cx - l) * k), "y": round((top - t) * k)}
         print(p["id"], cuts.get(p["id"], ""), flush=True)
