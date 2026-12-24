@@ -28,7 +28,7 @@ if (data.missing || !data.nodes.length) {
   const plan = await api.get(`/api/day/${s.currentDay}`).catch(() => null);
   const files = [...new Set((plan?.day?.mission?.checks || []).flatMap((c) => c.paths || (c.path ? [c.path] : [])))].slice(0, 6);
   app.innerHTML = `${pageHead({ eyebrow: 'Code Map', title: 'How your code fits together', line: 'Every file you write appears here, with what it uses and what uses it.', name: 'Code Map', ctl: '<a class="btn primary" href="/build">Open today\u2019s mission</a>' })}
-    <div class="card" style="max-width:var(--read)"><h3>Your map starts with today\u2019s mission</h3>
+    <div class="card empty-map" style="max-width:var(--read)"><h3>Your map starts with today\u2019s mission</h3>
     <p class="muted">There is no code in <code>${esc(data.repo || 'your project')}</code> yet. ${files.length ? 'These files come first:' : 'The first file you add shows up here.'}</p>
     ${files.length ? `<div class="ghosts">${files.map((f) => `<span>${esc(f.split('/').at(-1))}<small>${esc(f)}</small></span>`).join('')}</div>` : ''}
     <p style="margin:0">Arrows will point from a file to what it uses, and the Mentor can explain any file from here.</p></div>`;

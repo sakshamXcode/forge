@@ -162,6 +162,7 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 24px; height:
 main { position: relative; margin-left: var(--x); width: var(--col); padding: 84px 0 96px; } body.immersive main { width: auto; padding: 0; }
 
 html:has(.stage) .pagehead::before { width: 100%; }
+:root[data-theme="dark"] .wall button { background: var(--card); color: var(--ink); } :root[data-theme="dark"] .ghostbars .gb i { opacity: .16; }
 
 /* ---------------- the page header: one anatomy everywhere ---------------- */
 .phero { position: relative; height: 208px; margin-bottom: var(--gap); padding: 0 400px 0 32px; border: 1px solid var(--line); border-radius: var(--r-card); background: linear-gradient(90deg, var(--card) 38%, rgba(255, 255, 255, .72)), url("/img/marble.webp") right center / 900px; background-color: var(--card); box-shadow: var(--sh-1); }
@@ -333,7 +334,8 @@ html.fuel-open :is(.sidebar, main, .pagehead, .mb) { visibility: hidden; }
 @keyframes blink { 50% { opacity: .3; } } @keyframes dots { 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } } @keyframes grow { from { transform: scaleY(0); } } @keyframes fill { to { transform: scaleY(0); } } @keyframes burns { from { scale: 1.08; } }
 @keyframes spot { 0% { opacity: 0; transform: scale(1.06); } 8%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } } @keyframes sweep { 0% { clip-path: polygon(-30% 0, -30% 0, -60% 100%, -60% 100%); } 45% { clip-path: polygon(-10% 0, 90% 0, 60% 100%, -40% 100%); } 100% { clip-path: polygon(130% 0, 130% 0, 105% 100%, 105% 100%); } }
 
-html.away .mb-orb i, html.away .skeleton { animation-play-state: paused; } /* you are working in another window */
+main > * { animation: appear .18s ease-out backwards; } main:empty { min-height: 100vh; } /* a page arrives in place of the one before; the scrollbar does not jump */
+html.away .mb-orb i, html.away .bub.typing i, html.away .skeleton { animation-play-state: paused; } /* you are working in another window */
 
 /* ---------------- smaller windows ---------------- */
 @media (max-width: 1700px) {
