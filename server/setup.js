@@ -25,6 +25,16 @@ export function migrate() {
   if (fs.existsSync(statePath('profile.md'))) save({ complete: true, migrated: true, data: {}, recs: [], run: { status: 'done', steps: [] } });
 }
 
+/** Forge was stopped while it built a programme: say so and offer "Try again" instead of a progress bar that never moves. */
+export function recover() {
+  const s = load();
+  if (s.run?.status !== 'running') return;
+  s.run.status = 'failed';
+  s.run.error = 'Forge or this PC was switched off while the programme was being built. Press "Try again": finished steps are kept.';
+  for (const x of s.run.steps || []) if (x.status === 'running') { x.status = 'failed'; x.detail = 'cut off'; }
+  save(s);
+}
+
 export const isComplete = () => !!load().complete;
 
 let gitName; // asked once: the set-up page polls this view every few seconds

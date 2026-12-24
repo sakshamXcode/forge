@@ -12,7 +12,7 @@ import * as J from './jobs.js';
 import * as git from './git.js';
 import { notify, history as notifyHistory, telegram } from './notify/index.js';
 import { mentor } from './ai/mentor.js';
-import { startScheduler, tick, lastTick } from './scheduler.js';
+import { startScheduler, stopScheduler, tick, lastTick } from './scheduler.js';
 import { log, recent as recentLogs } from './log.js';
 import * as CG from './contentgen.js';
 import * as SETUP from './setup.js';
@@ -26,7 +26,8 @@ import * as FOCUS from './focus.js';
 import * as KIT from './learnkit.js';
 import { usageGuard } from './guard.js';
 import { insights } from './insights.js';
-import { backupState } from './store.js';
+import { backupState, sweepTemp, incidents, onIncident } from './store.js';
+import { stopAll } from './proc.js';
 
 const VERSION = '1.0.0';
 const STARTED = Date.now();
@@ -134,6 +135,7 @@ function stateVM() {
     photos: KIT.photos(),
     guard: usageGuard(),
     lastTick,
+    repaired: incidents.slice(-5), // damaged files that were restored since Forge started: {file, at, from}
     phase: roadmap().phases.find((p) => p.weeks.includes(day?.week)) || null,
   };
 }
@@ -209,7 +211,7 @@ route('POST', '/api/assess/try', async (_, b) => A.tryCode(String(b.qid), String
 route('GET', '/api/warmup', () => ({ questions: A.warmup() }));
 route('POST', '/api/warmup', async (_, b) => A.warmupAnswer(String(b.qid), b.answer));
 
-route('POST', '/api/timer', (_, b) => P.timer(b.action === 'start' ? 'start' : 'stop'));
+route('POST', '/api/timer', (_, b) => { const t = P.timer(b.action === 'start' ? 'start' : 'stop'); FOCUS.watch(); return t; });
 
 route('GET', '/api/git', async () => B.repoStatus());
 route('POST', '/api/git/sync', async (_, b) => {
@@ -331,6 +333,7 @@ FOCUS.setOnDone(({ minutes, label }) => {
   notify({ title: 'Focus session done', text: `${minutes} minutes${label ? ` on ${label}` : ''}. Stand up, drink water, look far away.`, level: 'info' }).catch(() => {});
   broadcast({ kind: 'focus', focus: FOCUS.status(), done: { minutes, label } });
 });
+FOCUS.setOnCut(() => { log('focus', 'the clock stopped at the last sign of life (power cut or sleep)'); broadcast({ kind: 'focus', focus: FOCUS.status() }); });
 route('GET', '/api/notes/:day', ({ day }) => KIT.notesFor(Number(day)));
 route('POST', '/api/notes/:day', ({ day }, b) => KIT.saveNote(Number(day), b.lesson, b.text));
 route('POST', '/api/run', async (_, b) => KIT.runSnippet(b || {}));
@@ -471,14 +474,30 @@ P.events.on('day_completed', (ev) => {
   log('day', `day ${ev.day} completed`);
 });
 
-function shutdown(code = 0) {
+let stopping = false;
+/** Stop in order: no new work, let Claude finish the answer that asked for this restart, close the pages, end every program, then go. */
+async function shutdown(code = 0) {
+  if (stopping) return;
+  stopping = true;
   log('server', `shutting down (${code})`);
-  try { mentor.release('shutdown'); mentor.kill(); } catch { /* ignore */ }
-  server.close();
-  setTimeout(() => process.exit(code), 500);
+  const hard = setTimeout(() => process.exit(code), 40000); // whatever happens, the launcher gets its answer
+  hard.unref();
+  try {
+    stopScheduler();
+    if (code === 75) for (let i = 0; i < 80 && mentor.status().busy; i++) await sleep(250);
+    server.close();
+    for (const res of sseClients) res.end();
+    try { mentor.release('shutdown'); mentor.kill(); } catch { /* ignore */ }
+    const left = await stopAll(8000);
+    if (left) log('server', `${left} program(s) did not end in time`);
+    server.closeAllConnections();
+  } catch (e) { log('server', `shutdown: ${e.message}`); }
+  process.exit(code);
 }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
+process.on('SIGHUP', () => shutdown(0)); // Windows: the console window was closed or the user signs out
 process.on('uncaughtException', (e) => { log('server', `uncaught: ${e.stack || e.message}`); });
 process.on('unhandledRejection', (e) => { log('server', `unhandled rejection: ${e?.stack || e}`); });
 
@@ -486,13 +505,23 @@ server.on('error', (e) => {
   log('server', `listen error: ${e.message}`);
   if (e.code === 'EADDRINUSE') { console.error(`Port ${PORT} is busy - is Forge already running?`); process.exit(3); }
 });
-SETUP.migrate();
-FOCUS.restore();
+const tellIncident = (x) => {
+  log('state', `${x.file} was damaged; ${x.from ? `restored ${x.from}` : 'no good copy was found, the damaged file is kept next to it'}`);
+  if (/^(progress|notes|config|focus|scheduler)\.json$/.test(x.file)) notify({ title: x.from ? 'Forge repaired a file' : 'Forge: a file was lost', text: `${x.file} was damaged, probably by a power cut. ${x.from ? `Forge went back to ${x.from}.` : 'There was no good copy. The damaged file is kept in state/.'}`, level: x.from ? 'info' : 'alert' }).catch(() => {});
+};
 const backupToday = () => { try { if (backupState(STATE, S.programDate())) log('state', 'daily backup saved'); } catch (e) { log('state', `backup failed: ${e.message}`); } };
-backupToday();
-setInterval(backupToday, 3600000);
-if (migrateSecrets()) log('config', 'moved the Telegram token from config.json to secrets.json');
+// Only the process that owns the port may repair and change state: a second copy started by mistake stops at "listen" and touches nothing.
 server.listen(PORT, '127.0.0.1', () => {
+  for (const [what, job] of Object.entries({
+    'damaged files': () => onIncident(tellIncident),
+    'temporary files': () => sweepTemp(STATE),
+    'set-up': () => { SETUP.migrate(); SETUP.recover(); },
+    secrets: () => { if (migrateSecrets()) log('config', 'moved the Telegram token from config.json to secrets.json'); },
+    focus: () => FOCUS.restore(),
+    reviews: () => J.recoverReviews(),
+    backup: backupToday,
+  })) { try { job(); } catch (e) { log('server', `start-up, ${what}: ${e.stack || e.message}`); } }
+  setInterval(backupToday, 3600000);
   log('server', `Forge ${VERSION} listening on http://127.0.0.1:${PORT} (pid ${process.pid})`);
   console.log(`Forge listening on http://127.0.0.1:${PORT}`);
   if (!process.env.FORGE_NO_SCHEDULER) startScheduler();
