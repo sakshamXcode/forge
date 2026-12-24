@@ -78,8 +78,7 @@ const VENDOR = {
   '/vendor/hljs.css': path.join(PUBLIC, 'hljs-dark.css'),
   '/vendor/hljs-light.css': path.join(PUBLIC, 'hljs-light.css'),
   '/fonts/cinzel.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'cinzel', 'files', 'cinzel-latin-wght-normal.woff2'),
-  '/fonts/orbitron.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'orbitron', 'files', 'orbitron-latin-wght-normal.woff2'),
-  '/fonts/inter.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2'),
+  '/fonts/inter.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-opsz-normal.woff2'),
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
   '/fonts/jbmono-600.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-600-normal.woff2'),
 };
