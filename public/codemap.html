@@ -13,22 +13,25 @@
 <body>
 <main id="app"></main>
 <script type="module">
-import { page, esc, toast, highlight } from '/app.js';
+import { page, esc, highlight, pageHead, count } from '/app.js';
 
 const { api, renderNav, onPage } = page();
-await renderNav('/codemap');
+const s = await renderNav('/codemap');
 const app = document.getElementById('app');
 const data = await api.get('/api/codemap');
-const COLORS = { py: 'var(--text)', ts: 'var(--accent)', test: 'var(--faint)', mission: 'var(--accent)' };
+const COLORS = { py: 'var(--ink)', ts: 'var(--gold-4)', test: 'var(--line-ctl)', mission: 'var(--gold-ink)' };
 let filter = 'app';
 let selected = null;
 let query = '';
 
 if (data.missing || !data.nodes.length) {
-  app.innerHTML = `<div class="card hero" style="text-align:center;padding:56px 24px">
-    <div class="eyebrow">Code Map</div><h1>Your code map appears as you build</h1>
-    <p class="muted" style="max-width:560px;margin:8px auto 18px">Every file you add to <span class="mono">${esc(data.repo || 'your project')}</span> shows up here with its functions and the files it imports, so you can see how data flows through the product. Today's mission files are highlighted.</p>
-    <a class="btn primary" href="/build">Open today's mission →</a></div>`;
+  const plan = await api.get(`/api/day/${s.currentDay}`).catch(() => null);
+  const files = [...new Set((plan?.day?.mission?.checks || []).flatMap((c) => c.paths || (c.path ? [c.path] : [])))].slice(0, 6);
+  app.innerHTML = `${pageHead({ eyebrow: 'Code Map', title: 'How your code fits together', line: 'Every file you write appears here, with what it uses and what uses it.', name: 'Code Map', ctl: '<a class="btn primary" href="/build">Open today\u2019s mission</a>' })}
+    <div class="card" style="max-width:var(--read)"><h3>Your map starts with today\u2019s mission</h3>
+    <p class="muted">There is no code in <code>${esc(data.repo || 'your project')}</code> yet. ${files.length ? 'These files come first:' : 'The first file you add shows up here.'}</p>
+    ${files.length ? `<div class="ghosts">${files.map((f) => `<span>${esc(f.split('/').at(-1))}<small>${esc(f)}</small></span>`).join('')}</div>` : ''}
+    <p style="margin:0">Arrows will point from a file to what it uses, and the Mentor can explain any file from here.</p></div>`;
   await new Promise(() => {}); // nothing to draw yet: the rest of this script never runs
 }
 
@@ -36,17 +39,14 @@ const byId = new Map(data.nodes.map((n) => [n.id, n]));
 const visible = () => data.nodes.filter((n) => (filter === 'all' || (filter === 'app' ? !n.test : n.test)) && (!query || n.id.toLowerCase().includes(query)));
 
 app.innerHTML = `
-  <div class="row between phero" style="margin-bottom:14px">
-    <div><div class="eyebrow">Code Map · day ${data.day}</div><h1 style="margin:2px 0">How your code fits together</h1>
-      <div class="muted small">${data.stats.files} files · ${data.stats.edges} import links · ${data.stats.lines.toLocaleString()} lines · arrows point from a file to what it uses</div></div>
-    <div class="row"><input id="q" placeholder="Filter files…" style="width:200px"><div class="seg" id="seg"><button data-f="app" class="on">App</button><button data-f="test">Tests</button><button data-f="all">All</button></div></div>
-  </div>
-  <div class="legend over" style="margin-bottom:10px"><span><i style="background:${COLORS.py}"></i>Python</span><span><i style="background:${COLORS.ts}"></i>TypeScript / JS</span><span><i style="background:${COLORS.test}"></i>Test</span><span><i style="border:1.5px dashed ${COLORS.mission}"></i>Today's mission</span><span class="faint">scroll to zoom · drag to pan · click a file</span></div>
+  ${pageHead({ eyebrow: `Code Map. Day ${data.day}`, title: 'How your code fits together', line: `${count(data.stats.files, 'file')}, ${count(data.stats.edges, 'link')}, ${data.stats.lines.toLocaleString('en-IN')} lines. Arrows point from a file to what it uses.`, name: 'Code Map',
+    ctl: '<div class="seg" id="seg"><button data-f="app" class="on">App</button><button data-f="test">Tests</button><button data-f="all">All</button></div><input id="q" type="search" placeholder="Find a file" style="width:200px">' })}
+  <div class="legend" style="margin-bottom:12px"><span><i style="background:${COLORS.py}"></i>Python</span><span><i style="background:${COLORS.ts}"></i>TypeScript and JavaScript</span><span><i style="background:${COLORS.test}"></i>Test</span><span><i style="border:1.5px dashed ${COLORS.mission}"></i>Today\u2019s mission</span><span>Scroll to zoom, drag to move, click a file</span></div>
   <div class="cmap">
     <div class="pane tree" id="tree"></div>
     <div class="pane" style="position:relative"><svg class="graph" id="g"><g id="vp"></g></svg>
-      <div class="row" style="position:absolute;right:10px;bottom:10px;gap:6px"><button class="btn sm" id="zin">+</button><button class="btn sm" id="zout">−</button><button class="btn sm" id="fit">Fit</button></div></div>
-    <div class="pane" id="detail" style="padding:16px"><div class="muted small">Select a file to see what it defines, what it uses and who uses it.</div></div>
+      <div class="row" style="position:absolute;right:10px;bottom:10px;gap:6px"><button class="btn sm" id="zin" aria-label="Closer">+</button><button class="btn sm" id="zout" aria-label="Further away">\u2212</button><button class="btn sm" id="fit">Fit</button></div></div>
+    <div class="pane" id="detail" style="padding:20px"><div class="muted">Click a file to see what it defines, what it uses and who uses it.</div></div>
   </div>`;
 
 const svg = document.getElementById('g');
@@ -116,11 +116,11 @@ function draw() {
     const c = n.test ? COLORS.test : COLORS[n.kind];
     return `<g class="node ${n.id === selected ? 'on' : ''} ${nb && !nb.has(n.id) ? 'dim' : ''} ${n.mission ? 'mission' : ''}" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})" style="cursor:pointer">
       <rect width="${p.w}" height="30"/><circle cx="12" cy="15" r="4" style="fill:${c}"/><text x="22" y="19">${esc(n.name)}</text>
-      <title>${esc(n.id)} · ${n.lines} lines · ${n.symbols.length} symbols</title></g>`;
+      <title>${esc(n.id)}, ${count(n.lines, 'line')}</title></g>`;
   }).join('');
-  const lbl = pos.lonelyTop != null ? `<text x="0" y="${pos.lonelyTop - 18}" style="fill:var(--faint);font:700 11px Inter;letter-spacing:.08em">NOT CONNECTED YET</text>` : '';
-  vp.innerHTML = `<defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:rgba(var(--fg-rgb),.3)"/></marker>
-    <marker id="arrh" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--accent)"/></marker></defs>${lbl}${edges}${boxes}`;
+  const lbl = pos.lonelyTop != null ? `<text x="0" y="${pos.lonelyTop - 18}" style="fill:var(--ink-3);font:600 13px Inter">Not connected yet</text>` : '';
+  vp.innerHTML = `<defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--line-ctl)"/></marker>
+    <marker id="arrh" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--gold-ink)"/></marker></defs>${lbl}${edges}${boxes}`;
   vp.querySelectorAll('.node').forEach((g) => { g.onclick = (e) => { e.stopPropagation(); select(g.dataset.id); }; });
   drawTree(nodes);
 }
@@ -128,7 +128,7 @@ function draw() {
 function drawTree(nodes) {
   const dirs = new Map();
   for (const n of nodes) { if (!dirs.has(n.dir)) dirs.set(n.dir, []); dirs.get(n.dir).push(n); }
-  document.getElementById('tree').innerHTML = [...dirs.entries()].sort().map(([d, list]) => `<div class="dir">${esc(d === '.' ? '/' : d)}</div>${list.sort((a, b) => a.name.localeCompare(b.name)).map((n) => `<div class="f ${n.id === selected ? 'on' : ''}" data-id="${esc(n.id)}"><span class="dot" style="background:${n.test ? COLORS.test : COLORS[n.kind]}"></span>${esc(n.name)}${n.mission ? ' <span class="pill warn plain" style="padding:0 6px;font-size:.62rem">today</span>' : ''}</div>`).join('')}`).join('');
+  document.getElementById('tree').innerHTML = [...dirs.entries()].sort().map(([d, list]) => `<div class="dir">${esc(d === '.' ? '/' : d)}</div>${list.sort((a, b) => a.name.localeCompare(b.name)).map((n) => `<div class="f ${n.id === selected ? 'on' : ''}" data-id="${esc(n.id)}"><span class="dot" style="background:${n.test ? COLORS.test : COLORS[n.kind]}"></span>${esc(n.name)}${n.mission ? ' <span class="track" style="height:20px;margin-left:auto">today</span>' : ''}</div>`).join('')}`).join('');
   document.querySelectorAll('#tree .f').forEach((el) => { el.onclick = () => select(el.dataset.id); });
 }
 
@@ -140,21 +140,21 @@ async function select(id) {
   const link = (x) => `<a href="#" data-go="${esc(x)}" class="mono small">${esc(x)}</a>`;
   const groups = {};
   for (const s of n.symbols) (groups[s.type] ||= []).push(s);
-  det.innerHTML = `<div class="row" style="gap:6px"><span class="track ${n.test ? 'career' : n.kind === 'py' ? 'python' : 'react'}">${n.test ? 'test' : n.kind === 'py' ? 'python' : 'ts / js'}</span>${n.mission ? '<span class="pill warn plain">in today\'s mission</span>' : ''}</div>
-    <h3 class="mono" style="margin:10px 0 2px;font-size:.95rem">${esc(n.name)}</h3><div class="faint tiny mono">${esc(n.id)} · ${n.lines} lines</div>
-    <div class="row" style="margin:12px 0"><a class="btn sm primary" href="/admin?ask=${encodeURIComponent(`Explain ${n.id} in my project: what it does, how data flows into and out of it (who calls it, what it calls), and one thing I could improve. Keep it short.`)}">Explain this file</a>
-      <a class="btn sm" href="vscode://file/${encodeURI(`${data.repo.replace(/\\/g, '/')}/${n.id}`)}">Open in VS Code</a></div>
-    ${Object.entries(groups).map(([t, list]) => `<div class="nav-label" style="padding-left:0">${t}s</div>${list.map((s) => `<div class="small mono" style="padding:2px 0"><a href="#" data-line="${s.line}">${esc(s.name)}</a> <span class="faint">:${s.line}</span></div>`).join('')}`).join('') || '<div class="faint small">No top-level symbols found.</div>'}
-    <div class="nav-label" style="padding-left:0">Uses (${n.imports.length})</div>${n.imports.map(link).join('<br>') || '<span class="faint small">nothing local</span>'}
-    <div class="nav-label" style="padding-left:0">Used by (${n.importedBy.length})</div>${n.importedBy.map(link).join('<br>') || '<span class="faint small">nobody yet</span>'}
-    <div class="nav-label" style="padding-left:0">Source</div><div class="md"><pre style="max-height:420px"><code class="language-${n.kind === 'py' ? 'python' : 'typescript'}">loading…</code></pre></div>`;
+  det.innerHTML = `<div class="row" style="gap:6px"><span class="track">${n.test ? 'Test' : n.kind === 'py' ? 'Python' : 'TypeScript'}</span>${n.mission ? '<span class="track">Today\u2019s mission</span>' : ''}</div>
+    <h3 class="mono" style="margin:12px 0 2px">${esc(n.name)}</h3><div class="muted tiny">${esc(n.id)}, ${count(n.lines, 'line')}</div>
+    <div class="row" style="margin:12px 0"><a class="btn primary" href="/admin?ask=${encodeURIComponent(`Explain ${n.id} in my project: what it does, how data flows into and out of it (who calls it, what it calls), and one thing I could improve. Keep it short.`)}">Explain this file</a>
+      <a class="btn" href="vscode://file/${encodeURI(`${data.repo.replace(/\\/g, '/')}/${n.id}`)}">Open in VS Code</a></div>
+    ${Object.entries(groups).map(([t, list]) => `<div class="nav-label">${t[0].toUpperCase()}${t.slice(1)}s</div>${list.map((s) => `<div class="small mono" style="padding:2px 0"><a href="#" data-line="${s.line}">${esc(s.name)}</a> <span class="muted">${s.line}</span></div>`).join('')}`).join('') || '<div class="muted small">Nothing defined at the top level.</div>'}
+    <div class="nav-label">Uses (${n.imports.length})</div>${n.imports.map(link).join('<br>') || '<span class="muted small">nothing of yours</span>'}
+    <div class="nav-label">Used by (${n.importedBy.length})</div>${n.importedBy.map(link).join('<br>') || '<span class="muted small">nothing yet</span>'}
+    <div class="nav-label">Source</div><div class="md"><pre style="max-height:420px"><code class="language-${n.kind === 'py' ? 'python' : 'typescript'}">Loading</code></pre></div>`;
   det.querySelectorAll('[data-go]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); select(a.dataset.go); }; });
   try {
     const f = await api.get(`/api/codemap/file?path=${encodeURIComponent(id)}`);
     const code = det.querySelector('pre code');
     code.textContent = f.content;
     highlight(det);
-    det.querySelectorAll('[data-line]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); const pre = det.querySelector('pre'); pre.scrollTop = (Number(a.dataset.line) - 3) * 20.5; }; });
+    det.querySelectorAll('[data-line]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); const pre = det.querySelector('pre'); pre.scrollTop = (Number(a.dataset.line) - 3) * 22; }; });
   } catch (e) { det.querySelector('pre code').textContent = e.message; }
 }
 

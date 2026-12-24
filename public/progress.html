@@ -9,39 +9,19 @@
 <script src="/vendor/hljs.js"></script>
 <script src="/theme.js"></script>
 <script type="module" src="/shell.js" blocking="render"></script>
-<style>
-  /* one hue for every chart: it passes contrast on both surfaces, and each chart shows a single measure */
-  .pg { --mark: #ea580c; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-  .pg .wide { grid-column: 1 / -1; }
-  @media (max-width: 1000px) { .pg { grid-template-columns: 1fr; } }
-  .sum { display: flex; flex-wrap: wrap; gap: 8px 34px; margin-top: 12px; font-size: 1.02rem; } .sum b { font-weight: 850; }
-  .cols { position: relative; display: grid; grid-template-columns: repeat(14, 1fr); height: 190px; margin: 26px 0 6px; border-bottom: 1px solid var(--line-2); }
-  .cols .grid-l { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); pointer-events: none; } .cols .grid-l span { position: absolute; right: 0; bottom: 3px; font-size: .78rem; color: var(--muted); }
-  .cols button { position: relative; border: 0; background: transparent; padding: 0; cursor: default; display: flex; align-items: flex-end; justify-content: center; } .cols button i { display: block; width: min(24px, 62%); background: var(--mark); border-radius: 4px 4px 0 0; transform-origin: 50% 100%; animation: grow .7s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--k) * 28ms); }
-  @keyframes grow { from { transform: scaleY(0); } } .cols button:hover i, .cols button:focus-visible i { filter: brightness(1.18); } .cols button:focus-visible { outline: 2px solid var(--mark); outline-offset: -2px; border-radius: 6px; }
-  .cols button em { position: absolute; font-style: normal; font-weight: 750; font-size: .84rem; bottom: calc(var(--h) + 5px); }
-  .days { display: grid; grid-template-columns: repeat(14, 1fr); font-size: .78rem; color: var(--muted); text-align: center; } .days b { color: var(--text); }
-  .tipbox { position: fixed; z-index: 500; pointer-events: none; background: #0c0c0d; color: #fff; border-radius: 10px; padding: 8px 12px; font-size: .86rem; opacity: 0; transition: opacity .12s; } .tipbox b { display: block; font-size: 1rem; } .tipbox.on { opacity: 1; }
-  .tp { display: grid; gap: 15px; margin-top: 16px; } .tp > div { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; } .tp .nm { font-weight: 700; } .tp .vl { font-weight: 800; } .tp .tr { grid-column: 1 / -1; height: 10px; border-radius: 0 4px 4px 0; background: var(--panel-3); overflow: hidden; } .tp .tr i { display: block; height: 100%; background: var(--mark); border-radius: 0 4px 4px 0; } .tp .nt { grid-column: 1 / -1; font-size: .86rem; color: var(--muted); }
-  .ql { display: grid; margin-top: 8px; } .ql a { display: grid; gap: 2px; padding: 11px 0; border-top: 1px solid var(--line); color: var(--text); } .ql a:first-child { border-top: 0; } .ql a:hover { color: var(--accent-2); } .ql span { font-size: .84rem; color: var(--muted); }
-  .nb { columns: 3 280px; column-gap: 14px; margin-top: 14px; } .nb article { break-inside: avoid; margin: 0 0 14px; padding: 15px 17px; border-radius: 14px; background: var(--flame-soft); color: #0c0c0d; } .nb article:nth-child(3n+2) { background: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 106, 0, .4); } .nb a { font-weight: 800; color: #0c0c0d; } .nb p { margin: 7px 0 0; white-space: pre-wrap; line-height: 1.55; } .nb small { display: block; margin-top: 9px; color: #6b4a2d; }
-  .empty { padding: 16px 0 4px; color: var(--text-2); max-width: 58ch; } .empty .btn { margin-top: 12px; }
-  details.tbl { margin-top: 12px; font-size: .86rem; } details.tbl summary { cursor: pointer; color: var(--muted); } details.tbl td, details.tbl th { text-align: left; padding: 3px 20px 3px 0; font-variant-numeric: tabular-nums; }
-</style>
 </head>
 <body>
 <main id="app"></main>
 <script type="module">
-import { page, esc, fmtDate, TRACK_LABEL } from '/app.js';
+import { page, esc, fmtDate, TRACK_LABEL, pageHead, halo, count } from '/app.js';
 
 const { api, renderNav } = page();
-await renderNav('/progress');
+const s = await renderNav('/progress');
 const app = document.getElementById('app');
 const d = await api.get('/api/insights');
 const T = d.totals;
 const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`);
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const name = (t) => { const l = TRACK_LABEL[t]; return l ? l[0] + l.slice(1).toLowerCase().replace(/ts$/, 'TS') : t[0].toUpperCase() + t.slice(1); };
+const name = (t) => TRACK_LABEL[t] || t[0].toUpperCase() + t.slice(1);
 const max = Math.max(...d.focus.map((x) => x.minutes));
 const step = [15, 30, 60, 120, 180, 240].find((s) => max <= s * 2) || 300;
 const top = Math.max(step, Math.ceil(max / step) * step);
@@ -50,24 +30,24 @@ const total14 = d.focus.reduce((a, b) => a + b.minutes, 0);
 const weak = d.topics.find((t) => t.percent < 75 && t.asked >= 3);
 
 app.innerHTML = `
-  <div class="phero"><div><h1>Progress</h1>
-    <div class="sum"><span><b>${plural(T.days, 'day')}</b> complete</span><span><b>${plural(T.lessons, 'lesson')}</b> done</span><span><b>${dur(T.focusMinutes)}</b> focused</span><span><b>${plural(T.answered, 'question')}</b> answered</span>${T.roundsPassed ? `<span><b>${T.firstTry} of ${T.roundsPassed}</b> rounds passed first try</span>` : ''}</div></div></div>
+  ${pageHead({ eyebrow: 'Progress', title: 'What you have built up', line: T.days ? `${count(T.days, 'day')} done, ${count(s.streak, 'day')} in a row, ${dur(T.focusMinutes)} of focus.` : 'It fills in by itself from your first lesson on.', name: 'Progress', ctl: `<a class="btn" href="#focus">Focus</a><a class="btn" href="#topics">Topics</a><a class="btn" href="#missed">Missed</a><a class="btn" href="#notes">Notes</a>` })}
   <div class="pg">
-    <section class="card" id="focus"><h3>Focused minutes, last 14 days</h3>
-      ${total14 ? `<div class="small muted">${dur(total14)} in total.${best >= 0 ? ` Best day: ${fmtDate(d.focus[best].date)}.` : ''}</div>
+    <section class="card dial w5"><div class="ringwrap">${halo(s.completed, s.currentDay, s.total)}<div class="mid"><b>${s.completed}</b><span>of ${s.total} days</span></div></div>
+      <div class="sum"><span><b>${T.lessons}</b>lessons done</span><span><b>${dur(T.focusMinutes)}</b>of focus</span><span><b>${T.answered}</b>questions answered</span><span><b>${T.roundsPassed ? `${T.firstTry} of ${T.roundsPassed}` : 'none yet'}</b>rounds passed at first try</span></div></section>
+    <section class="card w7" id="focus"><h3>Focus <em>minutes a day, the last two weeks</em></h3>
+      ${total14 ? `<div class="muted">${dur(total14)} in total.${best >= 0 ? ` Best day: ${fmtDate(d.focus[best].date)}.` : ''}</div>
       <div class="cols">${[step, step * 2].filter((v) => v <= top).map((v) => `<div class="grid-l" style="bottom:${(100 * v) / top}%"><span>${v} min</span></div>`).join('')}${d.focus.map((x, i) => `<button data-i="${i}" style="--k:${i};--h:${(100 * x.minutes) / top}%" aria-label="${fmtDate(x.date)}: ${x.minutes} minutes">${x.minutes ? `<i style="height:${Math.max(1.5, (100 * x.minutes) / top)}%"></i>` : ''}${i === best ? `<em>${x.minutes}</em>` : ''}</button>`).join('')}</div>
       <div class="days">${d.focus.map((x, i) => `<span>${i === 13 ? '<b>Today</b>' : [0, 3, 6, 9].includes(i) ? fmtDate(x.date).replace(/^\w+, /, '') : ''}</span>`).join('')}</div>
-      <details class="tbl"><summary>See the numbers</summary><table><tr><th>Day</th><th>Minutes</th></tr>${d.focus.map((x) => `<tr><td>${fmtDate(x.date)}</td><td>${x.minutes}</td></tr>`).join('')}</table></details>`
+      <details class="tbl"><summary class="arr">See the numbers</summary><table><tr><th>Day</th><th>Minutes</th></tr>${d.focus.map((x) => `<tr><td>${fmtDate(x.date)}</td><td>${x.minutes}</td></tr>`).join('')}</table></details>`
       : '<div class="empty">Nothing yet. Start one 25 minute session and this fills in by itself.<br><button class="btn primary" id="go25">Focus for 25 minutes</button></div>'}</section>
-    <section class="card" id="topics"><h3>How you score by topic</h3>
-      ${d.topics.length ? `<div class="small muted">${weak ? `Start with ${esc(name(weak.topic))}.` : 'Nothing is weak right now. Keep going.'} Weakest first.</div>
-      <div class="tp">${d.topics.map((t) => `<div><span class="nm">${esc(name(t.topic))}</span><span class="vl">${t.percent}%</span><div class="tr"><i style="width:${t.percent}%"></i></div><span class="nt">${plural(t.asked, 'answer')}${t.asked < 3 ? ', too few to judge' : t.percent < 75 ? ', needs work' : ''}</span></div>`).join('')}</div>`
+    <section class="card" id="topics"><h3>Topics <em>weakest first</em></h3>
+      ${d.topics.length ? `<div class="muted">${weak ? `Start with ${esc(name(weak.topic))}.` : 'Nothing is weak right now. Keep going.'}</div>
+      <div class="tp">${d.topics.map((t) => `<div><span class="nm">${esc(name(t.topic))}</span><span class="vl">${t.percent}%</span><div class="tr"><i style="width:${t.percent}%"></i></div><span class="nt">${count(t.asked, 'answer')}${t.asked < 3 ? ', too few to judge' : t.percent < 75 ? ', needs work' : ''}</span></div>`).join('')}</div>`
       : '<div class="empty">Take your first round in Assess. Every answer you give shows up here by topic, so you always know what to revise.<br><a class="btn primary" href="/assess">Open Assess</a></div>'}</section>
-    <section class="card"><h3>Questions you missed</h3>
+    <section class="card" id="missed"><h3>Questions you missed</h3>
+      <a class="card note" style="display:block;margin:0 0 6px;box-shadow:none;padding:14px 18px" href="/assess#warmup"><b>${d.review.due ? `${count(d.review.due, 'question')} to review now` : 'Nothing to review today'}</b><div class="small muted">${d.review.upcoming.filter((u) => u.count).map((u) => `${u.count} on ${fmtDate(u.date)}`).join(', ') || 'A missed question returns after 1, 3, 7 and 14 days, until you have it for good.'}</div></a>
       ${d.missed.length ? `<div class="ql">${d.missed.map((m) => `<a href="/learn?day=${m.day || 1}">${esc(m.prompt)}<span>${esc(name(m.topic))}, day ${m.day}, ${esc(m.level)}</span></a>`).join('')}</div>` : `<div class="empty">${T.answered ? 'None. Clean sheet so far.' : 'They will be listed here, with a link back to the lesson.'}</div>`}</section>
-    <section class="card"><h3>Coming back for review</h3>
-      ${d.review.due || d.review.upcoming.some((u) => u.count) ? `<div class="ql"><a href="/assess#warmup">${d.review.due ? `<b>${plural(d.review.due, 'question')} due now</b>` : 'Nothing due today'}<span>${d.review.upcoming.filter((u) => u.count).map((u) => `${u.count} on ${fmtDate(u.date)}`).join(', ') || 'Nothing more this week'}</span></a></div>` : '<div class="empty">Missed questions return after 1, 3, 7 and 14 days, until you have them for good. Nothing is waiting.</div>'}</section>
-    <section class="card wide" id="notes"><div class="row between"><h3 style="margin:0">My notes</h3>${d.notes.length ? '<input id="nq" placeholder="Search my notes" style="width:260px">' : ''}</div><div class="nb" id="nb"></div></section>
+    <section class="card wide" id="notes"><div class="row between"><h3>My notes</h3>${d.notes.length ? '<input id="nq" type="search" placeholder="Search my notes" style="width:260px">' : ''}</div><div class="nb" id="nb"></div></section>
   </div><div class="tipbox" role="status"></div>`;
 
 const nb = document.getElementById('nb');
@@ -84,7 +64,7 @@ document.getElementById('go25')?.addEventListener('click', () => import('/focus.
 const tip = app.querySelector('.tipbox');
 app.querySelectorAll('.cols button').forEach((b) => {
   const x = d.focus[Number(b.dataset.i)];
-  const on = () => { const r = b.getBoundingClientRect(); tip.replaceChildren(Object.assign(document.createElement('b'), { textContent: `${x.minutes} min` }), document.createTextNode(fmtDate(x.date) + (x.off ? ', day off' : ''))); tip.style.left = `${Math.min(innerWidth - 150, r.left + r.width / 2 - 50)}px`; tip.style.top = `${r.bottom - (r.height * x.minutes) / top - 66}px`; tip.classList.add('on'); };
+  const on = () => { const r = b.getBoundingClientRect(); tip.replaceChildren(Object.assign(document.createElement('b'), { textContent: `${x.minutes} min` }), document.createTextNode(fmtDate(x.date) + (x.off ? ', day off' : ''))); tip.style.left = `${Math.min(innerWidth - 150, r.left + r.width / 2 - 50)}px`; tip.style.top = `${r.bottom - (r.height * x.minutes) / top - 70}px`; tip.classList.add('on'); };
   b.onpointerenter = on; b.onfocus = on; b.onpointerleave = b.onblur = () => tip.classList.remove('on');
 });
 </script>

@@ -12,7 +12,7 @@
 <body>
 <main id="app"></main>
 <script type="module">
-import { page, esc } from '/app.js';
+import { page, esc, pageHead, count } from '/app.js';
 import { FUEL, TRADITIONS, art, likes, loadFuel, setAuto, playToday, playList } from '/fuel.js';
 
 const { renderNav, hold } = page();
@@ -23,14 +23,13 @@ const inTradition = (t, f) => f.from === t.key || (t.also || []).includes(f.from
 let filter = 'all';
 
 app.innerHTML = `
-  <div class="phero"><div><h1>Fuel</h1><div class="muted" style="max-width:52ch">Your photos, your lines, and the stories people have worked by for two thousand years.</div>
-    <div class="row" style="margin-top:18px"><button class="btn primary" id="playToday" style="height:46px;padding:0 24px;font-size:1rem">Play today\u2019s</button><button class="btn" id="shuffle" style="height:46px">Shuffle all ${FUEL.length}</button></div>
-    <label class="check" style="margin-top:16px;display:inline-flex"><input type="checkbox" class="switch" id="auto" ${fuel.auto ? 'checked' : ''}> <span class="small">Play when I first open Forge each day</span></label></div></div>
+  ${pageHead({ eyebrow: 'Fuel', title: 'Before the work, two minutes', line: 'Your photos, your lines, and stories people have worked by for two thousand years.', name: 'Fuel',
+    ctl: `<button class="btn primary" id="playToday">Play today\u2019s</button><button class="btn" id="shuffle">Shuffle all ${FUEL.length}</button><label class="check"><input type="checkbox" class="switch" id="auto" ${fuel.auto ? 'checked' : ''}> Play when I first open Forge each day</label>` })}
   ${s.photos?.stories?.length ? `<div class="wall">${s.photos.stories.map((p, i) => `<button data-p="${i}" style="--k:${i}"><img loading="lazy" src="${p.src}" alt="" style="object-position:${p.pos || '50% 35%'}"><span>${esc(p.line)}</span></button>`).join('')}</div>` : ''}
-  <div class="fuel-cols">${TRADITIONS.map((t, i) => { const n = FUEL.filter((f) => inTradition(t, f)).length; return `<button class="fuel-col fc${i}" data-t="${i}">${art(t.icon)}<b>${esc(t.label)}</b><span>${n} pieces</span></button>`; }).join('')}</div>
+  <div class="fuel-cols">${TRADITIONS.map((t, i) => { const n = FUEL.filter((f) => inTradition(t, f)).length; return `<button class="fuel-col fc${i}" data-t="${i}">${art(t.icon)}<b>${esc(t.label)}</b><span>${count(n, 'piece')}</span></button>`; }).join('')}</div>
   <div class="card">
-    <div class="row between"><h3 style="margin:0">Everything in Fuel</h3>
-      <div class="seg" id="seg">${[['all', 'All'], ['liked', '\u2665 Saved'], ['verse', 'Verses'], ['dialogue', 'Dialogues'], ['story', 'Stories']].map(([k, l]) => `<button data-f="${k}" class="${k === 'all' ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="row between"><h3>Everything in Fuel</h3>
+      <div class="seg" id="seg">${[['all', 'All'], ['liked', 'Saved'], ['verse', 'Verses'], ['dialogue', 'Dialogues'], ['story', 'Stories']].map(([k, l]) => `<button data-f="${k}" class="${k === 'all' ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="fuel-grid" id="grid"></div>
   </div>`;
 
@@ -38,7 +37,7 @@ function draw() {
   const liked = likes();
   const list = FUEL.filter((f) => filter === 'all' || (filter === 'liked' ? liked.has(f.id) : f.kind === filter));
   const grid = document.getElementById('grid');
-  grid.innerHTML = list.map((f) => `<button class="fuel-tile" data-id="${f.id}">${art(f.icon)}<div class="k">${esc(f.from)} \u00b7 ${f.kind}</div><h4>${esc(f.title)}</h4>
+  grid.innerHTML = list.map((f) => `<button class="fuel-tile" data-id="${f.id}">${art(f.icon)}<div class="k">${esc(f.from)}, ${f.kind}</div><h4>${esc(f.title)}</h4>
     <p>${esc(f.text || f.lines.map((l) => `${l[0]}: ${l[1]}`).join(' '))}</p>${liked.has(f.id) ? '<span class="heart">\u2665</span>' : ''}</button>`).join('')
     || '<p class="muted small" style="margin:8px 0">Nothing saved yet. Tap \u2661 on a story while it plays to keep it here.</p>';
   grid.querySelectorAll('.fuel-tile').forEach((b) => { b.onclick = () => playList(list, { state: s, startAt: list.findIndex((f) => f.id === b.dataset.id), onClose: draw }); });

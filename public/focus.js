@@ -13,11 +13,7 @@ export function onFocus(f, done) { ended = !!done; set(f); if (done) { chime(); 
 export async function startFocus(minutes = 25, label = '') { ended = false; set(await api.post('/api/focus/start', { minutes, label: label || defaultLabel() })); openFocus(); }
 export function closeFocus() { if (!ov) return; ov.classList.add('out'); document.documentElement.classList.remove('fo-open'); document.removeEventListener('keydown', keys, true); const o = ov; ov = null; document.title = title; setTimeout(() => o.remove(), 350); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
 
-function defaultLabel() {
-  const e = S?.day?.eval;
-  if (!e) return '';
-  return !e.learn.ok ? `Day ${S.currentDay} lessons` : !e.build.ok ? `Day ${S.currentDay} mission` : `Day ${S.currentDay} rounds`;
-}
+const defaultLabel = () => { const t = S?.tonight?.next; return t?.kind === 'learn' && t.detail ? t.detail : t?.kind === 'build' ? `The mission: ${t.detail}` : S ? `Day ${S.currentDay}` : ''; };
 function chime() {
   try {
     const c = new AudioContext();
@@ -29,7 +25,7 @@ function paintPill() {
   if (!v || !b) return;
   const on = !!F?.active;
   b.classList.toggle('primary', on);
-  if (on) { const s = Math.ceil(left() / 1000); v.textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}${F.active.paused ? ' paused' : ''}`; }
+  if (on) { const s = Math.ceil(left() / 1000); v.textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}${F.active.paused ? ', paused' : ''}`; }
 }
 function beat() {
   if (!F?.active) return;
@@ -43,7 +39,7 @@ function time() {
   odometer(mm, pad(Math.floor(s / 60))); odometer(ss, pad(s % 60));
   const total = F.active.minutes * 60;
   ov.querySelector('.fo-line i').style.transform = `scaleX(${Math.min(1, 1 - s / total)})`;
-  document.title = `${pad(Math.floor(s / 60))}:${pad(s % 60)} \u00b7 Focus`;
+  document.title = `${pad(Math.floor(s / 60))}:${pad(s % 60)}  Focus`;
 }
 
 export function openFocus() {
@@ -69,19 +65,19 @@ function draw() {
   const box = ov.querySelector('.fo-in');
   if (ended) {
     box.innerHTML = `<div class="fo-mid"><h1>Done.</h1><p>${esc(today())}. Stand up, drink some water, look at something far away.</p>
-      <div class="fo-row"><button class="btn primary" data-again="25">Another 25</button><button class="btn" data-again="5" data-l="Break">Take 5</button><button class="btn ghost" data-next>Back to work \u2192</button></div></div>`;
+      <div class="fo-row"><button class="btn primary" data-again="25">Another 25</button><button class="btn" data-again="5" data-l="Break">Take a break</button><button class="btn" data-next>Back to work</button></div></div>`;
   } else if (F?.active) {
     if (!ov.querySelector('#foM')) {
       box.innerHTML = `<div class="fo-top"><input class="fo-label" value="${esc(F.active.label)}" aria-label="What are you working on" readonly><span>${esc(today())}</span></div>
         <div class="fo-time" role="timer"><span id="foM"></span><b>:</b><span id="foS"></span></div><div class="fo-line"><i></i></div>
-        <div class="fo-row"><button class="btn primary" data-toggle></button><button class="btn" data-more>+5 minutes</button><button class="btn" data-end>End session</button><button class="btn ghost" data-min>Minimise</button><button class="btn ghost" data-full>Full screen</button></div>`;
+        <div class="fo-row"><button class="btn primary" data-toggle></button><button class="btn" data-min>Keep it in the corner</button></div><div class="fo-row small"><button class="btn ghost" data-more>Five more minutes</button><button class="btn ghost" data-full>Full screen</button><button class="btn ghost" data-end>End the session</button></div>`;
     }
     ov.classList.toggle('paused', F.active.paused);
     ov.querySelector('[data-toggle]').textContent = F.active.paused ? 'Resume' : 'Pause';
     time();
   } else {
     box.innerHTML = `<div class="fo-mid"><h1>One thing.<br>No phone.</h1><input class="fo-label" id="foL" maxlength="120" value="${esc(defaultLabel())}" placeholder="What are you working on?" aria-label="What are you working on">
-      <div class="fo-picks">${[15, 25, 50, 90].map((m) => `<button data-again="${m}"><b>${m}</b><span>minutes</span></button>`).join('')}</div><button class="btn ghost" data-min>Not now</button></div>`;
+      <div class="fo-picks">${[15, 25, 50, 90].map((m) => `<button data-again="${m}"><b>${m}</b><span>minutes</span></button>`).join('')}</div><button class="btn" data-min>Not now</button></div>`;
   }
   const on = (q, f) => box.querySelectorAll(q).forEach((b) => { b.onclick = () => f(b); });
   on('[data-again]', (b) => startFocus(Number(b.dataset.again), b.dataset.l || box.querySelector('#foL')?.value).then(() => { if (ov && !ov.querySelector('#foM')) draw(); }));
@@ -89,6 +85,6 @@ function draw() {
   on('[data-more]', async () => { set(await api.post('/api/focus/extend', { minutes: 5 })); toast('Five more minutes'); });
   on('[data-end]', async () => { set(await api.post('/api/focus/stop')); closeFocus(); toast(today()); });
   on('[data-min]', closeFocus);
-  on('[data-next]', () => { closeFocus(); const e = S?.day?.eval; go(!e || !e.learn.ok ? '/learn' : !e.build.ok ? '/build' : '/assess'); });
+  on('[data-next]', () => { closeFocus(); go(S?.tonight?.next?.to || '/learn'); });
   on('[data-full]', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}));
 }
