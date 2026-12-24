@@ -13,7 +13,7 @@
 <body>
 <main id="app"></main>
 <script type="module">
-import { page, md, esc, ICONS, highlight, startTour } from '/app.js';
+import { page, md, esc, ICONS, highlight, startTour, pageHead } from '/app.js';
 
 const { api, renderNav, wait } = page();
 const s = await renderNav('/howto');
@@ -31,40 +31,33 @@ const sections = g.doc.split(/\n(?=## )/).slice(1).map((chunk) => {
 const intro = g.doc.split(/\n(?=## )/)[0].replace(/^# .*\n/, '').trim();
 
 app.innerHTML = `
-  <div class="row between phero" style="margin-bottom:18px;align-items:flex-end">
-    <div><div class="eyebrow">How to</div><h1 style="margin:6px 0 4px">Learn Forge in a few minutes</h1>
-      <div class="muted">Watch the tutorial, take the guided tour, or ask the helper anything.</div></div>
-    <div class="row"><button class="btn primary" id="tour">${ICONS.play} Take the guided tour</button><a class="btn" href="#ask">${ICONS.mentor} Ask the helper</a></div>
-  </div>
-
-  <div class="card vid-card ink">
+  ${pageHead({ eyebrow: 'How to', title: 'Forge in a few minutes', line: 'Watch it, walk through it, or ask.', name: 'How to', ctl: `<button class="btn primary" id="tour">Take the guided tour</button><a class="btn" href="#ask">Ask a question</a>` })}
+  <div class="card vid-card" style="margin-bottom:var(--gap)">
     <div class="vid-wrap">
       ${v ? `<div class="vid-frame"><video id="vid" controls preload="metadata" playsinline ${v.poster ? `poster="${v.poster}"` : ''}>
           <source src="${v.src}" type="video/mp4">${v.captions ? `<track kind="captions" src="${v.captions}" srclang="en" label="English" default>` : ''}</video></div>`
-        : `<div class="vid-frame empty"><div><div class="vid-logo">${ICONS.play}</div><h3>The tutorial video isn't on this computer yet</h3>
+        : `<div class="vid-frame empty"><div><div class="vid-logo">${ICONS.play}</div><h3>The tutorial video is not on this computer yet</h3>
           <p class="muted small">It is recorded from your own Forge: <span class="mono">node tools/tutorial/make.mjs</span> in the Forge folder.<br>Meanwhile, the guided tour shows you everything.</p>
-          <button class="btn primary sm" id="tour2">Take the guided tour</button></div></div>`}
+          <button class="btn" id="tour2">Take the guided tour</button></div></div>`}
       <aside class="chapters">
-        <div class="tiny faint" style="font-weight:700;letter-spacing:.1em;margin-bottom:8px">CHAPTERS</div>
+        <h3>Chapters</h3>
         ${(v?.chapters?.length ? v.chapters : sections.slice(0, 9).map((x) => ({ title: x.title, start: null }))).map((c, i) => `
-          <button class="chap" data-t="${c.start ?? ''}" data-i="${i}"><span class="num">${String(i + 1).padStart(2, '0')}</span><span class="grow">${esc(c.title)}</span><span class="tm">${c.start != null ? fmt(c.start) : ''}</span></button>`).join('')}
+          <button class="chap" data-t="${c.start ?? ''}" data-i="${i}"><span class="grow">${esc(c.title)}</span><span class="tm">${c.start != null ? fmt(c.start) : ''}</span></button>`).join('')}
       </aside>
     </div>
   </div>
 
-  <div class="grid side" style="margin-top:16px">
+  <div class="grid side">
     <div class="card">
-      <div class="row between"><h3 style="margin:0">${ICONS.learn} The guide</h3>
-        <div class="search-in">${ICONS.search}<input id="q" placeholder="Search the guide…" autocomplete="off"></div></div>
-      <div class="md small muted" style="margin-top:10px">${md(intro)}</div>
+      <div class="row between"><h3>The guide</h3><input id="q" type="search" placeholder="Search the guide" autocomplete="off" style="width:240px"></div>
+      <div class="md muted" style="margin-bottom:14px">${md(intro)}</div>
       <div id="guide" class="guide"></div>
     </div>
-    <div class="card helper" id="ask">
-      <div class="row between"><h3 style="margin:0">${ICONS.mentor} Ask Forge</h3><span class="pill plain">${esc(s.program?.name || 'Forge')} helper</span></div>
-      <div class="tiny faint" style="margin-top:4px">Answers how-to questions from the guide and your current progress. To change your plan, ask the Mentor.</div>
-      <div class="flow-chat helper-chat" id="hchat"><div class="bub bot"><span class="who">Helper</span>Hi ${esc(s.user?.name?.split(' ')[0] || '')}! Ask me how to do anything in Forge - for example how to connect Telegram or what happens if you miss a day.</div></div>
+    <div class="card helper rail" id="ask">
+      <h3>Ask how <em>answered from the guide</em></h3>
+      <div class="flow-chat helper-chat" id="hchat"><div class="bub bot">Ask how anything in Forge works. To change something, tell the Mentor in the bar at the top.</div></div>
       <div class="chips" id="chips">${['What should I do first today?', 'How do I connect Telegram?', 'What if I miss a day?', 'How do assessments unlock?', 'How do I slow down my pace?'].map((x) => `<button class="chip">${x}</button>`).join('')}</div>
-      <form class="ask-row" id="askForm"><input id="askIn" placeholder="How do I…" autocomplete="off" maxlength="1500"><button class="btn primary" id="askBtn">${ICONS.arrow}</button></form>
+      <form class="ask-row" id="askForm"><input id="askIn" placeholder="How do I" aria-label="Your question" autocomplete="off" maxlength="1500"><button class="btn primary icon" id="askBtn" aria-label="Ask">${ICONS.arrow}</button></form>
     </div>
   </div>`;
 
@@ -73,8 +66,8 @@ const guide = document.getElementById('guide');
 function drawGuide(filter = '') {
   const f = filter.trim().toLowerCase();
   const list = sections.filter((x) => !f || x.title.toLowerCase().includes(f) || x.body.toLowerCase().includes(f));
-  guide.innerHTML = list.map((x, i) => `<details class="gsec" id="g-${x.id}" ${f || i === 0 ? 'open' : ''}><summary><span class="num">${String(sections.indexOf(x) + 1).padStart(2, '0')}</span>${esc(x.title)}</summary><div class="md">${md(x.body)}</div></details>`).join('')
-    || '<p class="muted small" style="margin-top:12px">Nothing matches - ask the helper instead.</p>';
+  guide.innerHTML = list.map((x, i) => `<details class="gsec" id="g-${x.id}" ${f || i === 0 ? 'open' : ''}><summary class="arr">${esc(x.title)}</summary><div class="md">${md(x.body)}</div></details>`).join('')
+    || '<p class="muted">Nothing matches. Ask the question on the right.</p>';
   highlight(guide);
 }
 drawGuide();
@@ -122,10 +115,10 @@ async function ask(q) {
     const r = await api.post('/api/help/ask', { question: q, history, page: '/howto' });
     history.push({ role: 'user', text: q }, { role: 'helper', text: r.answer });
     typing.remove();
-    chat.insertAdjacentHTML('beforeend', `<div class="bub bot"><span class="who">Helper</span><div class="md">${md(r.answer)}</div>${r.links?.length ? `<div class="row" style="gap:6px;margin-top:8px">${r.links.map((l) => `<a class="btn sm" href="${esc(l.href)}">${esc(l.label)} →</a>`).join('')}</div>` : ''}</div>`);
+    chat.insertAdjacentHTML('beforeend', `<div class="bub bot"><div class="md">${md(r.answer)}</div>${r.links?.length ? `<div class="row" style="gap:6px;margin-top:8px">${r.links.map((l) => `<a class="btn sm" href="${esc(l.href)}">${esc(l.label)}</a>`).join('')}</div>` : ''}</div>`);
   } catch (e) {
     typing.remove();
-    chat.insertAdjacentHTML('beforeend', `<div class="bub bot"><span class="who">Helper</span>Sorry - ${esc(e.message)}. You can also ask the <a href="/admin">Mentor</a>.</div>`);
+    chat.insertAdjacentHTML('beforeend', `<div class="bub bot">${esc(e.message)} You can also ask the <a href="/admin">Mentor</a>.</div>`);
   } finally {
     document.getElementById('askBtn').disabled = false;
     chat.scrollTop = chat.scrollHeight;

@@ -1,5 +1,7 @@
 // Fuel: an Instagram-stories style player for the verses, dialogues and stories in fuel-data.js.
 import { FUEL, TRADITIONS } from '/fuel-data.js';
+import { halo } from '/app.js';
+import { planet } from '/earth.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const STILL = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -37,12 +39,11 @@ export function deckFor(dateKey, state) {
   const age = (f) => (ST.seen[f.id] && ST.seen[f.id] !== String(dateKey) ? ST.seen[f.id] : ''); // least recently shown first
   const take = (kind, n) => { const out = FUEL.filter((f) => f.kind === kind && !used.has(f.id)).map((f) => [age(f), r(), f]).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).slice(0, n).map((x) => x[2]); out.forEach((f) => used.add(f.id)); return out; };
   const you = shuffled(state?.photos?.stories || [], r);
-  const late = new Date().getHours() < 5 ? you.findIndex((y) => /midnight/.test(y.src)) : -1; // the midnight photo belongs to midnight
-  if (late > 0) you.unshift(...you.splice(late, 1));
   const [v1, v2] = take('verse', 2); const [d1] = take('dialogue', 1); const [s1] = take('story', 1);
   const mine = you.slice(0, 2).map((y) => ({ kind: 'you', photo: y, line: y.line, text: y.text }));
   const walk = state?.scenes?.walk && state?.photos?.walk ? { kind: 'walk', ...state.photos.walk } : null;
-  return withPhotos([{ kind: 'intro' }, mine[0], v1, d1, mine[1], s1, v2, walk, { kind: 'outro' }].filter(Boolean), state, you.slice(2));
+  const h = new Date().getHours(); const short = h >= 23 || h < 5; // late: three slides, then work
+  return withPhotos((short ? [{ kind: 'intro' }, h % 2 ? v1 : mine[0], { kind: 'outro' }] : [{ kind: 'intro' }, mine[0], v1, d1, mine[1], s1, v2, walk, { kind: 'outro' }]).filter(Boolean), state, you.slice(2));
 }
 /** Every slide gets one of the learner's photos; none repeats until all were used. */
 function withPhotos(slides, state, pool) {
@@ -66,6 +67,7 @@ export async function playDeck(state, deck = 'today') {
 }
 
 // ---------------- slides ----------------
+const ring = (st) => (st ? halo(st.completed, st.currentDay, st.total) : '');
 const words = (t) => (STILL ? esc(t) : String(t).split(' ').map((w, i) => `<span class="w" style="--d:${(0.45 + i * 0.045).toFixed(2)}s">${esc(w)}</span>`).join(' '));
 const fx = (d, cls = '') => `class="fx ${cls}" style="--d:${d}s"`;
 const img = (p, cls) => (p ? `<div class="${cls}"><img src="${p.src}" alt="" style="object-position:${p.pos || '50% 35%'}"></div>` : '');
@@ -77,16 +79,15 @@ function slide(s, i, st) {
   if (s.kind === 'intro') {
     const n = String(st?.user?.name || '').split(' ')[0];
     const h = new Date().getHours();
-    return `<div class="fs right">${film(st?.scenes?.stand, 'bleed', true) || img(st?.photos?.stories?.[0], 'bleed')}<div class="tx"><p ${fx(0.2, 'kick')}>${h < 5 ? 'It is late, and you are here' : h < 12 ? 'Before the day takes you' : h < 17 ? 'Halfway through the day' : 'Before you start tonight'}</p><h1 ${fx(0.35, 'mega')}>${n ? `${esc(n)},<br>` : ''}fuel up.</h1><p ${fx(0.6, 'say')}>${st?.currentDay ? `Day ${st.currentDay} of ${st.total}${st.streak ? `, ${st.streak} days in a row` : ''}. ` : ''}Two minutes. Then you build.</p></div></div>`;
+    return `<div class="fs right">${film(st?.scenes?.stand, 'bleed', true) || img(st?.photos?.stories?.[0], 'bleed')}<div class="tx"><p ${fx(0.2, 'kick')}>${h < 5 ? 'It is late, and you are here' : h < 12 ? 'Before the day takes you' : h < 17 ? 'Halfway through the day' : 'Before you start tonight'}</p><h1 ${fx(0.35, 'mega')}>${n ? `${esc(n)},<br>` : ''}fuel up.</h1><p ${fx(0.6, 'say')}>${st?.currentDay ? `Day ${st.currentDay} of ${st.total}${st.streak > 1 ? `, ${st.streak} days in a row` : ''}. ` : ''}Two minutes. Then you build.</p></div></div>`;
   }
   if (s.kind === 'outro') {
-    const e = st?.day?.eval;
-    const go = !e ? ['/', 'Go to Today'] : !e.learn?.ok ? ['/learn', 'Start learning'] : !e.build?.ok ? ['/build', 'Open the mission'] : !e.complete ? ['/assess', 'Take the next round'] : ['/plan', 'See the plan'];
-    return `<div class="fs final">${film(st?.scenes?.lake, 'full', true)}<div class="lightleak"></div>${st?.photos?.today ? `<img class="figure" src="${st.photos.today.src}" alt="">` : ''}<div class="tx"><h1 ${fx(0.3, 'mega')}>Now go<br>build.</h1>${st?.day ? `<p ${fx(0.6, 'say')}>Day ${st.currentDay}: ${esc(st.day.title)}</p>` : ''}<div ${fx(0.8, 'cta')}><a class="btn primary" href="${go[0]}" data-go>${go[1]}</a><button class="btn" data-focus>Focus for 25 minutes</button><button class="btn ghost" data-replay>Again</button></div></div></div>`;
+    const t = st?.tonight; const rest = t && t.state !== 'open'; const you = st?.photos?.today?.cut;
+    return `<div class="fs final">${film(st?.scenes?.lake, 'full', true)}<div class="lightleak"></div>${you ? `<img class="figure" src="${you.src}" alt="" style="--w:${you.w};--h:${you.h}">` : ''}<div class="tx"><h1 ${fx(0.3, 'mega')}>${rest ? 'Rest<br>well.' : 'Now go<br>build.'}</h1>${st?.day ? `<p ${fx(0.6, 'say')}>${rest ? `Next: ${esc(t.title)}` : `Day ${st.currentDay}: ${esc(st.day.title)}`}</p>` : ''}<div ${fx(0.8, 'cta')}><a class="btn primary" href="${esc(!t ? '/' : rest ? '/plan' : t.next.to)}" data-go>${esc(!t ? 'Go to Today' : rest ? 'See what is next' : t.next.label)}</a><button class="btn" data-focus>Focus for 25 minutes</button><button class="btn" data-replay>Play it again</button></div></div></div>`;
   }
   if (s.kind === 'walk') return `<div class="fs left">${film(st?.scenes?.walk, 'bleed', false)}<div class="tx"><h1 ${fx(0.4, 'mega')}>${esc(s.line)}</h1><p ${fx(0.8, 'say')}>${esc(s.text)}</p></div></div>`;
   if (s.kind === 'you') return `<div class="fs ${side}">${img(s.photo, 'bleed')}<div class="tx"><h1 class="mega">${words(s.line)}</h1><p ${fx(1, 'say')}>${esc(s.text)}</p></div></div>`;
-  const frame = `<div class="archwrap"><span class="halo"></span>${img(s.photo, 'arch') || `<div class="arch empty">${art(s.icon)}</div>`}</div>`;
+  const frame = `<div class="archwrap">${ring(st)}${img(s.photo, 'arch') || `<div class="arch empty">${art(s.icon)}</div>`}</div>`;
   const kick = `<p ${fx(0.15, 'kick')}>${esc(s.from === 'Greek' ? 'From the Greeks' : `From the ${s.from}`)}</p>`;
   if (s.kind === 'verse') return `<div class="fs ${side}">${frame}<div class="tx">${kick}<blockquote class="${s.text.length < 70 ? 'xl' : s.text.length < 150 ? 'lg' : 'md'}">${words(s.text)}</blockquote>${s.original ? `<div ${fx(1.1, 'orig')}>${esc(s.original)}</div>` : ''}${src}${push}</div></div>`;
   if (s.kind === 'story') return `<div class="fs ${side}">${frame}<div class="tx">${kick}<h2 ${fx(0.3)}>${esc(s.title)}</h2><p ${fx(0.5, 'tale')}>${esc(s.text)}</p>${src}${push}</div></div>`;
@@ -109,12 +110,12 @@ export function play(slides, { startAt = 0, onClose, state = null } = {}) {
   const ov = document.createElement('div');
   ov.className = 'fuel-ov';
   ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Fuel');
-  ov.innerHTML = `<div class="fu-stage"></div><div class="fu-sweep"></div><div class="fu-bars">${slides.map(() => '<i><b></b></i>').join('')}</div>
-    <div class="fu-top"><button data-like aria-label="Save">\u2661</button><button data-pause aria-label="Pause">\u275a\u275a</button><button data-close aria-label="Close">\u2715</button></div>`;
+  ov.innerHTML = `<div class="fu-stage"></div><div class="fu-sweep"></div><button class="fu-close" data-close>Skip to work</button>
+    <div class="fu-ctl"><button data-prev aria-label="Back">\u2039</button><div class="fu-dots ${slides.length > 12 ? 'long' : ''}">${slides.length > 12 ? '<i class="on"><b></b></i><span></span>' : slides.map(() => '<i><b></b></i>').join('')}</div><button data-next aria-label="Next">\u203a</button><button data-pause aria-label="Pause">\u275a\u275a</button><button data-like aria-label="Save this one">\u2661</button></div>`;
   document.body.appendChild(ov);
   document.documentElement.classList.add('fuel-open');
   const stage = ov.querySelector('.fu-stage'); const sweep = ov.querySelector('.fu-sweep');
-  const bars = [...ov.querySelectorAll('.fu-bars b')];
+  const dots = [...ov.querySelectorAll('.fu-dots i')]; const long = ov.querySelector('.fu-dots span'); const fill = () => (long ? dots[0] : dots[i])?.firstChild;
   const likeBtn = ov.querySelector('[data-like]'); const pauseBtn = ov.querySelector('[data-pause]');
   let i = -1; let el = 0; let dur = 5; let paused = false; let last = performance.now(); let raf = 0;
   const liked = likes();
@@ -125,27 +126,31 @@ export function play(slides, { startAt = 0, onClose, state = null } = {}) {
     const back = k < i;
     i = k; el = 0; dur = seconds(slides[i]);
     const old = stage.lastElementChild;
-    if (old) { old.classList.add('bye'); setTimeout(() => old.remove(), 520); }
+    if (old) { old.classList.add('bye'); setTimeout(() => old.remove(), 320); }
     stage.insertAdjacentHTML('beforeend', slide(slides[i], i, state));
     if (old && !STILL) { sweep.className = 'fu-sweep'; void sweep.offsetWidth; sweep.className = `fu-sweep go ${back ? 'back' : ''}`; }
     const now = stage.lastElementChild;
     now.querySelector('[data-replay]')?.addEventListener('click', (e) => { e.stopPropagation(); show(0); });
     now.querySelector('[data-focus]')?.addEventListener('click', (e) => { e.stopPropagation(); close(); import('/focus.js').then((m) => m.startFocus(25)); });
     now.querySelector('[data-go]')?.addEventListener('click', () => close());
-    bars.forEach((b, n) => { b.style.width = n < i ? '100%' : '0%'; });
+    if (long) long.textContent = `${i + 1} of ${slides.length}`; else dots.forEach((x, n) => { x.className = n < i ? 'was' : n === i ? 'on' : ''; });
+    ov.querySelector('[data-prev]').disabled = i === 0;
+    aim();
     paintLike();
   }
   function tick(t) {
     const dt = Math.min(0.1, (t - last) / 1000); last = t;
-    if (!paused && dur) { el += dt; bars[i].style.width = `${Math.min(100, (100 * el) / dur)}%`; if (el >= dur) show(i + 1); } else if (!dur) bars[i].style.width = '100%';
+    if (!paused && dur) { el += dt; fill().style.transform = `scaleX(${Math.min(1, el / dur)})`; if (el >= dur) show(i + 1); } else if (!dur) fill().style.transform = 'none';
     stage.lastElementChild?.querySelectorAll('.say2:not(.in)').forEach((b) => { if (el >= Number(b.dataset.at) || STILL) b.classList.add('in'); });
     raf = requestAnimationFrame(tick);
   }
+  /** The Earth shows behind the photo half of the slide. */
+  const aim = () => { const right = stage.lastElementChild?.classList.contains('right'); planet.aim?.({ x: right ? 0.74 : 0.26, y: 0.5, r: 0.25, calm: 0.05 }, 1100); };
   const pause = (p) => { paused = p; ov.classList.toggle('paused', p); pauseBtn.textContent = p ? '\u25b6' : '\u275a\u275a'; ov.querySelectorAll('.fs:not(.bye) video').forEach((v) => (p ? v.pause() : v.play().catch(() => {}))); };
   function close() {
     cancelAnimationFrame(raf); document.removeEventListener('keydown', keys, true);
     ov.classList.add('out'); document.documentElement.classList.remove('fuel-open'); setTimeout(() => ov.remove(), 420);
-    open = null; onClose?.();
+    open = null; planet.view?.(location.pathname); if (location.pathname === '/' && state) import('/journey.js').then((m) => m.startJourney(state)); onClose?.();
   }
   function keys(e) {
     const f = { Escape: close, ArrowRight: () => show(i + 1), ArrowLeft: () => show(i - 1), ' ': () => pause(!paused) }[e.key];
@@ -153,8 +158,10 @@ export function play(slides, { startAt = 0, onClose, state = null } = {}) {
   }
   let at = 0; let hold = 0;
   ov.addEventListener('pointerdown', (e) => { if (e.target.closest('button, a')) return; at = performance.now(); hold = setTimeout(() => pause(true), 230); });
-  ov.addEventListener('pointerup', (e) => { if (e.target.closest('button, a') || !at) return; clearTimeout(hold); const held = performance.now() - at > 230; at = 0; if (held) { pause(false); return; } show(e.clientX < innerWidth * 0.3 ? i - 1 : i + 1); });
+  ov.addEventListener('pointerup', (e) => { if (e.target.closest('button, a') || !at) return; clearTimeout(hold); const held = performance.now() - at > 230; at = 0; if (held) { pause(false); return; } show(e.clientX < innerWidth * 0.25 ? i - 1 : i + 1); });
   ov.querySelector('[data-close]').onclick = close;
+  ov.querySelector('[data-prev]').onclick = () => show(i - 1);
+  ov.querySelector('[data-next]').onclick = () => show(i + 1);
   pauseBtn.onclick = () => pause(!paused);
   likeBtn.onclick = () => { const id = slides[i].id; if (!id) return; if (liked.has(id)) { liked.delete(id); post({ unlike: id }); } else { liked.add(id); post({ like: id }); } paintLike(); };
   document.addEventListener('keydown', keys, true);

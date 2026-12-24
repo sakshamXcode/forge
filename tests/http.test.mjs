@@ -91,7 +91,7 @@ test('a GitHub token goes to secrets.json and nowhere else', async () => {
 });
 
 test('nothing is sent twice: 304 for pages and scripts, long caching for fonts, pictures and vendor code', async () => {
-  for (const p of ['/', '/plan', '/app.js', '/app.css', '/vendor/hljs.css']) {
+  for (const p of ['/', '/plan', '/app.js', '/app.css', '/theme.js']) {
     const a = await get(p);
     assert.equal(a.headers['cache-control'], 'no-cache', p);
     const b = await get(p, { 'if-none-match': a.headers.etag });
