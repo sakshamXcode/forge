@@ -4,10 +4,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { ROOT, statePath } from './config.js';
 import { readJSON, writeJSON } from './store.js';
 import * as git from './git.js';
+import { run } from './proc.js';
 import { log } from './log.js';
 
 const FILE = statePath('publish.json');
@@ -15,8 +15,10 @@ export const PUBLIC_DIR = path.join(ROOT, '..', 'forge-public');
 const load = () => readJSON(FILE, { lastPublished: null, history: [] });
 
 /** Commit any pending change in Forge. Returns the new commit hash, or null if there was nothing to commit. */
-export async function commitPending(request) {
+export const commitPending = (request) => git.inTurn(ROOT, () => commitNow(request));
+async function commitNow(request) {
   if (!git.isRepo(ROOT)) return null;
+  git.clearStaleLocks(ROOT);
   const st = await git.git(ROOT, ['status', '--porcelain']);
   if (!st.out.trim()) return null;
   const subject = String(request || 'update').replace(/\s+/g, ' ').trim().slice(0, 68);
@@ -49,20 +51,20 @@ let publishing = false;
 /** Replay every queued commit into the public copy (one commit each, snapshots folded in) and push. */
 export async function publish() {
   if (publishing) throw Object.assign(new Error('already publishing'), { status: 409 });
-  const q = await queue();
-  if (!q.ready) throw Object.assign(new Error(`public copy not found at ${PUBLIC_DIR}`), { status: 400 });
-  if (!q.items.length) return { published: 0 };
-  publishing = true;
+  publishing = true; // before the first wait, so a second click cannot slip in
   const done = [];
   try {
+    const q = await queue();
+    if (!q.ready) throw Object.assign(new Error(`public copy not found at ${PUBLIC_DIR}`), { status: 400 });
+    if (!q.items.length) return { published: 0 };
     for (const item of q.items) {
       const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-wt-'));
       fs.rmSync(wt, { recursive: true, force: true });
       const add = await git.git(ROOT, ['worktree', 'add', '--detach', wt, item.hash]);
       if (add.code !== 0) throw new Error(`worktree failed: ${add.err}`);
       try {
-        const ex = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'export-public.mjs'), PUBLIC_DIR, '--src', wt], { encoding: 'utf8', windowsHide: true, timeout: 300000 });
-        if (ex.status !== 0) throw new Error(`export refused commit ${item.hash}: ${(ex.stderr || ex.stdout).trim().slice(0, 400)}`);
+        const ex = await run(process.execPath, [path.join(ROOT, 'tools', 'export-public.mjs'), PUBLIC_DIR, '--src', wt], { timeoutMs: 300000 });
+        if (ex.code !== 0) throw new Error(`export refused commit ${item.hash}: ${(ex.err || ex.out || ex.error || 'timed out').trim().slice(0, 400)}`);
       } finally {
         await git.git(ROOT, ['worktree', 'remove', '--force', wt]);
       }

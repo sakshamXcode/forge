@@ -2,9 +2,9 @@
 // folder or the learner's project repo; commands are allow-listed; secrets are never readable.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { ROOT, STATE, loadConfig } from '../config.js';
 import { writeFileAtomic } from '../store.js';
+import { run } from '../proc.js';
 
 const MAX_READ = 200_000;
 const BLOCKED = [/[\\/]\.git[\\/]/i, /secrets\.json/i, /[\\/]node_modules[\\/]/i, /whatsapp-auth/i, /\.env(\.|$)/i];
@@ -36,17 +36,11 @@ const COMMANDS = [
   /^npx vitest run( [\w ./-]*)?$/,
 ];
 
-function runCommand(command, cwd) {
-  return new Promise((resolve) => {
-    if (/[&|;><`$]/.test(command.replace(/"[^"]*"|'[^']*'/g, ''))) { resolve('refused: shell operators are not allowed'); return; }
-    if (!COMMANDS.some((re) => re.test(command))) { resolve(`refused: command not on the allow-list (${COMMANDS.length} patterns: node tools/*.mjs, python *.py, python -m pytest, git status/log/diff/show/add/commit/init/branch/tag/remote, npm test, npx vitest run)`); return; }
-    const child = spawn(command, { cwd, shell: true, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8', CI: '1' } });
-    let out = '';
-    const timer = setTimeout(() => { try { spawn('taskkill', ['/pid', String(child.pid), '/T', '/F']); } catch { /* ignore */ } }, 300000);
-    child.stdout.on('data', (d) => { out += d; });
-    child.stderr.on('data', (d) => { out += d; });
-    child.on('close', (code) => { clearTimeout(timer); resolve(`exit code ${code}\n${out.slice(-12000)}`); });
-  });
+async function runCommand(command, cwd) {
+  if (/[&|;><`$]/.test(command.replace(/"[^"]*"|'[^']*'/g, ''))) return 'refused: shell operators are not allowed';
+  if (!COMMANDS.some((re) => re.test(command))) return `refused: command not on the allow-list (${COMMANDS.length} patterns: node tools/*.mjs, python *.py, python -m pytest, git status/log/diff/show/add/commit/init/branch/tag/remote, npm test, npx vitest run)`;
+  const r = await run(command, [], { cwd, shell: true, both: true, env: { PYTHONIOENCODING: 'utf-8', CI: '1' } });
+  return `exit code ${r.code}${r.timedOut ? ' (stopped after 5 minutes)' : ''}\n${r.error || r.out.slice(-12000)}`;
 }
 
 export const TOOL_DEFS = [

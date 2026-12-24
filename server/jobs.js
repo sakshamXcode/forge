@@ -193,9 +193,12 @@ export async function forgeSnapshot() {
   try {
     const root = statePath('..');
     if (git.isRepo(root)) {
-      await git.git(root, ['add', '-A']);
-      const c = await git.git(root, ['commit', '-q', '-m', `forge snapshot ${S.programDate()}`]);
-      out.snapshot = c.code === 0 ? 'committed' : 'nothing new';
+      await git.inTurn(root, async () => {
+        git.clearStaleLocks(root);
+        await git.git(root, ['add', '-A']);
+        const c = await git.git(root, ['commit', '-q', '-m', `forge snapshot ${S.programDate()}`]);
+        out.snapshot = c.code === 0 ? 'committed' : 'nothing new';
+      });
     }
   } catch (e) { out.snapshotError = e.message; }
   return out;

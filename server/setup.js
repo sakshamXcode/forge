@@ -27,8 +27,11 @@ export function migrate() {
 
 export const isComplete = () => !!load().complete;
 
+let gitName; // asked once: the set-up page polls this view every few seconds
 function gitUserName() {
-  try { return execFileSync('git', ['config', '--global', 'user.name'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }).trim(); } catch { return ''; }
+  if (gitName) return gitName;
+  try { gitName = execFileSync('git', ['config', '--global', 'user.name'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }).trim(); } catch { gitName = ''; }
+  return gitName;
 }
 
 export function view() {
@@ -286,7 +289,7 @@ async function pipeline() {
   s = load();
   if (d.autostart !== false) {
     step(s, 'autostart', 'running');
-    try { const a = AUTO.enable(); step(load(), 'autostart', 'done', a.how); } catch (e) { step(load(), 'autostart', 'failed', `${e.message} - you can enable it later in Settings → System`); }
+    try { const a = await AUTO.enable(); step(load(), 'autostart', 'done', a.how); } catch (e) { step(load(), 'autostart', 'failed', `${e.message} - you can enable it later in Settings → System`); }
   } else step(s, 'autostart', 'skipped', 'enable it any time in Settings → System');
 
   // 7. finish

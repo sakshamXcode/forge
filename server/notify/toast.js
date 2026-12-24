@@ -1,5 +1,5 @@
 // Windows toast notifications through Windows PowerShell (no extra modules). Clicking opens Forge.
-import { spawn } from 'node:child_process';
+import { run } from '../proc.js';
 
 const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
@@ -20,20 +20,9 @@ export function toast(title, body, url = 'http://127.0.0.1:8770/') {
     '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show($t)',
   ].join('; ');
   const encoded = Buffer.from(ps, 'utf16le').toString('base64');
-  return new Promise((resolve) => {
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], { windowsHide: true });
-    let err = '';
-    child.stderr.on('data', (d) => { err += d; });
-    child.on('error', () => resolve(false));
-    // PowerShell may write CLIXML progress records to stderr even on success: trust the exit code.
-    child.on('close', (code) => resolve(code === 0 || (code === null && !/Exception|Error/i.test(err))));
-  });
+  // PowerShell may write CLIXML progress records to stderr even on success: trust the exit code.
+  return ok(run('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], { timeoutMs: 20000 }));
 }
 
-function simple(cmd, args) {
-  return new Promise((resolve) => {
-    const child = spawn(cmd, args, { windowsHide: true });
-    child.on('error', () => resolve(false));
-    child.on('close', (code) => resolve(code === 0));
-  });
-}
+const ok = async (r) => (await r).code === 0;
+const simple = (cmd, args) => ok(run(cmd, args, { timeoutMs: 20000 }));
