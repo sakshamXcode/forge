@@ -338,6 +338,7 @@ export function celebrate(day) {
   const total = shellState?.total || 84; const next = day < total ? cityOf(day + 1, total).name : null;
   o.innerHTML = `${v ? `<video autoplay muted loop playsinline src="${v.src}" poster="${v.poster}"></video>` : ''}<div><h1>You earned this.</h1><p>${next ? `Day ${day} is done. Next stop: ${next}.` : 'You went all the way around the world.'}</p><div class="row">${next ? `<a class="btn primary" href="/?arrive=${day + 1}">Fly to ${next}</a>` : ''}<button class="btn" data-x>${next ? 'Stay here' : 'Close'}</button></div></div>`;
   document.body.appendChild(o);
+  api.get('/api/state').then((x) => { paintTop(x); import('/focus.js').then((m) => m.initFocus(x)); }).catch(() => {}); // the menu counts the new day at once
   const close = () => { o.classList.add('out'); setTimeout(() => o.remove(), 400); document.removeEventListener('keydown', esc1, true); document.removeEventListener('forge-page', close); };
   const esc1 = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   document.addEventListener('keydown', esc1, true);
