@@ -51,7 +51,7 @@ app.innerHTML = `
       <div class="go">${working ? `<a class="btn primary lg" href="${esc(N.next.to)}" title="${esc(N.next.detail)}">${esc(N.next.label)}</a>` : '<a class="btn primary lg" href="/plan">See what is next</a>'}
         ${late ? `<button class="btn lg" id="accept">Accept the delay</button><button class="btn lg" data-ask="I fell behind. Look at my progress and propose a realistic catch-up plan (pace, pauses or merging days). Apply it after I confirm.">Plan it with me</button>`
           : `${N.state === 'done' || N.state === 'off' ? `<a class="btn lg" href="${esc(N.next.to)}">Start day ${N.day} now</a>` : ''}<button class="btn lg" id="fuelBtn">Fuel me</button>`}</div>
-      <a class="leg" href="/plan">You are in <b>${esc(here.name)}</b>.${next && next.name === here.name ? ' You stay here one more day.' : next ? ` Finish today and you reach <b>${esc(next.name)}</b>, ${kmBetween(here, next).toLocaleString('en-IN')} km on.` : ' This is the last stop.'}</a>
+      <a class="leg" href="/plan">You are in <b>${esc(here.name)}</b>.${next && next.name === here.name ? ' You stay here one more day.' : next ? ` Finish ${working ? 'today' : `day ${N.day}`} and you reach <b>${esc(next.name)}</b>, ${kmBetween(here, next).toLocaleString('en-IN')} km on.` : ' This is the last stop.'}</a>
     </div>
     ${you ? `<img class="hero-pic" src="${you.src}" alt="" style="--w:${you.w};--h:${you.h};--fx:${you.x / you.w}">` : ''}
     <div class="rhythm" id="events"></div>
@@ -128,7 +128,7 @@ function tickClock() {
   if (`${next?.tm}${nowM}` === lastNext) return; // once a minute is enough
   lastNext = `${next?.tm}${nowM}`;
   const mins = next ? next.m - nowM : 0;
-  evBox.innerHTML = events.map((x) => `<div class="${x === next ? 'next' : x.m <= nowM ? 'past' : ''}"><b>${x.tm}</b><span>${esc(x.l)}${x === next ? `, in ${mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`}` : ''}</span></div>`).join('');
+  evBox.innerHTML = events.map((x) => `<div class="${x === next ? 'next' : x.m <= nowM ? 'past' : ''}"><b>${x.tm}${x === next ? `<small>in ${mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`}</small>` : ''}</b><span>${esc(x.l)}</span></div>`).join('');
 }
 tickClock();
 every(tickClock, 1000);

@@ -328,17 +328,6 @@ export function ytThumb(url) {
   return m ? `https://i.ytimg.com/vi/${m[1]}/mqdefault.jpg` : null;
 }
 
-export function ring(pct, size = 64, color = 'var(--accent)') {
-  const r = (size - 7) / 2;
-  const c = 2 * Math.PI * r;
-  const p = Math.max(0, Math.min(1, pct));
-  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="5" style="stroke:rgba(var(--fg-rgb),.08)"/>
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"
-      class="ring-p" data-off="${c * (1 - p)}" stroke-dasharray="${c}" stroke-dashoffset="${c}" transform="rotate(-90 ${size / 2} ${size / 2})" style="transition:stroke-dashoffset 1.1s cubic-bezier(.6,0,.2,1)"/>
-    <text x="50%" y="55%" text-anchor="middle" style="fill:var(--text)" font-size="${size / 4.6}" font-weight="700" font-family="Inter, sans-serif">${Math.round(p * 100)}%</text></svg>`;
-}
-
 /** Day complete: the short celebration clip, full screen. */
 export function celebrate(day) {
   const v = shellState?.scenes?.cheers;
@@ -368,7 +357,7 @@ export function daySelector(current, n, onPick) {
   return wrap;
 }
 
-// ---------------- motion: odometer digits, tile transitions, text scramble, grid cell, card spotlight ----------------
+// ---------------- motion ----------------
 const STILL = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let digits = null; // how wide each digit of the clock's typeface is, in em
@@ -401,23 +390,6 @@ export function odometer(el, value, opts = {}) {
   if (opts.delay) setTimeout(go, opts.delay); else requestAnimationFrame(() => requestAnimationFrame(go));
 }
 
-// Headline "decode": characters shuffle and settle left to right.
-const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&';
-export function scramble(el, ms = 650) {
-  if (STILL || el.dataset.scr || el.children.length) return;
-  const final = el.textContent;
-  if (!final.trim() || final.length > 90) return;
-  el.dataset.scr = '1';
-  const t0 = performance.now();
-  const tick = (now) => {
-    const p = Math.min(1, (now - t0) / ms);
-    const settled = Math.floor(p * final.length);
-    el.textContent = final.slice(0, settled) + [...final.slice(settled)].map((c) => (c === ' ' ? ' ' : GLYPHS[(Math.random() * GLYPHS.length) | 0])).join('');
-    if (p < 1) requestAnimationFrame(tick); else el.textContent = final;
-  };
-  requestAnimationFrame(tick);
-}
-
 // ?run=1 on Build and ?start=1 on Assess come from the Mentor bar ("run the checks", "start the next round")
 function bootActions(p) {
   const target = p.query.get('run') && location.pathname === '/build' ? '#runAll' : p.query.get('start') && location.pathname === '/assess' ? '[data-start]' : null;
@@ -426,34 +398,18 @@ function bootActions(p) {
   const t = p.every(() => { const b = document.querySelector(target); if (b && !b.disabled) { clearInterval(t); b.click(); } else if (++n > 40) clearInterval(t); }, 150);
 }
 
-function animateBits(root) {
-  if (!root.querySelectorAll) return;
-  const rings = root.matches?.('.ring-p[data-off]') ? [root] : [...root.querySelectorAll('.ring-p[data-off]')];
-  if (rings.length) requestAnimationFrame(() => requestAnimationFrame(() => rings.forEach((r) => { r.setAttribute('stroke-dashoffset', r.dataset.off); r.removeAttribute('data-off'); })));
-  root.querySelectorAll('[data-odo]').forEach((el) => { const v = el.dataset.odo; el.removeAttribute('data-odo'); odometer(el, v); });
-}
-new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) animateBits(n); }).observe(document.documentElement, { childList: true, subtree: true });
-document.addEventListener('DOMContentLoaded', () => animateBits(document));
-
 // ---------------- guided tour (first launch + "Take the guided tour" on How to / Ctrl+K) ----------------
 const TOUR_KEY = 'forge.tour';
 const TOUR_SEEN = 'forge.tour.seen';
 const TOUR = [
-  { page: '/', sel: null, title: 'Welcome to Forge', text: 'Every day has three parts: <b>Learn</b> the ideas, <b>Build</b> them into your project, then <b>Assess</b> yourself to unlock the next day. This short tour shows where everything is - you can replay it any time from <b>How to</b>.' },
-  { page: '/', sel: '.mb-bar', title: 'Your Mentor runs everything', text: 'This bar is on every page. Tell it what to do (<b>open the plan</b>, <b>take tomorrow off</b>, <b>focus for 25 minutes</b>) or ask it anything. Press <b>Ctrl K</b> from anywhere, or select any text and ask about it.' },
-  { page: '/', sel: '.stage .clock', title: 'The day clock', text: 'Time left before today\'s work is judged. The strip at the bottom is today\'s rhythm, and gold marks what comes next. These reminders also reach your phone.' },
-  { page: '/', sel: '#flow', title: "Today's flow", text: 'Your mentor walks you through the day. The marble shows where you are; click Learn, Build or Assess to jump there.' },
-  { page: '/', sel: '.nav-item[href="/fuel"]', title: 'Fuel', text: 'Verses, dialogues and stories from the Gita, the epics and Greek myth, as a quick slideshow. It plays the first time you open Forge each day, and any time from here.' },
-  { page: '/', sel: '#topstat', title: 'Status and focus', text: 'Whether you are on track, and Focus mode: a full-screen timed session with everything else gone.' },
-  { page: '/learn', sel: ['#lessons', 'main .card'], title: 'Learn', text: 'About three lessons a day: why it matters, the explanation, videos, reading and a short practice. Tick <b>Done</b> on each one. The day selector (top right) lets you revisit or peek ahead.' },
-  { page: '/build', sel: ['#runAll', '#checks'], card: true, title: 'Build', text: 'Today\'s mission for your project, step by step. Write the code, then press <b>Run checks</b> - Forge tests it and checks you committed and pushed.' },
-  { page: '/build', sel: '#gitCard', title: 'Git & GitHub', text: 'Your branch and commits. <b>Request review</b> on a check asks the mentor to read your code and judge it.' },
-  { page: '/assess', sel: ['main .card', 'main'], title: 'Assess', text: 'Three rounds - Easy, Medium, Hard. Pass each to unlock the next; pass all three (and the build checks) to qualify for tomorrow. Missed questions come back later as warm-ups.' },
-  { page: '/plan', sel: ['.voyage .txt', 'main'], title: 'Around the world', text: 'Every day you finish takes you to the next city. Drag the Earth to spin it, point at a stop to see that day.' },
-  { page: '/codemap', sel: ['main .card', 'main'], title: 'Code Map', text: 'A live map of your project: files, what they import and their functions. Today\'s mission files are highlighted.' },
-  { page: '/progress', sel: ['main .card', 'main'], title: 'Progress', text: 'Your focused time, what you are strong and weak at from your real answers, what is coming back for review, and every note you wrote.' },
-  { page: '/settings', sel: ['#pane', 'main'], title: 'Settings', text: 'Pace, pauses, phone alerts, the AI engine, GitHub and start-up. You rarely need this page: just tell the Mentor.' },
-  { page: '/howto', sel: '.nav-item[href="/howto"]', title: 'Help lives here', text: 'The tutorial video, the full guide and an AI helper that answers how-to questions. The tour starts from here too. Enjoy!' },
+  { page: '/', sel: null, title: 'Welcome to Forge', text: 'Every day has three parts. You <b>learn</b> something, <b>build</b> it into your project, and answer questions that open the next day. Eight short steps show you around.' },
+  { page: '/', sel: '.mb-bar', title: 'The Mentor runs everything', text: 'This bar is on every page. Tell it what to do (<b>open the plan</b>, <b>take tomorrow off</b>, <b>focus for 25 minutes</b>) or ask it anything. <b>Ctrl K</b> opens it from anywhere.' },
+  { page: '/', sel: ['.stage .go', '.stage .txt'], title: 'Start here every evening', text: 'The gold button always leads to the next thing to do. Above it runs the time until the day closes.' },
+  { page: '/learn', sel: ['#lessons .lesson', 'main .card'], title: 'Learn', text: 'Read, run the code right on the page, and watch the first video if you want more. The button under each lesson marks it done and takes you on.' },
+  { page: '/build', sel: ['#runAll', '#checks'], card: true, title: 'Build', text: 'Follow the steps in your own editor, then press <b>Run the checks</b>. Forge tests your code and sees whether you committed and pushed it.' },
+  { page: '/assess', sel: ['.stepper', 'main'], title: 'Assess', text: 'Three rounds, easy to hard. A question you miss comes back after a few days until you have it. Passing all three opens the next day.' },
+  { page: '/plan', sel: ['.voyage .txt', 'main'], title: 'Around the world', text: 'Every finished day takes you to the next city. Drag the Earth to spin it, or point at a stop to see its day.' },
+  { page: '/howto', sel: '.nav-item[href="/howto"]', title: 'Help lives here', text: 'A short video, the guide, and answers to any question about Forge. This tour starts from here too.' },
 ];
 export function startTour(i = 0) {
   try { localStorage.setItem(TOUR_SEEN, '1'); sessionStorage.setItem(TOUR_KEY, String(i)); } catch { /* ignore */ }
@@ -483,7 +439,7 @@ function tourKeys(e) {
 }
 function tourGo(i) {
   if (i < 0) return;
-  if (i >= TOUR.length) { endTour(); toast('Tour finished - replay it any time from How to'); return; }
+  if (i >= TOUR.length) { endTour(); toast('That was the tour. You find it again on How to.'); return; }
   try { sessionStorage.setItem(TOUR_KEY, String(i)); } catch { /* ignore */ }
   if (TOUR[i].page !== location.pathname) { document.querySelector('.tour-hole')?.classList.add('none'); go(TOUR[i].page); return; } // tourOnLoad carries on there
   showStep(i);

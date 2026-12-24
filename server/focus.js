@@ -48,6 +48,7 @@ function cutOff(seen) {
   onCut();
 }
 
+const isBreak = (a) => /^break$/i.test(a?.label || ''); // a break rings like a session, but nobody studied
 const elapsedMs = (a, now = Date.now()) => (a.pausedAt || now) - a.startedAt - a.pausedMs;
 export function status() {
   const s = read();
@@ -76,7 +77,7 @@ export function start({ minutes = 25, label = '' } = {}) {
   const s = read();
   s.active = { startedAt: Date.now(), minutes: m, label: String(label || '').slice(0, 120), day: P.currentDay(), pausedAt: null, pausedMs: 0 };
   writeJSON(FILE, s);
-  P.timer('start');
+  if (!isBreak(s.active)) P.timer('start');
   arm();
   return status();
 }
@@ -87,7 +88,7 @@ export function pause() {
 }
 export function resume() {
   const s = read();
-  if (s.active?.pausedAt) { s.active.pausedMs += Date.now() - s.active.pausedAt; s.active.pausedAt = null; writeJSON(FILE, s); P.timer('start'); arm(); }
+  if (s.active?.pausedAt) { s.active.pausedMs += Date.now() - s.active.pausedAt; s.active.pausedAt = null; writeJSON(FILE, s); if (!isBreak(s.active)) P.timer('start'); arm(); }
   return status();
 }
 export function extend(minutes = 5) {
@@ -103,7 +104,7 @@ export function finish(completed = false) {
   if (!a) return status();
   const minutes = Math.round(Math.min(elapsedMs(a), a.minutes * 60000) / 60000);
   s.active = null;
-  if (minutes >= 1) s.sessions.push({ date: programDate(new Date(a.startedAt)), startedAt: new Date(a.startedAt).toISOString(), minutes, planned: a.minutes, completed: !!completed, label: a.label, day: a.day });
+  if (minutes >= 1 && !isBreak(a)) s.sessions.push({ date: programDate(new Date(a.startedAt)), startedAt: new Date(a.startedAt).toISOString(), minutes, planned: a.minutes, completed: !!completed, label: a.label, day: a.day });
   writeJSON(FILE, s);
   P.timer('stop');
   if (completed) onDone({ minutes, label: a.label });
