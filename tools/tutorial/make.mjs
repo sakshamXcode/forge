@@ -210,7 +210,7 @@ function tutor(page) {
     async keys(k) { await page.keyboard.down('Control'); await page.keyboard.press(k); await page.keyboard.up('Control'); },
     async select(sel) { await page.evaluate((q) => { const e = document.querySelector(q); e.scrollIntoView({ block: 'center' }); }, sel); await sleep(300); const b = await (await page.$(sel)).boundingBox(); await page.mouse.move(b.x + 4, b.y + 12, { steps: 22 }); await page.mouse.down(); await page.mouse.move(b.x + Math.min(b.width - 8, 430), b.y + 12, { steps: 26 }); await page.mouse.up(); await sleep(250); await page.mouse.move(b.x + 200, b.y - 30, { steps: 12 }); },
     async drag(x1, y1, x2, y2) { await page.mouse.move(x1, y1, { steps: 22 }); await page.mouse.down(); await page.mouse.move(x2, y2, { steps: 34 }); await page.mouse.up(); },
-    async pickDay(n) { await page.evaluate((d) => import('/journey.js').then((m) => m.lookAt(d)), n); await sleep(1700); const p = await page.evaluate((d) => import('/journey.js').then((m) => { const c = m.place(d); return { x: c.sx, y: c.sy }; }), n); await page.mouse.move(p.x, p.y, { steps: 24 }); await sleep(250); await page.mouse.down(); await sleep(60); await page.mouse.up(); },
+    async pickDay(n) { await page.evaluate((d) => import('/journey.js').then((m) => m.lookAt(d)), n); await sleep(1700); const p = await page.evaluate((d) => Promise.all([import('/journey.js'), import('/journey-data.js'), import('/earth.js')]).then(([m, g, e]) => { const c = e.planet.project(g.spot(m.place(d))); return { x: c.x, y: c.y }; }), n); await page.mouse.move(p.x, p.y, { steps: 24 }); await sleep(250); await page.mouse.down(); await sleep(60); await page.mouse.up(); },
     async deselect() { await page.evaluate(() => { getSelection().removeAllRanges(); document.querySelector('.mb-sel')?.classList.remove('on'); }); },
     async waitAnswer() { await page.waitForFunction(() => document.querySelectorAll('#hchat .bub.bot .md').length > 0, { timeout: 120000 }).catch(() => null); await sleep(600); await page.evaluate(() => { const c = document.getElementById('hchat'); c.scrollTop = c.scrollHeight; }); },
   };
@@ -228,11 +228,16 @@ const FONT = {
 const MARBLE = b64(path.join(ROOT, 'public', 'img', 'marble.webp'));
 // the learner's own cut-outs stand on the title cards, the same ones the pages use
 const PICS = (() => { try { return JSON.parse(fs.readFileSync(path.join(MEDIA, 'photos.json'), 'utf8')); } catch { return {}; } })();
+const CUTS = (() => { try { return JSON.parse(fs.readFileSync(path.join(MEDIA, 'p', 'cuts.json'), 'utf8')); } catch { return {}; } })(); // size of each cut-out and where its head is
 const pic = (key) => { const f = PICS[key]?.file && path.join(MEDIA, 'p', PICS[key].file); return f && fs.existsSync(f) ? `data:image/webp;base64,${b64(f)}` : ''; };
 const CARD_PIC = { Welcome: 'fuel', 'The Mentor bar': 'build', Fuel: 'assess', Learn: 'learn', Focus: 'plan', Build: 'build', Assess: 'assess', Progress: 'progress', Plan: 'today', Settings: 'plan' };
 function cardHtml({ n, total, title, sub, kind }) {
   const filmed = kind !== 'chapter' && LAKE;
   const p = pic(kind === 'chapter' ? CARD_PIC[title] || '' : 'today');
+  // the head stands in the middle of the halo; a half-length photo stays smaller, so it is never cropped at its sides
+  const cut = CUTS[(kind === 'chapter' ? PICS[CARD_PIC[title]] : PICS.today)?.file?.replace(/-cut\.\w+$/, '')];
+  const tall = !cut || cut.h / cut.w > 1.15 ? 930 : 800;
+  const place = filmed ? 'right:110px;height:960px;' : cut ? `height:${tall}px;left:${Math.round(1350 - (cut.x * tall) / cut.h)}px;` : `height:${tall}px;right:570px;transform:translateX(50%);`;
   const dots = Array.from({ length: total || 0 }, (_, i) => `<i style="background:${i + 1 === n ? '#a1761b' : i + 1 < n ? '#1a160d' : 'rgba(26,22,13,.16)'}"></i>`).join('');
   return `<!DOCTYPE html><html><head><style>
   @font-face{font-family:Cinzel;src:url(data:font/woff2;base64,${FONT.cinzel});font-weight:400 900}@font-face{font-family:Inter;src:url(data:font/woff2;base64,${FONT.inter});font-weight:100 900}
@@ -240,7 +245,7 @@ function cardHtml({ n, total, title, sub, kind }) {
   .light{position:absolute;inset:0;background:${filmed ? 'linear-gradient(92deg,rgba(255,255,255,.94),rgba(255,255,255,.7) 40%,rgba(255,255,255,0) 76%)' : 'none'}}
   .halo{position:absolute;right:190px;top:140px;width:760px;height:760px;border-radius:50%;background:radial-gradient(circle,#fdf6e0 0,#f3e0aa 38%,rgba(223,185,85,.28) 38.4% 47%,transparent 47.3%)}
   .halo::before{content:'';position:absolute;inset:-90px;border-radius:50%;background:repeating-conic-gradient(rgba(168,124,34,.8) 0 .45deg,transparent .45deg 5deg);-webkit-mask:radial-gradient(circle,transparent 45%,#000 45.3% 66%,transparent 69%)}
-  .fig{position:absolute;right:${filmed ? 110 : 570}px;bottom:${title === 'Learn' ? -330 : 0}px;height:${filmed ? 960 : title === 'Learn' ? 1260 : 930}px;max-width:${filmed ? 900 : 860}px;object-fit:cover;object-position:50% 0;${filmed ? '' : 'transform:translateX(50%);'}filter:drop-shadow(0 34px 50px rgba(60,42,6,.45))}
+  .fig{position:absolute;bottom:0;${place}filter:drop-shadow(0 34px 50px rgba(60,42,6,.45))}
   .t{position:absolute;left:120px;top:${kind === 'chapter' ? 200 : 330}px;max-width:940px}.num{font:700 250px/1 Cinzel;background:linear-gradient(102deg,#a87c22,#dfb955 30%,#f6e6b0 46%,#c39a35 64%,#8a6412);-webkit-background-clip:text;color:transparent}
   h1{margin:${kind === 'chapter' ? 34 : 0}px 0 0;font:700 ${kind === 'chapter' ? 104 : 142}px/1.04 Cinzel;letter-spacing:-.02em;max-width:940px}
   p{margin:26px 0 0 4px;font-size:42px;color:#4a4232;font-weight:550}
@@ -265,6 +270,8 @@ export function demoHistory(dir) {
   const results = day.assessment.rounds.flatMap((r) => r.questions).map((q, i) => { const ok = ((i * 37) % 100) / 100 < (right[q.topic] ?? 0.7); return { qid: q.id, correct: ok, score: ok ? 1 : 0 }; });
   p.days['999'] = { lessons: {}, rounds: { easy: { attempts: [{ submittedAt: new Date().toISOString(), passed: true, score: 0.8, results }] } } };
   fs.writeFileSync(f, JSON.stringify(p));
+  const at = new Date().toISOString(); const [, js, git] = day.lessons; // notes to search for; the first lesson's are typed in the video
+  fs.writeFileSync(path.join(dir, 'notes.json'), JSON.stringify({ 1: { [js.id]: { text: 'const by default. Objects are like Python dicts, but the keys are strings.', at }, [git.id]: { text: 'One commit is one idea I can go back to. Never commit .venv.', at } } }));
 }
 
 // ---------------- main ----------------
