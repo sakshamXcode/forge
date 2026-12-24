@@ -10,7 +10,9 @@ const CMD = await import('../server/command.js');
 const F = await import('../server/focus.js');
 const { loadConfig } = await import('../server/config.js');
 const ev = (l, b, a) => ({ learn: { ok: l, done: 1, total: 3 }, build: { ok: b, passed: 1, total: 4 }, assess: { passed: a, total: 3 }, complete: false });
-const vm = { currentDay: 3, total: 84, streak: 2, today: { state: 'on_track', behind: 0, ahead: 0 }, schedule: { dayStartHour: 4, pace: 1 }, day: { eval: ev(false, false, 0) } };
+const part = (kind, to, done = 1, total = 3) => ({ kind, to, done, total, label: 'Go', detail: 'Lists', minutes: 20 });
+const night = (next, state = 'open') => ({ state, day: 3, title: 'Dicts', finished: 2, closesAt: new Date(Date.now() + 5400000).toISOString(), minutes: 95, parts: [next], next });
+const vm = { currentDay: 3, total: 84, streak: 2, tonight: night(part('learn', '/learn#lesson-py')), today: { state: 'on_track', behind: 0, ahead: 0 }, schedule: { dayStartHour: 4, pace: 1 }, day: { eval: ev(false, false, 0) } };
 const go = (t, v = vm, api) => CMD.instant(t, v, api);
 
 test('navigation in many phrasings', () => {
@@ -28,9 +30,18 @@ test('focus, fuel, theme, checks and rounds', () => {
   assert.equal(go('commit and push').run, 'sync');
 });
 test('continue goes to the right stage', () => {
-  assert.equal(go("let's go").ui[0].to, '/learn');
-  assert.equal(go('continue', { ...vm, day: { eval: ev(true, false, 0) } }).ui[0].to, '/build');
-  assert.equal(go('continue', { ...vm, day: { eval: ev(true, true, 1) } }).ui[0].to, '/assess');
+  assert.equal(go("let's go").ui[0].to, '/learn#lesson-py');
+  assert.equal(go('continue', { ...vm, tonight: night(part('build', '/build')) }).ui[0].to, '/build');
+  assert.equal(go('continue', { ...vm, tonight: night(part('assess', '/assess')) }).ui[0].to, '/assess');
+});
+test('it knows when the evening is over, and answers "what now" itself', () => {
+  assert.match(go('what now').reply, /Lists/);
+  assert.match(go("what's next", { ...vm, tonight: night(part('learn', '/learn', 0), 'done') }).reply, /Day 2 is done/);
+  assert.match(go('how much time is left', { ...vm, tonight: night(part('learn', '/learn', 0), 'done') }).reply, /done for tonight/);
+  assert.match(go('open day 90').reply, /84 days/);
+  assert.equal(go('focus for an hour').ui[0].minutes, 60);
+  const calls = []; go('take friday off', vm, { pause: (p) => calls.push(p) });
+  assert.equal(new Date(`${calls[0].from}T12:00:00`).getDay(), 5);
 });
 test('pace changes apply with an undo; risky ones go to Claude', () => {
   const r = go('set the pace to 0.75');

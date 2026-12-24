@@ -15,8 +15,8 @@ const TURN = 900; // seconds for one full turn
 const HOME = -new Date().getTimezoneOffset() / 4; // the longitude of the learner's time zone faces them first
 /** The planet as other modules see it: aim the camera, project a place onto the screen, be called on every frame. chart() hands it the stops of
  *  the journey; trip is how the route looks right now (see earth-gl.js), or null. With reduced motion
- *  nothing moves by itself: call redraw() after a change. rest: something covers the planet, so it is not drawn. */
-export const planet = { view: null, aim: null, chart: null, trip: null, project: null, redraw: () => {}, frame: new Set(), spin: { lon: 0, lat: 0 }, ready: false, rest: false };
+ *  nothing moves by itself: call redraw() after a change. */
+export const planet = { view: null, aim: null, chart: null, trip: null, project: null, redraw: null, frame: new Set(), spin: { lon: 0, lat: 0 }, ready: false };
 const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const R = Math.PI / 180;
 
@@ -46,14 +46,14 @@ export function mountEarth() {
     goal = { ...goal, ...v }; kept = !opening;
     if (!Number.isFinite(now.r)) return; // nothing drawn yet: open there
     from = { ...now, lat: now.lat + planet.spin.lat, deg: now.deg + planet.spin.lon }; planet.spin.lat = planet.spin.lon = 0;
-    born = performance.now(); FLY = STILL ? 0 : ms; planet.redraw();
+    born = performance.now(); FLY = STILL ? 0 : ms; redraw();
   };
   /** Fly to the view of a page. */
   planet.view = (path) => { planet.dragging = false; planet.aim(viewOf(path), 1700, true); };
   document.addEventListener('forge-page', (e) => planet.view(e.detail));
-  if (STILL) planet.redraw = () => { if (ready) draw(performance.now()); };
   const FULL = Math.min(devicePixelRatio || 1, 1.25); let scale = FULL; let slow = 0; let smooth = 0; let climbs = 0; let mx = 0; let my = 0; let px = 0; let py = 0; let last = 0; let raf = 0; let ready = false; let moved = 0;
 
+  planet.redraw = () => { if (STILL) redraw(); };
   const isDark = () => document.documentElement.dataset.theme === 'dark';
   const pack = (cam, tilt, turn, calm, t, trip, sharp = scale) => ({ w: Math.round(innerWidth * sharp), h: Math.round(innerHeight * sharp), px: sharp, cam, rot: [tilt, turn], t, dark: isDark() ? 1 : 0, calm, trip });
   function draw(time) {
@@ -78,13 +78,22 @@ export function mountEarth() {
     }
     send(msg);
   }
+  let timer = 0;
+  /** The next frame, now or in a while. Sleeping between frames lets the processor rest; asking the browser 60 times a second would not. */
+  const next = (gap = 0) => {
+    clearTimeout(timer); cancelAnimationFrame(raf);
+    if (STILL || document.hidden) return;
+    if (gap > 20) timer = setTimeout(() => { raf = requestAnimationFrame(loop); }, gap - 8); else raf = requestAnimationFrame(loop);
+  };
+  /** Something changed that must be seen at once. */
+  const redraw = () => { if (STILL) { if (ready || still) draw(performance.now()); } else { last = 0; next(); } };
   function loop(time) {
-    raf = requestAnimationFrame(loop);
     const dt = time - last;
     const flying = time - born < FLY + 100;
-    // easy on the graphics chip: smooth while something moves, calmer when you read, barely ticking when the window is in the background
-    const gap = flying || planet.dragging ? 0 : !document.hasFocus() ? 240 : time - moved < 4000 ? 31 : 62;
-    if (!(ready || still) || dt < gap || waiting > 1 || planet.rest) return; // waiting: the graphics card has not finished the last frames yet
+    // easy on the graphics chip: smooth while something moves, calmer when you read, barely ticking when the window is in the background or Focus covers it
+    const gap = flying || planet.dragging ? 0 : !document.hasFocus() || document.documentElement.classList.contains('fo-open') ? 240 : time - moved < 4000 ? 31 : 62;
+    next(gap);
+    if (!(ready || still) || waiting > 1) return; // waiting: the graphics card has not finished the last frames yet
     // a busy or older computer: draw fewer pixels, never stutter; sharpen again once it runs smoothly (twice at most, so it cannot flicker)
     if (ready && last && time - epoch > 3000) {
       if (dt > gap + 45 && dt < 400) { slow += 1; smooth = 0; } else { slow = Math.max(0, slow - 0.5); smooth += dt; }
@@ -125,11 +134,14 @@ export function mountEarth() {
   } else {
     import('/earth-gl.js').then((m) => m.makeRenderer(cv)).then((earth) => { send = (msg) => earth.draw(msg.frame); tell = earth.chart; live(); }).catch((e) => fail(e.message));
   }
-  if (!STILL) raf = requestAnimationFrame(loop); else if (still) requestAnimationFrame(draw);
+  requestAnimationFrame(redraw);
   addEventListener('pointermove', (e) => { moved = performance.now(); mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
   let wide = size();
-  addEventListener('resize', () => { kept = false; if (wide !== size()) { wide = size(); const { x, y, r } = placeOf(key); planet.aim({ x, y, r }, 600, true); } if (ready) draw(performance.now()); });
-  document.addEventListener('forge-theme', () => { still?.remove(); kept = false; if (ready) draw(performance.now()); });
-  document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); if (!document.hidden && !STILL) { last = 0; raf = requestAnimationFrame(loop); } });
+  addEventListener('resize', () => { kept = false; if (wide !== size()) { wide = size(); const { x, y, r } = placeOf(key); planet.aim({ x, y, r }, 600, true); } redraw(); }); // once a frame at most, however often the window reports it
+  document.addEventListener('forge-theme', () => { still?.remove(); kept = false; redraw(); });
+  document.addEventListener('visibilitychange', redraw); // hidden: next() stops the loop
+  // working in another window with Forge in view: the decoration rests too (see .away in app.css)
+  const away = () => { document.documentElement.classList.toggle('away', !document.hasFocus()); if (document.hasFocus()) redraw(); };
+  addEventListener('blur', away); addEventListener('focus', away);
   addEventListener('pagehide', () => { if (!Number.isFinite(now.r)) return; try { sessionStorage.setItem('forge.cam', JSON.stringify({ x: now.x, y: now.y, r: now.r, lat: now.lat + planet.spin.lat, deg: now.deg + planet.spin.lon, calm: now.calm })); } catch { /* private mode */ } });
 }
