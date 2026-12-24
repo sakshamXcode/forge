@@ -23,7 +23,7 @@ const inTradition = (t, f) => f.from === t.key || (t.also || []).includes(f.from
 let filter = 'all';
 
 app.innerHTML = `
-  ${pageHead({ eyebrow: 'Fuel', title: 'Before the work, two minutes', line: 'Your photos, your lines, and stories people have worked by for two thousand years.', name: 'Fuel',
+  ${pageHead({ eyebrow: 'Fuel', title: 'Before the work, two minutes', line: 'Your photos, your words, and stories two thousand years old.', name: 'Fuel',
     ctl: `<button class="btn primary" id="playToday">Play today\u2019s</button><button class="btn" id="shuffle">Shuffle all ${FUEL.length}</button><label class="check"><input type="checkbox" class="switch" id="auto" ${fuel.auto ? 'checked' : ''}> Play when I first open Forge each day</label>` })}
   ${s.photos?.stories?.length ? `<div class="wall">${s.photos.stories.map((p, i) => `<button data-p="${i}" style="--k:${i}"><img loading="lazy" src="${p.src}" alt="" style="object-position:${p.pos || '50% 35%'}"><span>${esc(p.line)}</span></button>`).join('')}</div>` : ''}
   <div class="fuel-cols">${TRADITIONS.map((t, i) => { const n = FUEL.filter((f) => inTradition(t, f)).length; return `<button class="fuel-col fc${i}" data-t="${i}">${art(t.icon)}<b>${esc(t.label)}</b><span>${count(n, 'piece')}</span></button>`; }).join('')}</div>
