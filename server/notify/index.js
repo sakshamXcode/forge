@@ -24,7 +24,7 @@ function inQuietHours(cfg, now = new Date()) {
 export async function notify(m) {
   const cfg = loadConfig();
   const level = m.level || 'info';
-  const entry = { at: new Date().toISOString(), title: m.title, text: m.text, level, channels: {} };
+  const entry = { at: new Date().toISOString(), title: m.title, text: m.text, level, job: m.job, channels: {} };
   const url = `http://127.0.0.1:${cfg.port}/`;
   if (process.env.FORGE_NO_NOTIFY) {
     entry.channels.suppressed = true;
@@ -40,7 +40,13 @@ export async function notify(m) {
   if (t?.enabled && tgToken && t.chatId && m.phone !== false) {
     const silent = !m.force && inQuietHours(cfg);
     try {
-      await tg.send(tgToken, t.chatId, `${m.title}\n${m.text}`, { silent });
+      // the morning brief often goes out seconds after the PC was switched on, before the network is up
+      for (const wait of m.job ? [5000, 15000, 30000, 0] : [0]) {
+        try { await tg.send(tgToken, t.chatId, `${m.title}\n${m.text}`, { silent }); break; } catch (e) {
+          if (!wait || e.name !== 'TypeError') throw e; // Telegram answered: trying again will not help
+          await new Promise((r) => setTimeout(r, wait));
+        }
+      }
       entry.channels.telegram = silent ? 'sent silently (quiet hours)' : 'sent';
     } catch (e) {
       entry.channels.telegram = `failed: ${e.message}`;

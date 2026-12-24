@@ -49,6 +49,20 @@ export function instantFor(dateStr, hhmm, cfg = loadConfig()) {
   return d;
 }
 
+/**
+ * When a daily job is due. The clock times belong to a day that ends at 04:00; with another day-end hour the autosave (just before the
+ * close) or the review and the lesson writer (just after it) would land on the wrong side of the line, almost a day late.
+ */
+export function jobInstant(job, dateStr, cfg = loadConfig()) {
+  const at = instantFor(dateStr, cfg.schedule.times[job], cfg);
+  const start = dayStart(dateStr, cfg).getTime();
+  const end = dayStart(addDays(dateStr, 1), cfg).getTime();
+  const H = 3600_000;
+  if (job === 'sync' && at.getTime() - start < 4 * H) return new Date(end - H / 2);
+  if ((job === 'review' || job === 'prepare') && end - at.getTime() < 4 * H) return new Date(start + (job === 'review' ? H / 3 : H));
+  return at;
+}
+
 export function isPaused(dateStr, cfg = loadConfig()) {
   return (cfg.schedule.pauses || []).find((p) => dateStr >= p.from && dateStr <= (p.to || p.from)) || null;
 }

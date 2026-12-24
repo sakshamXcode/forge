@@ -150,9 +150,10 @@ export function evaluate(n) {
 }
 
 // ---------- focus timer ----------
-export function timer(action) {
+/** at: the moment it really stopped, when that is only noticed later (power cut, sleep). */
+export function timer(action, at = Date.now()) {
   const p = load();
-  const now = Date.now();
+  const now = action === 'stop' && p.timer.running ? Math.max(p.timer.since, Math.min(at, Date.now())) : Date.now();
   if (action === 'start' && !p.timer.running) { p.timer = { running: true, since: now }; touch('timer'); }
   if (action === 'stop' && p.timer.running) {
     const date = programDate(new Date(p.timer.since));
