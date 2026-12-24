@@ -11,7 +11,7 @@ export const facts = () => { const d = S.currentDay; const n = stops.length; ret
 
 /** Look at a stop. On Today the learner stands in front of the planet, so today's stop is turned to their left, where it can be seen. */
 let page = location.pathname;
-const look = (i, ms) => planet.aim({ at: stops[i].lon + (page === '/' ? 31 : 0), lat: Math.max(-48, Math.min(52, stops[i].lat)) }, ms, true);
+const look = (i, ms) => planet.aim({ at: stops[i].lon + (page === '/' ? (innerWidth > 1700 ? 31 : 37) : 0), lat: Math.max(-48, Math.min(52, stops[i].lat)) }, ms, true);
 /** Another page: the route shows on Today and Plan, and what the learner did on Plan (spinning, pointing) ends with it. */
 function pageChanged(path) {
   page = path; shown = onJourney(path); hover = -1; onHover = null; cancelAnimationFrame(glide); tag.dataset.i = '';

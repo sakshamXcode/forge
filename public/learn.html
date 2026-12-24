@@ -75,7 +75,7 @@ async function load() {
   history.replaceState(null, '', n === s.currentDay ? '/learn' : `/learn?day=${n}`);
   const [r, notes] = await Promise.all([api.get(`/api/day/${n}`), api.get(`/api/notes/${n}`).catch(() => ({}))]);
   const d = r.day;
-  app.innerHTML = pageHead({ eyebrow: `Learn. Day ${n}, week ${d.week}`, title: d.title, line: r.locked || r.peek ? d.tagline || '' : `${count(d.lessons.length, 'lesson')}, about ${d.lessons.filter((l) => !l.optional).reduce((t, l) => t + l.minutes, 0)} min. ${d.tagline || ''}`, name: `Day ${n}: ${d.title}` });
+  app.innerHTML = pageHead({ eyebrow: `Learn. Day ${n}, week ${d.week}. ${count(d.lessons.length, 'lesson')}, ${d.lessons.filter((l) => !l.optional).reduce((t, l) => t + l.minutes, 0)} min`, title: d.title, line: d.tagline || '', name: `Day ${n}: ${d.title}` });
   app.querySelector('.ctl').append(daySelector(s.currentDay, n, (k) => { n = k; load(); }));
 
   if (r.locked && !r.peek) {

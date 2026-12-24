@@ -146,7 +146,7 @@ function paintUsage(u) {
   const box = el.querySelector('.mb-use');
   if (p == null) { box.hidden = true; return; }
   box.hidden = false;
-  box.style.setProperty('--p', `${Math.round(p * 100)}%`);
+  box.style.setProperty('--v', Math.min(1, p));
   box.classList.toggle('hot', p >= (S?.guard?.limit || 0.85));
   const reset = w?.resetsAt || S?.guard?.resetsAt;
   box.title = `Claude session ${Math.round(p * 100)}% used${reset ? `, resets ${new Date(reset * 1000).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : ''}. Forge stops AI work at ${Math.round((S?.guard?.limit || 0.85) * 100)}% so you never go into paid credits.`;
