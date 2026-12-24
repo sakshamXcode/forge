@@ -41,7 +41,7 @@ export function status(n) {
     return {
       level: r.level, ask: r.ask, pass: r.pass, pool: r.questions.length,
       unlocked, passed: rr.passed, best: rr.best, attempts: rr.attempts.length,
-      inProgress: !!rr.pending, cooldownMs,
+      inProgress: !!rr.pending, cooldownMs, opensAt: cooldownMs ? rr.cooldownUntil : null,
       history: rr.attempts.slice(-5).map((a) => ({ at: a.submittedAt, score: a.score, passed: a.passed })),
     };
   });
@@ -62,9 +62,9 @@ export function start(n, level) {
   if (rr.pending) return present(round, rr.pending, rr);
   if (rr.cooldownUntil && new Date(rr.cooldownUntil) > new Date()) {
     const mins = Math.ceil((new Date(rr.cooldownUntil) - new Date()) / 60000);
-    throw httpErr(429, `Cooldown: review the explanations and the lesson, then retry in ${mins} min`);
+    throw httpErr(429, `This round opens again in ${mins} min. Read what you missed until then.`);
   }
-  // prefer questions never answered correctly, then never seen, then the rest
+  // new questions first, so a retry does not ask what was just explained; then the ones that were missed; then the rest
   const seen = new Map();
   for (const a of rr.attempts) for (const res of a.results || []) {
     const s = seen.get(res.qid) || { seen: 0, correct: 0 };
@@ -88,7 +88,22 @@ export function start(n, level) {
 }
 /** Are all questions of a started attempt still in the pack, with the same number of options? */
 const intact = (round, attempt) => attempt.questions.every(({ qid, perm }) => { const q = round.questions.find((x) => x.id === qid); return q && (!perm || perm.length === q.options?.length); });
-const rank = (s) => (!s ? 1 : s.correct === 0 ? 0 : 2 + s.correct);
+const rank = (s) => (!s ? 0 : s.correct === 0 ? 1 : 2 + s.correct);
+
+/** Answers typed so far, kept with the open attempt: a reload or a power cut must not cost a round. */
+export function draft(n, level, attemptId, answers) {
+  const rr = P.roundRec(n, level);
+  if (!rr.pending || rr.pending.id !== attemptId || JSON.stringify(answers || {}).length > 200_000) return { ok: false };
+  rr.pending.draft = answers || {};
+  P.save();
+  return { ok: true };
+}
+/** The last attempt of a round with its explanations, to read again before the next try. */
+export function review(n, level) {
+  const round = getDay(n)?.assessment?.rounds[LEVELS.indexOf(level)]; const last = round && P.roundRec(n, level).attempts.at(-1);
+  if (!last) throw httpErr(404, 'You have not taken this round yet');
+  return { level, score: last.score, passed: last.passed, results: (last.results || []).map((r) => ({ ...r, q: round.questions.find((q) => q.id === r.qid) })).filter((r) => r.q).map(({ qid, correct, score, q }) => ({ qid, correct, score, type: q.type, lang: q.lang, topic: q.topic, prompt_md: q.prompt_md, explain_md: q.explain_md, solution: q.solution, correctAnswer: q.type === 'mcq' ? q.options[q.answer] : q.type === 'multi' ? q.answers.map((i) => q.options[i]) : q.answers?.[0] })) };
+}
 
 function present(round, attempt, rr) {
   return {
@@ -96,6 +111,7 @@ function present(round, attempt, rr) {
     level: round.level,
     pass: round.pass,
     attemptNo: rr.attempts.length + 1,
+    answers: attempt.draft || null,
     questions: attempt.questions.map(({ qid, perm }) => {
       const q = round.questions.find((x) => x.id === qid);
       const pub = publicQuestion(q);
@@ -126,6 +142,7 @@ async function submitNow(n, level, attemptId, answers) {
   }
   const score = results.reduce((s, r) => s + r.score, 0) / results.length;
   const passed = score + 1e-9 >= round.pass;
+  delete rr.pending.draft;
   const attempt = { ...rr.pending, submittedAt: new Date().toISOString(), score: round2(score), passed, results: results.map((r) => ({ qid: r.qid, correct: r.correct, score: r.score })) };
   rr.attempts.push(attempt);
   rr.pending = null;
@@ -209,11 +226,13 @@ export function warmup() {
 export async function warmupAnswer(qid, answer) {
   const f = findQuestion(qid);
   if (!f) throw httpErr(404, 'question not found');
+  if (answer == null || answer === '' || (Array.isArray(answer) && !answer.length)) throw httpErr(400, 'Answer it first. Guessing is fine.');
   const res = await grade(f.q, answer, null);
   P.srsAnswered(qid, res.correct);
   P.touch('warmup');
   P.save();
-  return res;
+  const again = P.snapshot().srs.find((s) => s.qid === qid);
+  return { ...res, returns: again?.due || null }; // null: answered often enough, it is yours
 }
 
 export function httpErr(status, message) {

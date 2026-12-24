@@ -2,15 +2,16 @@
 // changes; minimised, it becomes the countdown in the top bar.
 import { api, esc, odometer, toast, go } from '/app.js';
 
-let F = null; let S = null; let ov = null; let tick = 0; let ended = false;
+let F = null; let S = null; let ov = null; let tick = 0; let ended = false; let title = '';
 const pad = (n) => String(n).padStart(2, '0');
 const left = () => (F?.active ? Math.max(0, F.active.paused ? F.active.remainingMs : F.active.remainingMs - (Date.now() - F.at)) : 0);
 const set = (f) => { F = f ? { ...f, at: Date.now() } : null; paintPill(); if (ov) draw(); };
 
+document.addEventListener('forge-page', closeFocus); // another page: the session goes on in the top bar
 export function initFocus(state) { S = state; set(state.focus); clearInterval(tick); tick = setInterval(beat, 500); }
 export function onFocus(f, done) { ended = !!done; set(f); if (done) { chime(); if (!ov) openFocus(); else draw(); } }
 export async function startFocus(minutes = 25, label = '') { ended = false; set(await api.post('/api/focus/start', { minutes, label: label || defaultLabel() })); openFocus(); }
-export function closeFocus() { if (!ov) return; ov.classList.add('out'); document.documentElement.classList.remove('fo-open'); document.removeEventListener('keydown', keys, true); const o = ov; ov = null; setTimeout(() => o.remove(), 350); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+export function closeFocus() { if (!ov) return; ov.classList.add('out'); document.documentElement.classList.remove('fo-open'); document.removeEventListener('keydown', keys, true); const o = ov; ov = null; document.title = title; setTimeout(() => o.remove(), 350); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
 
 function defaultLabel() {
   const e = S?.day?.eval;
@@ -48,6 +49,7 @@ function time() {
 export function openFocus() {
   if (ov) return;
   const lake = S?.scenes?.lake;
+  title = document.title;
   ov = document.createElement('div');
   ov.className = `fo${lake ? '' : ' plain'}`;
   ov.innerHTML = `${lake ? `<video class="fo-bg" autoplay muted loop playsinline poster="${lake.poster}" src="${lake.src}"></video>` : ''}<div class="fo-veil"></div><div class="fo-in"></div>`;

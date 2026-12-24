@@ -1,5 +1,5 @@
-// Loaded in <head> with blocking="render": the menu and the Mentor bar exist before the first paint, so moving between pages
-// changes only the content while the menu, the bar and the planet stay where they are.
+// Loaded in <head> with blocking="render": the menu and the Mentor bar exist before the first paint. From then on router.js changes
+// only the content; the menu, the bar and the planet stay.
 import { buildShell, cachedState } from '/app.js';
 import { mountMentor } from '/mentor.js';
 

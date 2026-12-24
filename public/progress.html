@@ -6,7 +6,6 @@
 <title>Forge · Progress</title>
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
-<link rel="stylesheet" href="/vendor/hljs.css">
 <script src="/vendor/hljs.js"></script>
 <script src="/theme.js"></script>
 <script type="module" src="/shell.js" blocking="render"></script>
@@ -33,8 +32,9 @@
 <body>
 <main id="app"></main>
 <script type="module">
-import { api, renderNav, esc, fmtDate, TRACK_LABEL } from '/app.js';
+import { page, esc, fmtDate, TRACK_LABEL } from '/app.js';
 
+const { api, renderNav } = page();
 await renderNav('/progress');
 const app = document.getElementById('app');
 const d = await api.get('/api/insights');
@@ -87,7 +87,6 @@ app.querySelectorAll('.cols button').forEach((b) => {
   const on = () => { const r = b.getBoundingClientRect(); tip.replaceChildren(Object.assign(document.createElement('b'), { textContent: `${x.minutes} min` }), document.createTextNode(fmtDate(x.date) + (x.off ? ', day off' : ''))); tip.style.left = `${Math.min(innerWidth - 150, r.left + r.width / 2 - 50)}px`; tip.style.top = `${r.bottom - (r.height * x.minutes) / top - 66}px`; tip.classList.add('on'); };
   b.onpointerenter = on; b.onfocus = on; b.onpointerleave = b.onblur = () => tip.classList.remove('on');
 });
-if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
 </script>
 </body>
 </html>

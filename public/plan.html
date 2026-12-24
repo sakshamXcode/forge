@@ -12,10 +12,11 @@
 <body class="immersive plan">
 <main id="app"></main>
 <script type="module">
-import { api, renderNav, esc, fmtDate, qs, TRACK_LABEL } from '/app.js';
+import { page, esc, fmtDate, qs, TRACK_LABEL } from '/app.js';
 import { cityOf, kmTo, kmBetween } from '/journey-data.js';
 import { interactive, lookAt } from '/journey.js';
 
+const { api, renderNav, wait } = page();
 const s = await renderNav('/plan');
 const app = document.getElementById('app');
 const p = await api.get('/api/plan');
@@ -39,10 +40,10 @@ app.innerHTML = `
     <div class="hintline">Drag the Earth to spin it. Point at a stop to see its day.</div>
   </section>
   <section class="sheet">
-    <div class="phases">${p.phases.map((ph) => { const a = p.days.find((d) => ph.weeks.includes(d.week)); const b = p.days.filter((d) => ph.weeks.includes(d.week)).at(-1); return `<button data-day="${a.day}"><b>${esc(ph.title)}</b><span>${esc(cityOf(a.day, N).name)} to ${esc(cityOf(b.day, N).name)}</span><p>${esc(ph.goal)}</p><div class="bar"><i style="width:${(100 * doneIn(ph)) / totalIn(ph)}%"></i></div></button>`; }).join('')}</div>
+    <div class="phases">${p.phases.map((ph) => { const a = p.days.find((d) => ph.weeks.includes(d.week)); const b = p.days.filter((d) => ph.weeks.includes(d.week)).at(-1); return `<button data-day="${a.day}"><b>${esc(ph.title)}</b><span>${esc(cityOf(a.day, N).name)} to ${esc(cityOf(b.day, N).name)}</span><p>${esc(ph.goal)}</p><div class="bar"><i style="--v:${doneIn(ph) / totalIn(ph)}"></i></div></button>`; }).join('')}</div>
     <div class="weeks">${weeks.map((w) => `<div class="week"><div class="wl"><b>Week ${w}</b><span class="tiny">${esc(phaseOf(w)?.title || '')}</span></div>
-      ${p.days.filter((d) => d.week === w).map((d) => `<div class="tile ${d.status} ${d.kind === 'review' ? 'review' : ''}" data-day="${d.day}" tabindex="0" role="button"><span class="n">${d.day}. ${esc(cityOf(d.day, N).name)}</span><span>${esc(d.title)}</span><span class="faint tiny">${d.projected ? fmtDate(d.projected) : ''}</span></div>`).join('')}</div>`).join('')}</div>
-    <details class="why"><summary>What ${esc(p.program.product)} solves</summary><ol>${p.program.problems.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>
+      ${p.days.filter((d) => d.week === w).map((d) => `<div class="tile ${d.status} ${d.kind === 'review' ? 'review' : ''}" data-day="${d.day}" tabindex="0" role="button"><span class="n">${d.day}. ${esc(cityOf(d.day, N).name)}</span><span>${esc(d.title)}</span><span class="tiny muted">${d.projected ? fmtDate(d.projected) : ''}</span></div>`).join('')}</div>`).join('')}</div>
+    <details class="why2"><summary class="arr">What ${esc(p.program.product)} solves</summary><ol>${p.program.problems.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>
   </section>`;
 
 const card = document.getElementById('card');
@@ -51,14 +52,14 @@ function show(day, full) {
   const d = p.days.find((x) => x.day === day);
   const from = day > 1 ? kmBetween(cityOf(day - 1, N), cityOf(day, N)) : 0;
   card.classList.toggle('full', !!full);
-  card.innerHTML = `<div class="top"><b>${esc(cityOf(day, N).name)}</b><span>Day ${day}${d.status === 'done' ? ', done' : d.status === 'current' ? ', you are here' : d.projected ? `, ${fmtDate(d.projected)}` : ''}${from ? ` \u00b7 ${km(from)} km from the last stop` : ''}</span></div><h2>${esc(d.title)}</h2>
-    ${full ? `<ul>${Object.entries(d.tracks).map(([k, v]) => `<li><span>${esc(label(k))}</span>${esc(v)}</li>`).join('')}<li><span>Build</span>${esc(d.mission)}</li></ul><div class="row">${d.status === 'locked' ? `<a class="btn sm" href="/learn?day=${day}">${day <= p.current + 1 ? 'Peek at the lessons' : 'See the outline'}</a>` : `<a class="btn sm primary" href="/learn?day=${day}">Lessons</a><a class="btn sm" href="/build?day=${day}">Mission</a><a class="btn sm" href="/assess?day=${day}">Rounds</a>`}</div>` : ''}`;
+  card.innerHTML = `<div class="top"><b>${esc(cityOf(day, N).name)}</b><span>Day ${day}${d.status === 'done' ? ', done' : d.status === 'current' ? ', you are here' : d.projected ? `, ${fmtDate(d.projected)}` : ''}${from ? `, ${km(from)} km from the last stop` : ''}</span></div><h2>${esc(d.title)}</h2>
+    ${full ? `<ul>${Object.entries(d.tracks).map(([k, v]) => `<li><span>${esc(label(k))}</span>${esc(v)}</li>`).join('')}<li><span>Build</span>${esc(d.mission)}</li></ul><div class="row">${d.status === 'locked' ? `<a class="btn" href="/learn?day=${day}">${day <= p.current + 1 ? 'Peek at the lessons' : 'See the outline'}</a>` : `<a class="btn primary" href="/learn?day=${day}">Lessons</a><a class="btn" href="/build?day=${day}">Mission</a><a class="btn" href="/assess?day=${day}">Rounds</a>`}</div>` : ''}`;
 }
 const choose = (day) => { chosen = day; show(day, true); lookAt(day); };
 show(chosen, true);
 interactive(document.getElementById('voyage'), { hoverDay: (d) => (d ? show(d, false) : show(chosen, true)), pickDay: choose });
 app.querySelectorAll('.tile, .phases button').forEach((t) => { const f = () => { choose(Number(t.dataset.day)); scrollTo({ top: 0, behavior: 'smooth' }); }; t.onclick = f; t.onkeydown = (e) => { if (e.key === 'Enter') f(); }; });
-const q = Number(qs('day')); if (q >= 1 && q <= N) setTimeout(() => choose(q), 400);
+const q = Number(qs('day')); if (q >= 1 && q <= N) wait(400).then(() => choose(q));
 </script>
 </body>
 </html>

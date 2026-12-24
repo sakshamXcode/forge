@@ -83,7 +83,7 @@ export async function publish() {
     const s = load();
     s.history.push({ at: new Date().toISOString(), commits: done.length });
     writeJSON(FILE, s);
-    log('changes', `published ${done.length} commit(s)`);
+    log('changes', `published commits: ${done.length}`);
     return { published: done.length, commits: done };
   } finally {
     publishing = false;

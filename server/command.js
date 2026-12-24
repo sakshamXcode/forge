@@ -4,6 +4,9 @@ import { loadConfig, patchConfig } from './config.js';
 import * as S from './schedule.js';
 import * as P from './progress.js';
 import * as F from './focus.js';
+import { status as roundsOf } from './assess.js';
+import { count } from './words.js';
+import { duration } from './tonight.js';
 
 const PAGES = {
   '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/progress': 'Progress', '/settings': 'Settings', '/howto': 'How to',
@@ -41,16 +44,19 @@ export function uiCommand(c = {}) {
 
 // ---------------- instant commands ----------------
 const finishText = () => { const t = S.scheduleStatus(P.completedCount()); return t.projectedFinish ? S.fmtDate(t.projectedFinish) : 'not set'; };
-const stagePath = (vm) => { const e = vm.day?.eval; return !e || !e.learn.ok ? '/learn' : !e.build.ok ? '/build' : !e.complete ? '/assess' : '/plan'; };
+const stagePath = (vm) => vm.tonight.next.to;
 const stageText = (vm) => {
-  const e = vm.day?.eval;
-  if (!e) return 'Open today\u2019s lesson.';
-  if (!e.learn.ok) return `Finish today\u2019s lessons: ${e.learn.done} of ${e.learn.total} done.`;
-  if (!e.build.ok) return `Lessons are done. Now the mission: ${e.build.passed} of ${e.build.total} checks pass.`;
-  if (!e.complete) return `The mission passes. Take round ${Math.min(3, e.assess.passed + 1)} of 3 to qualify.`;
-  return `Day ${vm.currentDay} is complete. Anything more puts you ahead.`;
+  const t = vm.tonight; const p = t.next;
+  if (t.state === 'over') return 'You finished the whole programme.';
+  if (t.state === 'done') return `Day ${t.finished} is done, and that is all for tonight. Next time: **${t.title}**, about ${duration(t.minutes)}.`;
+  if (t.state === 'off') return `Today is off. Day ${t.day} waits for you.`;
+  if (p.kind === 'review') return `First, ${count(p.total, 'question')} to review. Then day ${t.day}: **${t.title}**.`;
+  if (p.kind === 'learn') return `Next lesson: **${p.detail}** (${p.done} of ${p.total} done).`;
+  if (p.kind === 'build') return `Lessons are done. Now the mission: ${p.done} of ${count(p.total, 'check')} pass.`;
+  if (p.kind === 'assess') return `The mission passes. Round ${p.done + 1} of 3 is next.`;
+  return `Day ${t.day} is done.`;
 };
-const hoursLeft = (vm) => { const now = new Date(); const end = new Date(now); end.setHours(vm.schedule.dayStartHour, 0, 0, 0); if (end <= now) end.setDate(end.getDate() + 1); const m = Math.round((end - now) / 60000); return `${Math.floor(m / 60)}h ${m % 60}m`; };
+const hoursLeft = (vm) => duration(Math.max(0, Math.round((new Date(vm.tonight.closesAt) - Date.now()) / 60000)));
 
 export function setPace(p) {
   const old = loadConfig().schedule.pace;
@@ -62,13 +68,14 @@ export function setPace(p) {
 export function instant(raw, vm, api = {}) {
   let t = String(raw).toLowerCase().replace(/[\u2019]/g, "'").replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ').trim();
   if (t.length > 90) return null;
-  t = t.replace(/^(?:hey |ok |okay |yo )?(?:forge|mentor)?[, ]*(?:please |pls |can you |could you |will you |i want to |i want you to |i'd like to |let'?s |lets |just )*/, '').replace(/ (?:please|pls|for me|now)$/, '').trim();
+  t = t.replace(/^(?:hey |ok |okay |yo )?(?:forge|mentor)?[, ]*(?:please |pls |can you |could you |will you |i want to |i want you to |i'd like to |let'?s |lets |just )*/, '').replace(/(?<!^what) (?:please|pls|for me|now)$/, '').trim();
   let m;
   const open = (to, reply) => ({ reply: reply || `Opening **${PAGES[to.split(/[?#]/)[0]]}**.`, ui: [{ action: 'open', to }] });
 
   // navigation
   if ((m = t.match(/^(?:open|go to|goto|show me|show|take me to|switch to|bring up|launch|see)?\s*(?:the |my )?(?:(learn|build|assess|lessons?|mission) )?day (\d{1,3})(?: lessons?)?$/))) {
     const page = /build|mission/.test(m[1] || '') ? '/build' : m[1] === 'assess' ? '/assess' : '/learn';
+    if (Number(m[2]) < 1 || Number(m[2]) > vm.total) return { reply: `The programme has ${vm.total} days.`, ui: [] };
     return open(`${page}?day=${Number(m[2])}`, `Opening day ${Number(m[2])}.`);
   }
   if ((m = t.match(/^(?:(?:open|go to|goto|go back to|show me|show|take me to|switch to|bring up|launch|see) )?(?:the |my )?(.+?)(?: page| tab| screen)?$/))) {
@@ -88,11 +95,13 @@ export function instant(raw, vm, api = {}) {
     return { reply: `Playing ${deck === 'Greek' ? 'the Greek stories' : deck === 'Hindu' ? 'the Hindu epics' : `the ${deck}`}.`, ui: [{ action: 'fuel', deck }] };
   }
   // focus
+  if ((m = t.match(/^focus (?:for )?(?:an|1|one) hour$/))) return { reply: '**60 minutes.** Phone away. I\u2019ll keep the time.', ui: [{ action: 'focus', minutes: 60 }] };
+  if (/^(?:take )?(?:a )?(?:5 min(?:ute)?s? )?break$/.test(t)) return { reply: 'Five minutes. Stand up and look at something far away.', ui: [{ action: 'focus', minutes: 5, label: 'Break' }] };
   if ((m = t.match(/^(?:start |begin |enter |go into |do )?(?:a |an )?(?:(\d{1,3}) ?(?:m|min|mins|minutes?|minute) (?:of )?)?(?:focus|deep work|pomodoro)(?: mode| session| timer| block)?(?: (?:for )?(\d{1,3}) ?(?:m|min|mins|minutes?)?)?$/)) || (m = t.match(/^focus (?:for )?(\d{1,3})$/))) {
-    const min = Number(m[1] || m[2]) || 25;
+    const min = Math.min(180, Number(m[1] || m[2]) || 25);
     return { reply: `**${min} minutes.** Phone away. I\u2019ll keep the time.`, ui: [{ action: 'focus', minutes: min }] };
   }
-  if (/^(?:stop|end|finish|exit|quit|cancel) (?:the |my )?(?:focus|focus mode|focus session|session|timer|focus timer)$/.test(t)) { const s = F.finish(false); return { reply: `Session ended. ${s.today.minutes} focused minutes today.`, ui: [{ action: 'focus-stop' }, { action: 'refresh' }] }; }
+  if (/^(?:stop|end|finish|exit|quit|cancel) (?:the |my )?(?:focus|focus mode|focus session|session|timer|focus timer)$/.test(t)) { const s = F.finish(false); P.timer('stop'); return { reply: `Stopped. ${count(s.today.minutes, 'focused minute')} today.`, ui: [{ action: 'focus-stop' }, { action: 'refresh' }] }; }
   if (/^start (?:the |my )?(?:study )?timer$/.test(t)) { P.timer('start'); F.watch(); return { reply: 'Study timer running.', ui: [{ action: 'refresh' }] }; }
   // schedule
   if ((m = t.match(/^(?:set |change |make |put )?(?:the |my )?pace (?:to |at |= ?)?(\d(?:\.\d{1,2})?) ?x?$/))) {
@@ -108,25 +117,38 @@ export function instant(raw, vm, api = {}) {
     api.pause?.({ from: d, to: d, reason: 'day off' });
     return { reply: `**${S.fmtDate(d)}** is off. No target, no guilt. You finish around **${finishText()}**.`, ui: [{ action: 'refresh' }], undo: { label: 'Undo', text: `resume ${m[1]}` } };
   }
+  if ((m = t.match(/^(?:take |skip |pause |rest )?(?:on )?(?:next |this )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?: off)?$/)) && /^(?:take|skip|pause|rest)|off$/.test(t)) {
+    const want = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(m[1]);
+    let d = S.addDays(S.programDate(), 1); while (S.weekday(d) !== want) d = S.addDays(d, 1);
+    if (S.isPaused(d)) return { reply: `${S.fmtDate(d)} is already off.`, ui: [] };
+    api.pause?.({ from: d, to: d, reason: 'day off' });
+    return { reply: `**${S.fmtDate(d)}** is off. You finish around **${finishText()}**.`, ui: [{ action: 'refresh' }] };
+  }
   if ((m = t.match(/^(?:resume|unpause|cancel (?:the )?(?:pause|day off)(?: for)?)(?: (today|tomorrow))?$/))) {
     const d = m[1] === 'tomorrow' ? S.addDays(S.programDate(), 1) : S.programDate();
     if (!S.isPaused(d)) return { reply: `${S.fmtDate(d)} isn\u2019t paused.`, ui: [] };
+    const was = S.isPaused(d);
     api.unpause?.(d);
-    return { reply: `**${S.fmtDate(d)}** is a study day again.`, ui: [{ action: 'refresh' }] };
+    return { reply: was.to && was.to > d ? `Your pause ends here. You study again from **${S.fmtDate(d)}**.` : `**${S.fmtDate(d)}** is a study day again.`, ui: [{ action: 'refresh' }] };
   }
   // answers straight from the state
   if (/^(?:status|where am i|how am i doing|how is it going|am i on track|what'?s my status|give me a status)$/.test(t)) {
     const st = vm.today;
-    const word = { on_track: 'on track', done_today: 'done for today', ahead: `${st.ahead} day(s) ahead`, behind: `**${st.behind} day(s) behind**`, not_started: 'not started yet', graduated: 'finished' }[st.state] || st.state;
-    return { reply: `Day **${vm.currentDay} of ${vm.total}**, ${word}. Streak ${vm.streak}. ${stageText(vm)} ${hoursLeft(vm)} left today. Finish around **${finishText()}**.`, ui: [], links: [{ label: 'Continue', to: stagePath(vm) }] };
+    const word = { on_track: 'on track', done_today: 'done for today', ahead: `${count(st.ahead, 'day')} ahead`, behind: `**${count(st.behind, 'day')} behind**`, not_started: 'not started yet', graduated: 'finished' }[st.state] || st.state;
+    return { reply: `Day **${vm.currentDay} of ${vm.total}**, ${word}. ${count(vm.streak, 'day')} in a row. ${stageText(vm)}${vm.tonight.state === 'open' ? ` The day closes in ${hoursLeft(vm)}.` : ''} Finish around **${finishText()}**.`, ui: [], links: [{ label: vm.tonight.next.label, to: stagePath(vm) }] };
   }
-  if (/^(?:what(?:'s| is) next|what (?:should|do|shall|can) i do(?: next| today)?|next|what now)$/.test(t)) return { reply: stageText(vm), ui: [], links: [{ label: 'Go there', to: stagePath(vm) }] };
+  if (/^(?:what(?:'s| is) next|what (?:should|do|shall|can) i do(?: next| today)?|next|what now)$/.test(t)) return { reply: stageText(vm), ui: [], links: [{ label: vm.tonight.next.label, to: stagePath(vm) }] };
   if (/^(?:start|continue|begin|go|resume work|start (?:studying|learning|working|today|my day)|continue (?:studying|learning|working))$/.test(t)) return open(stagePath(vm), stageText(vm));
-  if (/^(?:how (?:much|long) (?:time )?(?:is |do i have )?(?:left|remaining)(?: today)?|time left|when does (?:the|my) day (?:end|close))$/.test(t)) return { reply: `**${hoursLeft(vm)}** until day ${vm.currentDay} is judged at ${String(vm.schedule.dayStartHour).padStart(2, '0')}:00.`, ui: [] };
+  if (/^(?:how (?:much|long) (?:time )?(?:is |do i have )?(?:left|remaining)(?: today)?|time left|when does (?:the|my) day (?:end|close))$/.test(t)) return { reply: `The day closes in **${hoursLeft(vm)}**, at ${String(vm.schedule.dayStartHour).padStart(2, '0')}:00.${vm.tonight.state === 'open' ? ` Day ${vm.currentDay} still takes about ${duration(vm.tonight.minutes)}.` : ' You are done for tonight.'}`, ui: [] };
   if (/^(?:when (?:will|do) i finish|finish date|when is the (?:end|finish))$/.test(t)) return { reply: `At ${vm.schedule.pace}\u00d7 you finish around **${finishText()}**.`, ui: [] };
   // work
   if (/^(?:run|start|do) (?:the |my |today's )?(?:build )?(?:checks?|tests)$/.test(t)) return open('/build?run=1', 'Running today\u2019s checks.');
-  if (/^(?:start|take|begin|do) (?:the |my )?(?:next |easy |medium |hard )?(?:round|quiz|test|assessment|exam)$/.test(t)) return open('/assess?start=1', 'Here\u2019s your next round. Good luck.');
+  if (/^(?:(?:start|take|begin|do|retry|try) (?:the |my )?(?:next |easy |medium |hard )?(?:round(?: \d)?|quiz|test|assessment|exam)(?: again)?|retry)$/.test(t)) {
+    const r = roundsOf(vm.currentDay).rounds.find((x) => !x.passed);
+    if (!r) return { reply: 'You passed all three rounds of this day.', ui: [] };
+    if (r.opensAt) return { reply: `Round ${['easy', 'medium', 'hard'].indexOf(r.level) + 1} opens again at **${new Date(r.opensAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}**. Read what you missed until then.`, ui: [], links: [{ label: 'See what I missed', to: `/assess?missed=${r.level}` }] };
+    return open('/assess?start=1', 'Here\u2019s your next round. Good luck.');
+  }
   if (/^(?:commit and push|commit & push|push|push (?:my )?(?:code|work|changes|to github)|sync|save my work)$/.test(t)) return { reply: 'Committing and pushing your project\u2026', ui: [], run: 'sync' };
   return null;
 }

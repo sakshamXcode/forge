@@ -2,11 +2,12 @@
 import { marked } from '/vendor/marked.js';
 import { mountEarth } from '/earth.js';
 import { cityOf } from '/journey-data.js';
+import { api, go, scopeOf, outdated, appear } from '/router.js';
 
 mountEarth(); // the planet behind every page
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export { esc };
+export { esc, api, go };
 
 // Markdown: our own content + Claude output. Raw HTML is escaped and only safe link schemes are allowed.
 marked.use({
@@ -46,24 +47,6 @@ export function setMd(el, text) {
   highlight(el);
 }
 
-// ---------------- API ----------------
-async function call(method, url, body) {
-  const r = await fetch(url, {
-    method,
-    headers: method === 'GET' ? {} : { 'x-forge': '1', 'content-type': 'application/json' },
-    body: method === 'GET' ? undefined : JSON.stringify(body || {}),
-  });
-  let data = null;
-  try { data = await r.json(); } catch { data = null; }
-  if (!r.ok) {
-    const e = new Error(data?.error || `HTTP ${r.status}`);
-    e.status = r.status;
-    throw e;
-  }
-  return data;
-}
-export const api = { get: (u) => call('GET', u), post: (u, b) => call('POST', u, b) };
-
 // ---------------- UI bits ----------------
 export function toast(msg, kind = '') {
   let box = document.getElementById('toasts');
@@ -83,15 +66,15 @@ export const qs = (k) => new URLSearchParams(location.search).get(k);
 export function statusPill(t) {
   if (!t) return '';
   const map = {
-    not_started: ['info', 'Starts soon'],
+    not_started: ['', 'Starts soon'],
     on_track: ['ok', 'On track'],
-    done_today: ['ok', "Today's target hit"],
+    done_today: ['ok', "Today is done"],
     ahead: ['ok', `${t.ahead} day${t.ahead > 1 ? 's' : ''} ahead`],
     behind: ['bad', `${t.behind} day${t.behind > 1 ? 's' : ''} behind`],
-    graduated: ['violet', 'Graduated'],
+    graduated: ['ok', 'Graduated'],
   };
   const [cls, label] = map[t.state] || ['', t.state];
-  return `<span class="pill ${cls}">${label}${t.paused ? ' · paused' : ''}</span>`;
+  return `<span class="pill ${cls}">${label}${t.paused ? ', paused' : ''}</span>`;
 }
 
 export const TRACK_LABEL = { python: 'PYTHON', react: 'REACT / TS', stack: 'STACK', career: 'CAREER' }; // overridden by programme track_labels
@@ -124,9 +107,9 @@ export const ICONS = {
 };
 
 const NAV = [
-  ['Practice', [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess']]],
-  ['Project', [['/plan', 'Plan', 'plan'], ['/progress', 'Progress', 'chart'], ['/codemap', 'Code Map', 'code']]],
-  ['Forge', [['/settings', 'Settings', 'gear'], ['/howto', 'How to', 'help']]],
+  [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess']],
+  [['/plan', 'Plan', 'plan'], ['/progress', 'Progress', 'chart'], ['/codemap', 'Code Map', 'code']],
+  [['/settings', 'Settings', 'gear'], ['/howto', 'How to', 'help']],
 ];
 
 let shellState = null;
@@ -140,46 +123,81 @@ export function buildShell(active) {
   const side = document.createElement('aside');
   side.className = 'sidebar';
   side.innerHTML = `<a class="idcard" href="/" aria-label="Forge, go to Today"><span class="ph"><i></i></span><b id="meName">Forge</b><span id="meDay">&nbsp;</span></a>
-    ${NAV.map(([g, items]) => `<div class="nav-label">${g}</div>${items.map(([h, l, ic]) => `<a class="nav-item ${active === h ? 'active' : ''}" href="${h}">${ICONS[ic]}<span>${l}</span></a>`).join('')}`).join('')}
-    <div class="side-card" id="sideCard"><div class="skeleton" style="height:58px"></div></div>
+    <nav class="nav" aria-label="Pages"><span class="nav-pill"></span>${NAV.map((items) => items.map(([h, l, ic]) => `<a class="nav-item" href="${h}" title="${l}">${ICONS[ic]}<span>${l}</span></a>`).join('')).join('<hr>')}</nav>
+    <div class="side-card" id="sideCard"></div>
     <div class="side-foot"><button class="theme-btn" id="themeBtn" title="Switch theme"></button></div>`;
   const head = document.createElement('div');
   head.className = 'pagehead';
-  const title = NAV.flatMap(([, i]) => i).find(([h]) => h === active)?.[1] || '';
-  head.innerHTML = `<div class="crumbs"><span id="progName">Forge</span><span>/</span><b>${title}</b></div><div class="topstat" id="topstat"><span class="skeleton" style="width:220px;height:24px;display:inline-block"></span></div>`;
-  document.body.prepend(side);
+  head.innerHTML = '<div class="crumbs"></div><div class="topstat" id="topstat"></div>';
+  document.body.prepend(side, head);
   const tb = side.querySelector('#themeBtn');
   const paintTheme = () => { const p = window.forgeTheme?.get() || 'light'; tb.innerHTML = `${ICONS[p === 'system' ? 'monitor' : p === 'light' ? 'sun' : 'moon']}<span>${p === 'system' ? 'System theme' : p === 'light' ? 'Light theme' : 'Dark theme'}</span>`; };
   tb.onclick = () => { window.forgeTheme?.cycle(); paintTheme(); };
   document.addEventListener('forge-theme', paintTheme);
   paintTheme();
-  const main = document.querySelector('main');
-  const col = document.createElement('div');
-  col.style.minWidth = '0';
-  main.parentNode.insertBefore(col, main);
-  col.append(head, main);
+  const pill = side.querySelector('.nav-pill');
+  const mark = (path) => {
+    const at = path === '/admin' ? '/settings' : path;
+    side.querySelectorAll('.nav-item').forEach((a) => {
+      const on = a.getAttribute('href') === at;
+      a.classList.toggle('active', on);
+      if (on) { a.setAttribute('aria-current', 'page'); pill.style.transform = `translateY(${a.offsetTop}px)`; } else a.removeAttribute('aria-current');
+    });
+    head.querySelector('.crumbs').textContent = NAV.flat().find(([h]) => h === at)?.[1] || '';
+  };
+  pill.style.transition = 'none'; mark(active); void pill.offsetWidth; pill.style.transition = '';
+  document.addEventListener('forge-page', (e) => mark(e.detail));
   const known = cachedState();
   if (known) paintTop(known);
 }
-export async function renderNav(active) {
+
+// ---------------- the page header ----------------
+const DASH = 2.7; // each day is one ray on a circle that is 10 units per day long
+/** The programme as a halo: one ray per day, gold for the days done, a long dark one for today. */
+export function halo(done, today, total, extra = '') {
+  const ray = (cls, dashes) => `<circle class="ray ${cls}" cx="170" cy="170" r="140" pathLength="${total * 10}" stroke-dasharray="${dashes}" transform="rotate(-90 170 170)"`;
+  return `<svg class="halo" viewBox="0 0 340 340" role="img" aria-label="Day ${today} of ${total}, ${done} done">${extra || '<circle class="disc" cx="170" cy="170" r="104"/>'}
+    ${ray('', `${DASH} ${10 - DASH}`)}/>${done ? `${ray('done', `${`${DASH} ${10 - DASH} `.repeat(done - 1)}${DASH} ${total * 10 - done * 10 + 10 - DASH}`)}/>` : ''}${today && done < total ? `${ray('now', `${DASH + 0.6} ${total * 10}`)} stroke-dashoffset="${-(today - 1) * 10 + 0.3}"/>` : ''}</svg>`;
+}
+/** One of the learner's cut-out portraits, placed by its head: head = pixels from hair to chin, x and y = where the middle of the face and the top of the hair go. */
+export function bust(cut, { head, x, y }) {
+  const k = head / 300;
+  return cut ? `<img src="${cut.src}" alt="" decoding="async" style="width:${(cut.w * k).toFixed(1)}px;left:calc(${x} - ${(cut.x * k).toFixed(1)}px);top:${(y - cut.y * k).toFixed(1)}px">` : '';
+}
+/** The same header on every page: where you are, the title, one line, the controls at the bottom left, and the learner in front of their 84 days. */
+export function pageHead({ eyebrow = '', title, line = '', ctl = '', name = '' }) {
+  const s = shellState; const cut = s?.photos?.[location.pathname.slice(1).replace('admin', 'settings')]?.cut;
+  const bar = document.querySelector('.crumbs'); if (bar) bar.textContent = name || title;
+  return `<header class="phero"><div class="eyebrow">${esc(eyebrow)}</div><h1 class="${title.length > 26 ? 'long' : ''} ${title.length > 46 ? 'two' : ''}">${esc(title)}</h1>
+    <p class="line" title="${esc(line)}">${esc(line)}</p><div class="ctl">${ctl}</div>
+    ${s ? `<div class="who">${halo(s.completed, s.currentDay, s.total)}${bust(cut, { head: 140, x: 'var(--face)', y: 42 })}</div>` : ''}</header>`;
+}
+/** "1 day", "3 days" */
+export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** What a page script starts with: const { api, renderNav, every, ... } = page(); All of it stops when the learner leaves the page (see router.js). */
+export function page(id) {
+  const p = scopeOf(id);
+  return { api: p.api, renderNav: (active) => p.hold(renderNav(active, p)), hold: p.hold, wait: p.wait, every: p.every, onPage: p.onPage, onLeave: p.onLeave };
+}
+async function renderNav(active, p) {
   buildShell(active);
   try {
-    const s = await api.get('/api/state');
+    const s = await p.hold(p.state || api.get('/api/state')); // the router asked for it at the click
+    outdated(s);
     if (!s.setupComplete && location.pathname !== '/setup') { location.href = '/setup'; return new Promise(() => {}); }
     if (s.program?.trackLabels) Object.assign(TRACK_LABEL, Object.fromEntries(Object.entries(s.program.trackLabels).map(([k, v]) => [k, String(v).toUpperCase()])));
     shellState = s;
     try { sessionStorage.setItem(CACHE, JSON.stringify(s)); } catch { /* storage full or private */ }
     paintTop(s);
-    revealSoon();
-    import('/mentor.js').then((m) => m.mountMentor(s));
+    import('/mentor.js').then((m) => { m.mountMentor(s); m.pageShown(p.query.get('ask')); });
     import('/focus.js').then((m) => m.initFocus(s));
     if (['/', '/plan'].includes(active)) import('/journey.js').then((m) => m.startJourney(s));
-    tourOnLoad(active);
-    fuelOnLoad(s, active);
-    bootActions();
+    tourOnLoad(active, p);
+    fuelOnLoad(s, active, p);
+    bootActions(p);
     return s;
   } catch (e) {
-    revealSoon();
     document.getElementById('topstat').innerHTML = `<span class="pill bad">server offline</span>`;
     throw e;
   }
@@ -193,15 +211,13 @@ export function paintTop(s) {
   if (dy) dy.textContent = `Day ${s.currentDay} of ${s.total}`;
   const ph = document.querySelector('.idcard .ph');
   if (ph && s.photos?.avatar && !ph.querySelector('img')) ph.innerHTML = `<img src="${s.photos.avatar.src}" alt="" style="object-position:${s.photos.avatar.pos || '50% 30%'}">`;
-  document.querySelectorAll('.phero').forEach(dress);
   const card = document.getElementById('sideCard');
   if (card) {
-    const pct = s.total ? s.completed / s.total : 0;
-    card.innerHTML = `<div class="bar"><i style="width:${Math.max(1.5, pct * 100)}%"></i></div><div class="row between small" style="margin-top:9px"><span class="muted">${s.streak} day streak</span><span class="muted">${s.today.projectedFinish ? fmtDate(s.today.projectedFinish).replace(/^\w+, /, '') : ''}</span></div>`;
+    card.innerHTML = `<div class="bar" title="${s.completed} of ${s.total} days done"><i style="--v:${s.total ? s.completed / s.total : 0}"></i></div><div class="row between tiny muted" style="margin-top:8px"><span>${s.streak ? `${count(s.streak, 'day')} in a row` : `${s.completed} done`}</span>${s.today.projectedFinish ? `<span title="At today's pace">to ${new Date(`${s.today.projectedFinish}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>` : ''}</div>`;
   }
   const el = document.getElementById('topstat');
   if (!el) return;
-  el.innerHTML = `${statusPill(s.today)}<button class="btn sm" id="timerBtn" title="Focus mode: a timed session with no distractions">${ICONS.timer.replace('<svg', '<svg style="width:14px;height:14px"')}<span id="timerVal">Focus</span></button>`;
+  el.innerHTML = `${statusPill(s.today)}<button class="btn" id="timerBtn" title="Focus mode: a timed session with no distractions">${ICONS.timer}<span id="timerVal">Focus</span></button>`;
   document.getElementById('timerBtn').onclick = () => import('/focus.js').then((m) => m.openFocus());
 }
 
@@ -323,13 +339,6 @@ export function ring(pct, size = 64, color = 'var(--accent)') {
     <text x="50%" y="55%" text-anchor="middle" style="fill:var(--text)" font-size="${size / 4.6}" font-weight="700" font-family="Inter, sans-serif">${Math.round(p * 100)}%</text></svg>`;
 }
 
-/** Stand the learner's photo for this page in its header, in front of a gold halo. */
-function dress(h) {
-  const p = shellState?.photos?.[location.pathname.slice(1) || 'today'];
-  if (!p?.src || h.querySelector('.pic')) return;
-  h.classList.add('has-pic');
-  h.insertAdjacentHTML('beforeend', `<span class="halo"></span><img class="pic" src="${p.src}" alt="">`);
-}
 /** Day complete: the short celebration clip, full screen. */
 export function celebrate(day) {
   const v = shellState?.scenes?.cheers;
@@ -338,9 +347,10 @@ export function celebrate(day) {
   const total = shellState?.total || 84; const next = day < total ? cityOf(day + 1, total).name : null;
   o.innerHTML = `${v ? `<video autoplay muted loop playsinline src="${v.src}" poster="${v.poster}"></video>` : ''}<div><h1>You earned this.</h1><p>${next ? `Day ${day} is done. Next stop: ${next}.` : 'You went all the way around the world.'}</p><div class="row">${next ? `<a class="btn primary" href="/?arrive=${day + 1}">Fly to ${next}</a>` : ''}<button class="btn" data-x>${next ? 'Stay here' : 'Close'}</button></div></div>`;
   document.body.appendChild(o);
-  const close = () => { o.classList.add('out'); setTimeout(() => o.remove(), 400); document.removeEventListener('keydown', esc1, true); };
+  const close = () => { o.classList.add('out'); setTimeout(() => o.remove(), 400); document.removeEventListener('keydown', esc1, true); document.removeEventListener('forge-page', close); };
   const esc1 = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   document.addEventListener('keydown', esc1, true);
+  document.addEventListener('forge-page', close); // "Fly to ..." is a link
   o.querySelector('[data-x]').onclick = close;
 }
 
@@ -348,11 +358,10 @@ export function daySelector(current, n, onPick) {
   const total = shellState?.total || 84;
   const last = Math.min(total, current + 2);
   const wrap = document.createElement('div');
-  wrap.className = 'row';
-  wrap.style.gap = '6px';
-  wrap.innerHTML = `<button class="btn sm" id="dPrev" ${n <= 1 ? 'disabled' : ''}>‹</button>
-    <select id="dSel" style="height:28px;font-size:.8rem">${Array.from({ length: last }, (_, i) => i + 1).map((d) => `<option value="${d}" ${d === n ? 'selected' : ''}>Day ${d}${d === current ? ' · current' : d > current ? ' · preview' : ''}</option>`).join('')}</select>
-    <button class="btn sm" id="dNext" ${n >= last ? 'disabled' : ''}>›</button>`;
+  wrap.className = 'daysel';
+  wrap.innerHTML = `<button class="btn icon" id="dPrev" aria-label="The day before" ${n <= 1 ? 'disabled' : ''}>\u2039</button>
+    <select id="dSel" aria-label="Which day">${Array.from({ length: Math.max(last, n) }, (_, i) => i + 1).map((d) => `<option value="${d}" ${d === n ? 'selected' : ''}>Day ${d}${d === current ? ', today' : d > current ? ', preview' : ''}</option>`).join('')}</select>
+    <button class="btn icon" id="dNext" aria-label="The day after" ${n >= last ? 'disabled' : ''}>\u203a</button>`;
   wrap.querySelector('#dPrev').onclick = () => onPick(n - 1);
   wrap.querySelector('#dNext').onclick = () => onPick(n + 1);
   wrap.querySelector('#dSel').onchange = (e) => onPick(Number(e.target.value));
@@ -404,37 +413,16 @@ export function scramble(el, ms = 650) {
   requestAnimationFrame(tick);
 }
 
-function revealSoon() { /* the page is shown as soon as it is painted; the gold sweep is a native view transition */ }
-let leaving = false;
-export const leavingReset = () => { leaving = false; }; // back/forward cache brings the page back mid-exit
-/** Go to another Forge page with the tile transition (hash-only moves stay on the page). */
-export function go(to) {
-  const url = new URL(to, location.href);
-  if (url.pathname === location.pathname && url.search === location.search) { if (url.hash !== location.hash) location.hash = url.hash; return; }
-  location.href = url.href;
-}
 // ?run=1 on Build and ?start=1 on Assess come from the Mentor bar ("run the checks", "start the next round")
-const BOOT = new URLSearchParams(location.search);
-function bootActions() {
-  const target = BOOT.get('run') && location.pathname === '/build' ? '#runAll' : BOOT.get('start') && location.pathname === '/assess' ? '[data-start]' : null;
+function bootActions(p) {
+  const target = p.query.get('run') && location.pathname === '/build' ? '#runAll' : p.query.get('start') && location.pathname === '/assess' ? '[data-start]' : null;
   if (!target) return;
   let n = 0;
-  const t = setInterval(() => { const b = document.querySelector(target); if (b && !b.disabled) { clearInterval(t); b.click(); } else if (++n > 40) clearInterval(t); }, 150);
+  const t = p.every(() => { const b = document.querySelector(target); if (b && !b.disabled) { clearInterval(t); b.click(); } else if (++n > 40) clearInterval(t); }, 150);
 }
-document.addEventListener('click', (e) => {
-  const a = e.target.closest('a[href]');
-  if (!a || STILL || leaving || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  if (a.target === '_blank' || a.hasAttribute('download')) return;
-  const url = new URL(a.href, location.href);
-  if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
-  if (url.pathname === location.pathname && url.search === location.search) return; // same page / hash links
-  e.preventDefault();
-  go(url.href);
-});
 
 function animateBits(root) {
   if (!root.querySelectorAll) return;
-  (root.matches?.('.phero') ? [root] : root.querySelectorAll('.phero')).forEach(dress);
   const rings = root.matches?.('.ring-p[data-off]') ? [root] : [...root.querySelectorAll('.ring-p[data-off]')];
   if (rings.length) requestAnimationFrame(() => requestAnimationFrame(() => rings.forEach((r) => { r.setAttribute('stroke-dashoffset', r.dataset.off); r.removeAttribute('data-off'); })));
   root.querySelectorAll('[data-odo]').forEach((el) => { const v = el.dataset.odo; el.removeAttribute('data-odo'); odometer(el, v); });
@@ -464,9 +452,7 @@ const TOUR = [
 ];
 export function startTour(i = 0) {
   try { localStorage.setItem(TOUR_SEEN, '1'); sessionStorage.setItem(TOUR_KEY, String(i)); } catch { /* ignore */ }
-  const step = TOUR[i];
-  if (step && step.page !== location.pathname) { location.href = step.page; return; }
-  showStep(i);
+  tourGo(i);
 }
 function endTour() {
   try { sessionStorage.removeItem(TOUR_KEY); localStorage.setItem(TOUR_SEEN, '1'); } catch { /* ignore */ }
@@ -475,13 +461,13 @@ function endTour() {
   window.removeEventListener('resize', tourPlace);
   window.removeEventListener('scroll', tourPlace, true);
 }
-function tourOnLoad(active) {
+function tourOnLoad(active, p) {
   let pending = null;
   try { pending = sessionStorage.getItem(TOUR_KEY); } catch { /* ignore */ }
-  if (pending != null) { setTimeout(() => showStep(Number(pending)), 650); return; }
+  if (pending != null) { if (TOUR[pending]?.page === active) p.wait(150).then(() => showStep(Number(pending))); else endTour(); return; } // went somewhere else on their own: the tour is over
   let seen = '1';
   try { seen = localStorage.getItem(TOUR_SEEN); } catch { /* ignore */ }
-  if (!seen && active === '/') setTimeout(() => startTour(0), 1200);
+  if (!seen && active === '/') p.wait(1200).then(() => startTour(0));
 }
 let tourIdx = 0;
 let tourTarget = null;
@@ -494,20 +480,14 @@ function tourGo(i) {
   if (i < 0) return;
   if (i >= TOUR.length) { endTour(); toast('Tour finished - replay it any time from How to'); return; }
   try { sessionStorage.setItem(TOUR_KEY, String(i)); } catch { /* ignore */ }
-  if (TOUR[i].page !== location.pathname) { location.href = TOUR[i].page; return; }
+  if (TOUR[i].page !== location.pathname) { document.querySelector('.tour-hole')?.classList.add('none'); go(TOUR[i].page); return; } // tourOnLoad carries on there
   showStep(i);
 }
 async function findTarget(step) {
   if (!step.sel) return null;
   const sels = Array.isArray(step.sel) ? step.sel : [step.sel];
-  for (let t = 0; t < 30; t++) {
-    for (const q of sels) {
-      const el = document.querySelector(q);
-      if (el && el.getBoundingClientRect().width) return step.card ? (el.closest('.card') || el) : el;
-    }
-    await new Promise((r) => setTimeout(r, 120));
-  }
-  return null;
+  const el = await appear(() => sels.map((q) => document.querySelector(q)).find((x) => x?.getBoundingClientRect().width));
+  return step.card ? (el?.closest('.card') || el) : el;
 }
 async function showStep(i) {
   const step = TOUR[i];
@@ -523,8 +503,9 @@ async function showStep(i) {
     window.addEventListener('scroll', tourPlace, true);
   }
   tourTarget = await findTarget(step);
-  if (tourTarget && !tourTarget.closest('.sidebar')) tourTarget.scrollIntoView({ behavior: STILL ? 'auto' : 'smooth', block: 'center' });
   const pop = document.querySelector('.tour-pop');
+  if (!pop || tourIdx !== i || step.page !== location.pathname) return; // moved on while looking
+  if (tourTarget && !tourTarget.closest('.sidebar')) tourTarget.scrollIntoView({ behavior: STILL ? 'auto' : 'smooth', block: 'center' });
   const name = shellState?.user?.name?.split(' ')[0];
   pop.innerHTML = `<div class="stepn">STEP ${i + 1} OF ${TOUR.length}</div><h3>${i === 0 && name ? `Welcome to Forge, ${esc(name)}` : step.title}</h3><p>${step.text}</p>
     <div class="dots">${TOUR.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'on' : ''}"></i>`).join('')}</div>
@@ -540,7 +521,7 @@ async function showStep(i) {
 function tourPlace() {
   const hole = document.querySelector('.tour-hole');
   const pop = document.querySelector('.tour-pop');
-  if (!hole || !pop) return;
+  if (!hole || !pop || tourTarget?.isConnected === false) return; // between two pages
   const pw = pop.offsetWidth; const ph = pop.offsetHeight;
   if (!tourTarget) {
     hole.classList.add('none');
@@ -562,8 +543,8 @@ function tourPlace() {
 }
 
 // ---------------- Fuel: play the story deck the first time Forge opens each (programme) day ----------------
-function fuelOnLoad(s, active) {
+function fuelOnLoad(s, active, p) {
   if (active === '/fuel' || !s.fuel?.due || s.focus?.active) return;
   try { if (!localStorage.getItem(TOUR_SEEN) || sessionStorage.getItem(TOUR_KEY) != null) return; } catch { return; } // the tour comes first
-  setTimeout(() => import('/fuel.js').then((m) => m.playToday(s)), 700);
+  p.wait(700).then(() => import('/fuel.js')).then((m) => m.playToday(s));
 }

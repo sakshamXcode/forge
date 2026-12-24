@@ -1,4 +1,5 @@
 // Daily jobs: morning brief, evening nudge, final call, auto-sync, day close (verdict), mentor review.
+import { count } from './words.js';
 import { usageGuard } from './guard.js';
 import { cityOf } from '../public/journey-data.js';
 import fs from 'node:fs';
@@ -106,7 +107,7 @@ export function missedToast(recs) {
   if (!loadConfig().notify.toast.enabled) return;
   const last = recs.at(-1);
   const when = recs.length > 1 ? `between ${S.fmtDate(recs[0].date)} and ${S.fmtDate(last.date)}` : `on ${S.fmtDate(last.date)}`;
-  notify({ title: 'Forge: target missed', text: `Day ${last.completed + 1} was not finished ${when}. You are now ${last.target - last.completed} day(s) behind.`, level: 'alert', phone: false }).catch((e) => log('notify', e.message));
+  notify({ title: 'Forge: target missed', text: `Day ${last.completed + 1} was not finished ${when}. You are now ${count(last.target - last.completed, 'day')} behind.`, level: 'alert', phone: false }).catch((e) => log('notify', e.message));
 }
 
 // ---------- messages ----------
@@ -131,8 +132,8 @@ export function morningBrief() {
   } else if (!st.active) {
     lines.push(st.paused ? `Today is paused (${st.paused.reason || 'rest'}). Enjoy it.` : 'Rest day. Optional: warm-up review on the Assess page.');
   } else {
-    const stateLine = st.state === 'behind' ? `Status: ${st.behind} day(s) BEHIND - today's target is day ${st.targetTonight}.`
-      : st.state === 'ahead' ? `Status: ${st.ahead} day(s) ahead.` : `Status: on track. Target tonight: day ${st.targetTonight}.`;
+    const stateLine = st.state === 'behind' ? `You are ${count(st.behind, 'day')} behind. Finish day ${n} tonight.`
+      : st.state === 'ahead' ? `You are ${count(st.ahead, 'day')} ahead.` : `You are on track. Tonight: day ${st.targetTonight}.`;
     lines.push(stateLine);
     lines.push('');
     lines.push(`Day ${n}/${totalDays()} - ${day.title}`);
@@ -159,7 +160,7 @@ export function weeklyReport() {
   const hits = closed.filter((c) => c.hit).length;
   const finished = closed.reduce((a, c) => a + c.finished.length, 0);
   const focus = closed.reduce((a, c) => a + (c.focusMs || 0), 0);
-  return `Week in review: ${hits}/${closed.length} targets hit, ${finished} day(s) finished, ${fmtMin(focus)} focused (timer).`;
+  return `Week in review: ${hits}/${closed.length} targets hit, ${count(finished, 'day')} finished, ${fmtMin(focus)} focused (timer).`;
 }
 
 function readMentorSummary(date) {
@@ -195,7 +196,7 @@ export async function jobFinalCall() {
   const missing = missingFor(n);
   return notify({
     title: 'Forge: final call - target not hit yet',
-    text: `Today's target is day ${st.targetTonight} and you are on day ${n}.\nMissing: ${missing.join('; ') || 'finish the day'}\nIf you stop now you will be ${st.targetTonight - st.completed} day(s) behind tomorrow. Ask the mentor to re-plan if life happened.\n${url()}`,
+    text: `Today's target is day ${st.targetTonight} and you are on day ${n}.\nMissing: ${missing.join('; ') || 'finish the day'}\nIf you stop now you will be ${count(st.targetTonight - st.completed, 'day')} behind tomorrow. Ask the mentor to re-plan if life happened.\n${url()}`,
     level: 'alert', job: 'finalCall',
   });
 }
@@ -224,13 +225,13 @@ export async function forgeSnapshot() {
 export async function jobSync(reason = 'nightly', { date, quiet = false } = {}) {
   const cfg = loadConfig();
   if (reason === 'nightly') forgeSnapshot().then((r) => log('sync', `forge snapshot: ${JSON.stringify(r)}`));
-  if (!cfg.github.autoSync || !fs.existsSync(cfg.repo) || !git.isRepo(cfg.repo)) return { skipped: true };
+  if ((reason === 'nightly' && !cfg.github.autoSync) || !fs.existsSync(cfg.repo) || !git.isRepo(cfg.repo)) return { skipped: true };
   const s = await git.syncStatus(cfg.repo);
   // a branch that was never pushed has no "ahead" count: its commits still have to go out
   const unpushed = s.ahead > 0 || (s.noUpstream && !s.noRemote && await git.commitCount(cfg.repo) > 0);
   if (!s.dirty && !unpushed) return { ok: true, nothing: true };
   const n = P.currentDay();
-  const r = await git.commitAndPush(cfg.repo, `chore(forge): ${reason} autosave - day ${n} (${S.programDate(date)})`, { date });
+  const r = await git.commitAndPush(cfg.repo, reason === 'nightly' ? `chore(forge): nightly autosave - day ${n} (${S.programDate(date)})` : `Day ${n}: work in progress`, { date });
   log('sync', `${reason}: ${r.ok ? 'ok' : 'FAILED'} ${r.log.join(' | ')}`);
   if (!r.ok && !quiet) notify({ title: 'Forge: GitHub sync failed', text: `${r.error || 'push failed'}\nOpen the Build page to fix it.`, level: 'warn' });
   return r;
@@ -306,7 +307,7 @@ export async function jobMissionReview(n) {
 export function dayCompletedMessage({ day: n, title }) {
   const st = S.scheduleStatus(P.completedCount());
   const next = getDay(Math.min(totalDays(), n + 1));
-  const extra = st.state === 'ahead' ? ` You are ${st.ahead} day(s) ahead.` : st.state === 'behind' ? ` Still ${st.behind} day(s) behind - keep going.` : '';
+  const extra = st.state === 'ahead' ? ` You are ${count(st.ahead, 'day')} ahead.` : st.state === 'behind' ? ` Still ${count(st.behind, 'day')} behind. Keep going.` : '';
   return {
     title: `Forge: day ${n} complete`,
     text: n >= totalDays() ? `You finished all ${totalDays()} days and went all the way around the world.` : `"${title}" is done.${extra}\nYou reached ${cityOf(n + 1, totalDays()).name}. Day ${n + 1}: ${next?.title}.`,
