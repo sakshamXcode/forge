@@ -44,12 +44,19 @@ function* copies(file) {
   for (const d of days) yield [path.join(root, d, path.basename(file)), `the backup of ${d}`];
 }
 
+const seen = new Map(); // file -> {key, data}: small files are read once per change, not once per request
 export function readJSON(file, fallback) {
   const empty = () => (typeof fallback === 'function' ? fallback() : structuredClone(fallback));
+  let key = '';
+  try { const st = fs.statSync(file); key = `${st.mtimeMs}:${st.size}`; } catch { /* readText decides */ }
+  if (key && seen.get(file)?.key === key) return structuredClone(seen.get(file).data);
   const text = readText(file);
   if (text === null) return empty(); // no file: a fresh start is right
   let data = parse(text);
-  if (data !== undefined) return data;
+  if (data !== undefined) {
+    if (key && text.length < 300_000) seen.set(file, { key, data: structuredClone(data) }); else seen.delete(file);
+    return data;
+  }
   pause(60); // someone may be saving it in place this very moment
   data = parse(readText(file));
   if (data !== undefined) return data;

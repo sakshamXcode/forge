@@ -51,8 +51,15 @@ export function setFuel({ auto, played, like, unlike, seen }) {
   return fuelState();
 }
 
+/** The media folder changes when a tool rebuilds it, not between two requests: look every 10 s at most. */
+function everyFew(look, ms = 10_000) {
+  let at = 0;
+  let last;
+  return () => { if (Date.now() - at > ms) { last = look(); at = Date.now(); } return last; };
+}
+
 /** The learner's own photos (media/photos.json + media/p, made by tools/media/portraits.py). Every entry whose file is missing is dropped. */
-export function photos() {
+export const photos = everyFew(() => {
   let cfg = {};
   try { cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'media', 'photos.json'), 'utf8')); } catch { return {}; }
   const url = (p) => { const f = path.join(ROOT, 'media', 'p', path.basename(String(p?.file || ''))); return p?.file && fs.existsSync(f) ? { ...p, file: undefined, src: `/media/p/${path.basename(p.file)}?v=${Math.round(fs.statSync(f).mtimeMs)}` } : null; };
@@ -62,14 +69,15 @@ export function photos() {
     else if (v?.file) { const u = url(v); if (u) out[k] = u; } else out[k] = v;
   }
   return out;
-}
+});
 
 /** Background scenes made by tools/media/scenes.py. Missing files simply mean the page uses its gradient. */
-export function scenes() {
+export const scenes = everyFew(() => {
   const out = {};
   for (const k of ['lake', 'stand', 'walk', 'cheers']) {
-    const f = path.join(ROOT, 'media', `${k}.mp4`);
-    if (fs.existsSync(f)) { const v = Math.round(fs.statSync(f).mtimeMs); out[k] = { src: `/media/${k}.mp4?v=${v}`, poster: `/media/${k}.jpg?v=${v}` }; }
+    const at = (ext) => { try { return Math.round(fs.statSync(path.join(ROOT, 'media', `${k}.${ext}`)).mtimeMs); } catch { return 0; } }; // each file has its own version: both are cached for good
+    const v = at('mp4');
+    if (v) out[k] = { src: `/media/${k}.mp4?v=${v}`, poster: `/media/${k}.jpg?v=${at('jpg')}` };
   }
   return out;
-}
+});

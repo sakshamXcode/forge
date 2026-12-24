@@ -75,7 +75,7 @@ test('killed while saving, over and over: the file is always whole', async () =>
     c.kill('SIGKILL');
     await new Promise((r) => c.on('close', r));
     assert.ok(raw(f).n >= 0);
-    assert.ok(raw(`${f}.bak`).n >= 0);
+    if (fs.existsSync(`${f}.bak`)) assert.ok(raw(`${f}.bak`).n >= 0); // not there yet if it was killed before its first save
   }
   X.sweepTemp(path.dirname(f));
   assert.deepEqual(fs.readdirSync(path.dirname(f)).sort(), ['progress.json', 'progress.json.bak'], 'left-over temporary files are removed');

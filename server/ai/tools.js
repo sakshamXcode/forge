@@ -102,7 +102,7 @@ export async function executeTool(name, input) {
     need(input, 'method', 'path');
     if (!input.path.startsWith('/api/')) throw new Error('path must start with /api/');
     if (/\/api\/(admin\/restart|telegram)/.test(input.path)) throw new Error('that endpoint is not available to the AI');
-    const r = await fetch(`http://127.0.0.1:${cfg.port}${input.path}`, {
+    const r = await fetch(`http://127.0.0.1:${process.env.FORGE_PORT || cfg.port}${input.path}`, {
       method: input.method,
       headers: input.method === 'POST' ? { 'x-forge': '1', 'content-type': 'application/json' } : {},
       body: input.method === 'POST' ? JSON.stringify(input.body || {}) : undefined,

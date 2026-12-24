@@ -5,8 +5,16 @@ import { statePath } from './config.js';
 const FILE = statePath('logs', 'forge.log');
 const ring = [];
 
+/** Keys and tokens never reach a log or an error message, wherever the text came from. */
+export const scrub = (s) => String(s)
+  .replace(/\bbot\d{6,}:[\w-]{20,}|\b\d{6,}:[\w-]{30,}/g, '[telegram token]')
+  .replace(/\bsk-ant-[\w-]{10,}/g, '[api key]')
+  .replace(/\b(?:gh[pousr]_\w{20,}|github_pat_\w{20,})/g, '[github token]')
+  .replace(/(authorization:\s*(?:basic|bearer|token)\s+)\S+/gi, '$1[hidden]')
+  .replace(/(https?:\/\/)[^\s/@]+@/g, '$1');
+
 export function log(area, message) {
-  const line = `${new Date().toISOString()} [${area}] ${message}`;
+  const line = `${new Date().toISOString()} [${area}] ${scrub(message)}`;
   ring.push(line);
   if (ring.length > 400) ring.shift();
   try {

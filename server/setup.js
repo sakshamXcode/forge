@@ -28,6 +28,7 @@ export function migrate() {
 /** Forge was stopped while it built a programme: say so and offer "Try again" instead of a progress bar that never moves. */
 export function recover() {
   const s = load();
+  if (s.data?.github?.token) { s.data = hideToken(s.data); save(s); save(s); } // twice: the previous version (.bak) must not keep it either
   if (s.run?.status !== 'running') return;
   s.run.status = 'failed';
   s.run.error = 'Forge or this PC was switched off while the programme was being built. Press "Try again": finished steps are kept.';
@@ -51,7 +52,16 @@ export function view() {
   return { complete: s.complete, data: d, recs: s.recs || [], run: s.run || { status: 'idle', steps: [] }, engine: ai.info(), home: os.homedir(), gitUser: gitUserName() };
 }
 
+/** A pasted GitHub token goes to state/secrets.json only: set-up data is sent to the page and copied into the daily backups. */
+function hideToken(data) {
+  if (!data?.github || !('token' in data.github)) return data;
+  const { token, ...github } = data.github;
+  if (token) { writeSecrets({ githubToken: String(token).trim() }); github.tokenSaved = true; }
+  return { ...data, github };
+}
+
 export function saveData(patch) {
+  patch = hideToken(patch);
   const s = load();
   s.data = { ...s.data, ...patch };
   save(s);
@@ -270,15 +280,12 @@ async function pipeline() {
   s = load();
   if (d.github?.method && d.github.method !== 'skip') {
     step(s, 'github', 'running');
-    if (d.github.method === 'token' && d.github.token) writeSecrets({ githubToken: d.github.token });
     const token = gh.getToken(d.github.method);
     if (!token) throw new Error(d.github.method === 'token' ? 'No GitHub token was given' : 'Git has no GitHub login stored on this PC - choose "paste a token" instead');
     const r = await gh.ensureRepo(token, { name: d.repoName || slug, isPrivate: d.github.visibility !== 'public', description: rm.program.tagline });
     const remote = await git.remoteUrl(repo);
     if (!remote) await git.git(repo, ['remote', 'add', 'origin', r.cloneUrl]);
-    const auth = Buffer.from(`x-access-token:${token}`).toString('base64');
-    const extra = d.github.method === 'token' ? ['-c', `http.extraheader=AUTHORIZATION: basic ${auth}`] : [];
-    const p = await git.git(repo, [...extra, 'push', '-u', 'origin', 'main'], { timeoutMs: 180000 });
+    const p = await git.git(repo, ['push', '-u', 'origin', 'main'], { timeoutMs: 180000, token: d.github.method === 'token' ? token : null });
     if (p.code !== 0) throw new Error(`push failed: ${(p.err || p.out).split('\n').slice(-2).join(' ')}`);
     patchConfig({ github: { owner: r.fullName.split('/')[0], name: r.fullName.split('/')[1] } });
     step(load(), 'github', 'done', `${r.url} (${d.github.visibility === 'public' ? 'public' : 'private'})`);

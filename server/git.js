@@ -4,12 +4,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { excludeVenvs } from './venv.js';
 import { run } from './proc.js';
+import { readSecrets } from './config.js';
 
 // core.fsync=all: git normally leaves new objects in the write cache, and a power cut then leaves a commit full of zeros
 const QUIET = { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', LC_ALL: 'C.UTF-8', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fsync', GIT_CONFIG_VALUE_0: 'all' };
 
-export async function git(repo, args, { timeoutMs = 120000, env } = {}) {
-  const r = await run('git', args, { cwd: repo, timeoutMs, keep: 4_000_000, finish: true, env: { ...QUIET, ...env } });
+/** Sign in to github.com with a token, for one command, through the environment (other programs can read a command line). */
+const signIn = (token) => (token ? { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_1: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_1: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}` } : {});
+
+export async function git(repo, args, { timeoutMs = 120000, env, token } = {}) {
+  const r = await run('git', args, { cwd: repo, timeoutMs, keep: 4_000_000, finish: true, env: { ...QUIET, ...signIn(token), ...env } });
   const note = r.timedOut ? `git ${args[0]} took longer than ${Math.round(timeoutMs / 1000)} s and was stopped` : r.error || '';
   return { code: r.timedOut ? -1 : r.code, out: r.out.trim(), err: [r.err.trim(), note].filter(Boolean).join('\n') };
 }
@@ -55,7 +59,7 @@ export async function syncStatus(repo) {
   // porcelain v2: "1 XY ... path", "2 XY ... path\torig", "? path", "! path"
   const sample = changes.slice(0, 3).map((l) => (l.startsWith('?') ? l.slice(2) : l.split(' ').slice(8).join(' ').split('\t')[0]));
   return {
-    branch: head, noRemote: !url, remote: url, noUpstream: !up, ahead, behind,
+    branch: head, noRemote: !url, remote: url && url.replace(/\/\/[^/@]+@/, '//'), noUpstream: !up, ahead, behind,
     dirty: changes.length > 0, changedFiles: changes.length, changedSample: sample,
   };
 }
@@ -140,9 +144,12 @@ async function commitAndPushNow(repo, message, { date } = {}) {
   const s = await syncStatus(repo);
   if (s.noRemote) return { ok: false, log, error: 'No GitHub remote (origin) configured' };
   const args = s.noUpstream ? ['push', '-u', 'origin', s.branch || 'main'] : ['push'];
-  const p = await git(repo, args, { timeoutMs: 180000 });
+  let p = await git(repo, args, { timeoutMs: 180000 });
+  // set up with a pasted token: Git itself has no login for GitHub, so use the stored one
+  const token = p.code !== 0 && /https:\/\/github\.com\//.test(s.remote) && /could not read Username|Authentication failed|terminal prompts disabled|40[13]/i.test(p.err) ? readSecrets().githubToken : null;
+  if (token) p = await git(repo, args, { timeoutMs: 180000, token });
   log.push(`git ${args.join(' ')} -> ${p.code} ${(p.err || p.out).split('\n').slice(-1)[0] || ''}`);
-  const pt = await git(repo, ['push', '--tags'], { timeoutMs: 120000 });
+  const pt = await git(repo, ['push', '--tags'], { timeoutMs: 120000, token });
   log.push(`git push --tags -> ${pt.code}`);
   return { ok: p.code === 0, log, error: p.code === 0 ? undefined : (p.err || p.out) };
 }
