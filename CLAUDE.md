@@ -108,7 +108,13 @@ curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"Gi
   ```
   Question objects follow `server/schema.js` (`validateQuestion`). Code questions need passing `solution` and
   failing `starter`; check with `node tools/validate.mjs --days N-N` after writing the override into a copy if unsure.
-- UI changes: `node tools/check_ui.mjs <folder> pages dark`, then `bar focus`, `fuel`, `today plan learn tour` (each under a minute) walks a throwaway copy, saves screenshots and fails on script errors.
+- UI rules: one stylesheet, `public/app.css`. Use its tokens (`--card`, `--ink`, `--gold-*`, `--gap`, `--r-card`), never a colour or a radius
+  of your own, and check both themes. Gold foil is only for the main button and the current menu entry. Every page starts with `pageHead()`;
+  titles use the display face, their size follows their length. No `backdrop-filter` and no endless animation: they made the pages lag.
+  What is next, done or off comes from `state.tonight` (`server/tonight.js`), never worked out again on a page.
+- Page scripts run inside one window (`public/router.js`): only `import { ... } from '...'` at the start of a line, no exports, and the script
+  begins with `const { api, renderNav, every, ... } = page();`, so timers and listeners stop when the learner leaves the page.
+- UI changes: `node tools/check_ui.mjs <folder> pages dark`, then `router`, `bar focus`, `fuel`, `today plan learn tour` (each under a minute) walks a throwaway copy, saves screenshots and fails on script errors.
 - Server code changes: keep them small, run `node --check server/<file>.js`, then
   `curl -s -X POST $H $F/api/admin/restart` as your LAST action of the turn (the launcher restarts Forge in
   ~3 s; this chat resumes automatically on the next message).

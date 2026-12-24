@@ -20,10 +20,12 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
   so late-night study still counts for "today").
 - Under the clock is today's rhythm: morning brief, evening nudge, final call, commit & push and day close.
   Gold marks what comes next. Each one also arrives on your phone if Telegram is connected.
-- **Today's flow** walks you through the day; the marble shows where you are (Learn, Build or Assess).
-  Click a stop to go there, or **Replay** to watch the walkthrough again.
-- The **target** tells you which day must be finished tonight. If you miss it, Forge closes the day as missed,
-  your streak resets and the Today page offers **Catch up now** or **Re-plan with mentor**.
+- Further down, **Today step by step** walks you through the day and shows where you are (Learn, Build or Assess).
+  Click a stop to go there, or **Replay** to watch it again.
+- The **gold button** always leads to the next thing to do. When the day's target is reached, the clock makes way for "Day 3 is done",
+  and you can stop there or start the next day early.
+- If you miss a day, Today says how many days you are behind. **Accept the delay** counts from today again (your finish date moves),
+  **Plan it with me** asks the Mentor for a way to catch up.
 
 - Behind every page is a live Earth: white land, golden water. It keeps turning while you move between pages, and slows down when
   you read or switch to another window, to go easy on the battery.
@@ -33,7 +35,8 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
   stories from the Bhagavad Gita, the Upanishads, the Mahabharata, the Ramayana and the Greeks, each with one line about today's work.
 - It plays the first time you open Forge each day (switch that off on the Fuel page), and any time from the Fuel tab, the
   **Fuel me** button on Today, or by telling the Mentor bar "motivate me".
-- Right side or **→** for the next slide, left side or **←** to go back, hold or **Space** to pause, **Esc** to close. The heart saves a story.
+- The buttons at the bottom go back, on and pause; the keys **←**, **→** and **Space** do the same. The heart saves a story.
+  **Skip to work** or **Esc** closes it. After 23:00 the show is shorter.
 - Your photos live in `media/p` with their lines in `media/photos.json`. To add one, put the photo in the list in
   `media/portraits.spec.json` and run `python tools/media/portraits.py <folder> media/portraits.spec.json`, or ask the Mentor to do it.
 
@@ -43,25 +46,30 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - **Run the code in the lesson:** Python and JavaScript examples have a **Run** button. Click the code to change it and run it again;
   **Reset** brings the original back.
 - **My notes** under each lesson saves as you type.
-- Tick **Done** on each lesson when you finish it. The list at the right shows your progress.
-- Use the day selector (top right) to revisit past days or peek at the next day.
+- **Mark as done. Next lesson** at the end of each lesson ticks it off and takes you on. The list at the right shows your progress,
+  and **Continue** at the top jumps to the first unfinished lesson.
+- Use the day selector in the page header to revisit past days or look at the next day.
 
 ## Build
 - **Build** shows today's mission: the goal, numbered steps, the contract (exact names and paths the checks expect),
   stretch goals and a demo.
-- Write the code in your project folder (shown on the page), then press **Run checks**. Forge runs its tests,
+- Write the code in your project folder (shown on the page), then press **Run the checks**. Forge runs its tests,
   checks that the files exist, and that you committed and pushed today.
 - Your Python environment can have any name (`.venv`, `.myenv`...): Forge finds it, runs the checks with it, and keeps it out of the
   nightly commit and the Code Map. Python projects usually call it `.venv`, which this project's `.gitignore` already covers.
-- **Git & GitHub** shows your branch and recent commits. Typing the git commands yourself is better practice;
-  **Commit all & push** is the shortcut.
+- **Git and GitHub** shows your branch and recent commits. Typing the git commands yourself is better practice;
+  **Commit and push everything** is the shortcut.
+- When all checks pass, **Take round 1** appears right there.
 - **Request review** asks the mentor to read your code and judge each criterion; the verdict appears on the page.
 
 ## Assess
-- **Assess** has three rounds: Easy (need 75%), Medium (67%) and Hard (60%). Each round unlocks the next.
-- Questions are multiple choice, predict-the-output, fill-in and small coding tasks that run in a sandbox.
-- Retries draw new questions from a larger pool, so you can't just memorise answers.
-- **Warm-up review** brings back questions you missed after 1, 3, 7 and 14 days (spaced repetition). Not graded.
+- **Assess** has three rounds, easy to hard: 75%, 67% and 60% to pass. Each round opens the next.
+- Questions are multiple choice, predict-the-output, fill-in and small coding tasks that run in a sandbox. Keys **1** to **6** pick an answer,
+  **Enter** goes to the next question; only the button hands the round in.
+- **Your answers are kept as you give them.** Leave the page, close Forge or lose power: the round opens again where you stopped.
+- A round you did not pass opens again after ten minutes; the button counts down. **See what I missed** shows the right answers with
+  explanations. A retry prefers questions you have not seen, but it can repeat some, so read the explanations first.
+- **Review** brings back questions you missed after 1, 3, 7 and 14 days, one at a time. It is not graded.
 - Passing all three rounds plus the build checks qualifies you for the next day.
 
 ## Plan
@@ -95,11 +103,11 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 
 ## Focus mode
 - Press **Focus** at the top right (or say "focus for 50 minutes"). Pick 15, 25, 50 or 90 minutes and one thing to do.
-- Space pauses, **+5 minutes** extends, **Minimise** or Esc returns to the app with the countdown in the top bar.
-- It keeps running when you change pages, and your focused minutes count on Today.
+- Space pauses, **Five more minutes** extends, **Keep it in the corner** or Esc returns to the app with the countdown in the top bar.
+- It keeps running when you change pages, and your focused minutes count on Today and Progress. A break rings too, but it does not count.
 
 ## Settings
-Schedule (pace, rest days, pauses, reminder times), AI and limits, Alerts (Telegram), GitHub, Publish changes, Daily jobs and
+Schedule (pace, rest days, pauses, reminder times), Alerts (Telegram), AI and limits, GitHub, Daily jobs, Publish Forge and
 System (start with your computer, restart, logs). You can also just tell the Mentor.
 
 ## Phone alerts (Telegram)
