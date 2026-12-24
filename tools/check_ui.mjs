@@ -104,7 +104,8 @@ const S = {
       window.setInterval = (f, ms) => { const t = on(f, ms); C.timers.add(t); return t; }; window.clearInterval = (t) => { C.timers.delete(t); off(t); };
       window.fetch = async (u, o) => { const r = await get(u, o); if (window.slow && /api\/(day|plan|insights)/.test(u)) await new Promise((ok) => setTimeout(ok, 700)); return r; };
     });
-    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.lesson', '/build': '#checks .chk', '/assess': '.stepper', '/plan': '#card h2', '/progress': '.pg', '/codemap': 'h1', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
+    // something only that page has: the address changes at the click, while the page before is still there
+    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.lesson', '/build': '#checks .chk', '/assess': '.stepper', '/plan': '#card h2', '/progress': '.pg', '/codemap': '.legend.over, main .card.hero .eyebrow', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
     const nav = (u) => p.click(`.nav-item[href="${u}"]`);
     const is = async (u, how) => { // the right page is there, whole, in the same window
       await p.waitForFunction((path, sel) => location.pathname === path && document.querySelector(`main ${sel}`), { timeout: 6000 }, u, HAS[u]).catch(() => {});
