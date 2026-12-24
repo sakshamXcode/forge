@@ -35,7 +35,7 @@ test('three days without power: every day is judged once, in order, with one mes
   assert.deepEqual(Object.values(s.closed).map((c) => c.hit), [true, false, false]);
   const alerts = readJSONL(HISTORY).filter((n) => /target missed/.test(n.title));
   assert.equal(alerts.length, 1);
-  assert.match(alerts[0].text, /between .*2 Dec.* and .*3 Dec.*2 day\(s\) behind/);
+  assert.match(alerts[0].text, /between .*2 Dec.* and .*3 Dec.*2 days behind/);
   assert.equal(briefs(), 1);
   assert.equal(s.done['2026-12-04'].evening, undefined, 'the evening nudge is still to come');
   assert.deepEqual(s.open, {}, 'nothing is left open');

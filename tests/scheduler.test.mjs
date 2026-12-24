@@ -16,7 +16,7 @@ const P = await import('../server/progress.js');
 const J = await import('../server/jobs.js');
 const { tick } = await import('../server/scheduler.js');
 
-test('missed days are closed with verdicts, brief says BEHIND, streak resets', async () => {
+test('missed days are closed with verdicts, the brief says so, streak resets', async () => {
   const today = S.programDate();
   const start = S.addDays(today, -3);
   C.patchConfig({ schedule: { startDate: start, pace: 1, pauses: [], restWeekdays: [] }, mentor: { enabled: false }, github: { autoSync: false } });
@@ -39,7 +39,7 @@ test('missed days are closed with verdicts, brief says BEHIND, streak resets', a
 
   const brief = J.morningBrief();
   assert.match(brief.text, /TARGET MISSED/);
-  assert.match(brief.text, /BEHIND/);
+  assert.match(brief.text, /2 days behind/);
   assert.match(brief.title, /Day 2/);
   assert.equal(J.streak(), 0);
   const missing = J.missingFor(2);

@@ -36,7 +36,7 @@ function time() {
   const s = Math.ceil(left() / 1000);
   const mm = ov.querySelector('#foM'); const ss = ov.querySelector('#foS');
   if (!mm) return;
-  odometer(mm, pad(Math.floor(s / 60))); odometer(ss, pad(s % 60));
+  odometer(mm, pad(Math.floor(s / 60)), { fit: true }); odometer(ss, pad(s % 60));
   const total = F.active.minutes * 60;
   ov.querySelector('.fo-line i').style.transform = `scaleX(${Math.min(1, 1 - s / total)})`;
   document.title = `${pad(Math.floor(s / 60))}:${pad(s % 60)}  Focus`;
@@ -69,7 +69,7 @@ function draw() {
   } else if (F?.active) {
     if (!ov.querySelector('#foM')) {
       box.innerHTML = `<div class="fo-top"><input class="fo-label" value="${esc(F.active.label)}" aria-label="What are you working on" readonly><span>${esc(today())}</span></div>
-        <div class="fo-time" role="timer"><span id="foM"></span><b>:</b><span id="foS"></span></div><div class="fo-line"><i></i></div>
+        <div class="fo-time" role="timer"><span id="foM"></span><b></b><span id="foS"></span></div><div class="fo-line"><i></i></div>
         <div class="fo-row"><button class="btn primary" data-toggle></button><button class="btn" data-min>Keep it in the corner</button></div><div class="fo-row small"><button class="btn ghost" data-more>Five more minutes</button><button class="btn ghost" data-full>Full screen</button><button class="btn ghost" data-end>End the session</button></div>`;
     }
     ov.classList.toggle('paused', F.active.paused);
