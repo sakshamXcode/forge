@@ -65,8 +65,7 @@ export function missingFor(n) {
 }
 
 // ---------- day close ----------
-export function closeDay(date) {
-  const cfg = loadConfig();
+export function closeDay(date, { quiet = false } = {}) {
   const s = schedState();
   if (s.closed[date]) return s.closed[date];
   const closeInstant = S.dayStart(S.addDays(date, 1));
@@ -87,10 +86,16 @@ export function closeDay(date) {
   saveSched(s);
   writeJSON(statePath('daily', `${date}.json`), { ...rec, missing: active && !rec.hit ? missingFor(completed + 1) : [] });
   log('day', `closed ${date}: target ${target}, completed ${completed}, hit=${rec.hit}`);
-  if (active && rec.hit === false && cfg.notify.toast.enabled) {
-    notify({ title: 'Forge: target missed', text: `Day ${completed + 1} was not finished on ${S.fmtDate(date)}. You are now ${target - completed} day(s) behind.`, level: 'alert', phone: false });
-  }
+  if (!quiet && active && rec.hit === false) missedToast([rec]);
   return rec;
+}
+
+/** One toast for the days that were just closed without reaching their target (oldest first). */
+export function missedToast(recs) {
+  if (!loadConfig().notify.toast.enabled) return;
+  const last = recs.at(-1);
+  const when = recs.length > 1 ? `between ${S.fmtDate(recs[0].date)} and ${S.fmtDate(last.date)}` : `on ${S.fmtDate(last.date)}`;
+  notify({ title: 'Forge: target missed', text: `Day ${last.completed + 1} was not finished ${when}. You are now ${last.target - last.completed} day(s) behind.`, level: 'alert', phone: false }).catch((e) => log('notify', e.message));
 }
 
 // ---------- messages ----------
@@ -157,7 +162,7 @@ function readMentorSummary(date) {
 // ---------- jobs ----------
 export async function jobMorning() {
   const b = morningBrief();
-  return notify({ title: b.title, text: b.text, level: 'info' });
+  return notify({ title: b.title, text: b.text, level: 'info', job: 'morning' });
 }
 
 export async function jobEvening() {
@@ -169,7 +174,7 @@ export async function jobEvening() {
   const text = !act
     ? `It's evening and you have not started day ${n} yet. ${st.remainingToday > 1 ? `You need ${st.remainingToday} days done tonight to stay on plan. ` : ''}Start with the first lesson now (20 min).\nStill to do: ${missing.join('; ')}\n${url()}`
     : `Good progress on day ${n}. Still to do: ${missing.join('; ')}.\nThe day closes at ${String(loadConfig().schedule.dayStartHour).padStart(2, '0')}:00.\n${url()}`;
-  return notify({ title: !act ? 'Forge: you have not started today' : 'Forge: keep going', text, level: !act ? 'warn' : 'info' });
+  return notify({ title: !act ? 'Forge: you have not started today' : 'Forge: keep going', text, level: !act ? 'warn' : 'info', job: 'evening' });
 }
 
 export async function jobFinalCall() {
@@ -180,7 +185,7 @@ export async function jobFinalCall() {
   return notify({
     title: 'Forge: final call - target not hit yet',
     text: `Today's target is day ${st.targetTonight} and you are on day ${n}.\nMissing: ${missing.join('; ') || 'finish the day'}\nIf you stop now you will be ${st.targetTonight - st.completed} day(s) behind tomorrow. Ask the mentor to re-plan if life happened.\n${url()}`,
-    level: 'alert',
+    level: 'alert', job: 'finalCall',
   });
 }
 
@@ -204,16 +209,19 @@ export async function forgeSnapshot() {
   return out;
 }
 
-export async function jobSync(reason = 'nightly') {
+/** date: the moment the work belongs to, when the autosave runs late (so it does not count as a commit of the new day). quiet: a failure will be tried again, no alert yet. */
+export async function jobSync(reason = 'nightly', { date, quiet = false } = {}) {
   const cfg = loadConfig();
   if (reason === 'nightly') forgeSnapshot().then((r) => log('sync', `forge snapshot: ${JSON.stringify(r)}`));
   if (!cfg.github.autoSync || !fs.existsSync(cfg.repo) || !git.isRepo(cfg.repo)) return { skipped: true };
   const s = await git.syncStatus(cfg.repo);
-  if (!s.dirty && s.ahead === 0) return { ok: true, nothing: true };
+  // a branch that was never pushed has no "ahead" count: its commits still have to go out
+  const unpushed = s.ahead > 0 || (s.noUpstream && !s.noRemote && await git.commitCount(cfg.repo) > 0);
+  if (!s.dirty && !unpushed) return { ok: true, nothing: true };
   const n = P.currentDay();
-  const r = await git.commitAndPush(cfg.repo, `chore(forge): ${reason} autosave - day ${n} (${S.programDate()})`);
+  const r = await git.commitAndPush(cfg.repo, `chore(forge): ${reason} autosave - day ${n} (${S.programDate(date)})`, { date });
   log('sync', `${reason}: ${r.ok ? 'ok' : 'FAILED'} ${r.log.join(' | ')}`);
-  if (!r.ok) notify({ title: 'Forge: GitHub sync failed', text: `${r.error || 'push failed'}\nOpen the Build page to fix it.`, level: 'warn' });
+  if (!r.ok && !quiet) notify({ title: 'Forge: GitHub sync failed', text: `${r.error || 'push failed'}\nOpen the Build page to fix it.`, level: 'warn' });
   return r;
 }
 
@@ -244,10 +252,23 @@ export async function jobReview(date) {
 }
 
 /** On-demand mentor review of a day's mission (Build page "mentor" check). */
+const verdictFile = (n) => statePath('reviews', `day-${String(n).padStart(2, '0')}.json`);
+const readVerdict = (n) => { const v = readJSON(verdictFile(n), null); return v && ['pass', 'needs_work'].includes(v.verdict) ? { verdict: v.verdict, summary: v.summary, criteria: v.criteria, findings: v.findings } : null; };
+
+/** Reviews that were running when Forge stopped: use the verdict if it was already written, otherwise let the learner ask again. */
+export function recoverReviews() {
+  for (const [n, rec] of Object.entries(P.snapshot().days)) {
+    if (!rec.mentor?.pending) continue;
+    P.setMentorVerdict(Number(n), readVerdict(n) || { verdict: 'error', summary: 'the review was cut off (Forge or this PC was switched off) - ask again' });
+    log('review', `day ${n}: a review was cut off, now ${rec.mentor.verdict}`);
+  }
+}
+
 export async function jobMissionReview(n) {
   const day = getDay(n);
+  if (P.dayRec(n).mentor?.pending) return { ok: false, already: true }; // two windows, one review
   const check = day.mission.checks.find((c) => c.type === 'mentor');
-  const file = statePath('reviews', `day-${String(n).padStart(2, '0')}.json`);
+  const file = verdictFile(n);
   try { fs.unlinkSync(file); } catch { /* none */ }
   P.setMentorVerdict(n, { pending: true, summary: 'mentor is reviewing...' });
   const prompt = [
@@ -262,12 +283,12 @@ export async function jobMissionReview(n) {
     P.setMentorVerdict(n, { verdict: 'error', summary: `review failed: ${e.message}` });
     return { ok: false, error: e.message };
   }
-  const v = readJSON(file, null);
-  if (!v || !['pass', 'needs_work'].includes(v.verdict)) {
+  const v = readVerdict(n);
+  if (!v) {
     P.setMentorVerdict(n, { verdict: 'error', summary: 'mentor did not write a verdict file - ask again' });
     return { ok: false };
   }
-  P.setMentorVerdict(n, { verdict: v.verdict, summary: v.summary, criteria: v.criteria, findings: v.findings });
+  P.setMentorVerdict(n, v);
   return { ok: true, verdict: v.verdict };
 }
 

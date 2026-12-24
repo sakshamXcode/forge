@@ -89,6 +89,7 @@ export async function branchMatches(repo, pattern) {
   return r.code === 0 && r.out.split('\n').some((b) => re.test(b));
 }
 
+const stamp = (d) => { const z = -d.getTimezoneOffset(); const p = (n) => String(Math.abs(Math.trunc(n))).padStart(2, '0'); return `${Math.floor(d / 1000)} ${z < 0 ? '-' : '+'}${p(z / 60)}${p(z % 60)}`; }; // git's own format, with the local time zone
 const turns = new Map(); // repo -> the job that is using it
 /** One commit job at a time per repository: two at once (a double click, or the nightly sync during a push) fail on git's own lock. */
 export function inTurn(repo, job) {
@@ -130,7 +131,7 @@ async function commitAndPushNow(repo, message, { date } = {}) {
   log.push(`git add -A -> ${add.code}`);
   const staged = await git(repo, ['diff', '--cached', '--quiet']);
   if (staged.code === 1) {
-    const c = await git(repo, ['commit', '-m', message], date ? { env: { GIT_AUTHOR_DATE: date.toISOString(), GIT_COMMITTER_DATE: date.toISOString() } } : {});
+    const c = await git(repo, ['commit', '-m', message], date ? { env: { GIT_AUTHOR_DATE: stamp(date), GIT_COMMITTER_DATE: stamp(date) } } : {});
     log.push(`git commit -> ${c.code} ${c.out.split('\n')[0] || c.err}`);
     if (c.code !== 0) return { ok: false, log, error: c.err || c.out };
   } else {

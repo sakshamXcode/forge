@@ -93,7 +93,7 @@ export function instant(raw, vm, api = {}) {
     return { reply: `**${min} minutes.** Phone away. I\u2019ll keep the time.`, ui: [{ action: 'focus', minutes: min }] };
   }
   if (/^(?:stop|end|finish|exit|quit|cancel) (?:the |my )?(?:focus|focus mode|focus session|session|timer|focus timer)$/.test(t)) { const s = F.finish(false); return { reply: `Session ended. ${s.today.minutes} focused minutes today.`, ui: [{ action: 'focus-stop' }, { action: 'refresh' }] }; }
-  if (/^start (?:the |my )?(?:study )?timer$/.test(t)) { P.timer('start'); return { reply: 'Study timer running.', ui: [{ action: 'refresh' }] }; }
+  if (/^start (?:the |my )?(?:study )?timer$/.test(t)) { P.timer('start'); F.watch(); return { reply: 'Study timer running.', ui: [{ action: 'refresh' }] }; }
   // schedule
   if ((m = t.match(/^(?:set |change |make |put )?(?:the |my )?pace (?:to |at |= ?)?(\d(?:\.\d{1,2})?) ?x?$/))) {
     const p = Number(m[1]);
