@@ -1,12 +1,13 @@
 // API-key engine tests against a local fake of the Messages API (no network, no key, no cost).
 import { test, before, after } from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-ai-'));
+const tmp = tmpDir('forge-ai-');
 const repo = path.join(tmp, 'repo');
 fs.mkdirSync(repo);
 process.env.FORGE_STATE_DIR = path.join(tmp, 'state');

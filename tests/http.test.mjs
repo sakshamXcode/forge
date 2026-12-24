@@ -1,5 +1,6 @@
 // The local web server: who may talk to it, what it sends, and that it does not send the same thing twice.
 import { test, before, after } from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 8900 + Math.floor(Math.random() * 60);
-const state = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-http-'));
+const state = tmpDir('forge-http-');
 const H = { 'x-forge': '1', 'content-type': 'application/json' };
 let srv;
 

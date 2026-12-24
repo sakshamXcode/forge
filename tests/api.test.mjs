@@ -1,5 +1,6 @@
 // End-to-end API test: boots the real server on a spare port with an isolated state dir.
 import { test, before, after } from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,7 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 8790 + Math.floor(Math.random() * 9);
 const B = `http://127.0.0.1:${PORT}`;
 const H = { 'x-forge': '1', 'content-type': 'application/json' };
-const state = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-api-'));
+const state = tmpDir('forge-api-');
 let srv;
 
 const post = async (u, b) => { const r = await fetch(B + u, { method: 'POST', headers: H, body: JSON.stringify(b || {}) }); return [r.status, await r.json().catch(() => null)]; };

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,7 +9,7 @@ import { venvDirs, venvPython, excludeVenvs } from '../server/venv.js';
 import { commitAndPush } from '../server/git.js';
 import { findVenvPython } from '../server/checks.js';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-venv-'));
+const tmp = tmpDir('forge-venv-');
 const put = (f, s = '') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
 const sh = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
 const makeVenv = (d) => { put(path.join(d, 'pyvenv.cfg'), 'home = x'); put(path.join(d, 'Scripts', 'python.exe')); put(path.join(d, 'Lib', 'site-packages', 'pip', 'main.py'), 'x = 1'); };
@@ -42,7 +43,7 @@ test('the autosave pushes the work and never the virtual environment', async () 
 
 test('Forge\'s own checkpoint tests never reach the learner\'s commits, even when a run is cut off', async () => {
   const { excludeLocal } = await import('../server/venv.js');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-ex-'));
+  const dir = tmpDir('forge-ex-');
   spawnSync('git', ['init', '-q', dir], { windowsHide: true });
   assert.deepEqual(excludeLocal(dir, ['/frontend/src/__forge__/']), ['/frontend/src/__forge__/']);
   assert.deepEqual(excludeLocal(dir, ['/frontend/src/__forge__/']), []);

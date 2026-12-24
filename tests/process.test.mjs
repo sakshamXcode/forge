@@ -1,5 +1,6 @@
 // Programs Forge starts (checks, lesson code, git, Claude) always come back, whatever they leave behind.
 import { test } from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { execFileSync } from 'node:child_process';
@@ -8,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-proc-'));
+const tmp = tmpDir('forge-proc-');
 process.env.FORGE_STATE_DIR = path.join(tmp, 'state');
 process.env.FORGE_NO_NOTIFY = '1';
 const { runCommandCheck } = await import('../server/checks.js');
@@ -20,7 +21,7 @@ const C = await import('../server/config.js');
 const node = `"${process.execPath}"`;
 
 const orphan = path.join(tmp, 'orphan.mjs'); // starts a program that keeps the output open, then exits at once (a dev server left running)
-fs.writeFileSync(orphan, "import { spawn } from 'node:child_process';\nspawn(process.execPath, ['-e', 'setTimeout(() => {}, 9000)'], { stdio: 'inherit', detached: true }).unref();\nconsole.log('started');\nprocess.exit(0);\n");
+fs.writeFileSync(orphan, "import { spawn } from 'node:child_process';\nspawn(process.execPath, ['-e', 'setTimeout(() => {}, 9000)'], { stdio: 'inherit', detached: true, cwd: process.env.TEMP || '/' }).unref();\nconsole.log('started');\nprocess.exit(0);\n");
 
 test('a check that leaves a program running still finishes, with its own result', async () => {
   const t0 = Date.now();

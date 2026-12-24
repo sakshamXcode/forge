@@ -1,11 +1,12 @@
 // Scheduler / day-close / brief tests with an isolated state dir and notifications suppressed.
 import { test } from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-sched-'));
+const tmp = tmpDir('forge-sched-');
 process.env.FORGE_STATE_DIR = tmp;
 process.env.FORGE_NO_NOTIFY = '1';
 process.env.FORGE_NO_CONTENTGEN = '1';
