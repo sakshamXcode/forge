@@ -30,12 +30,12 @@ async function commitNow(request) {
   return h.out;
 }
 
-/** Commits made since the last publish (oldest first). */
+/** Commits made since the last publish (oldest first). A merged branch counts as one step: each commit is replayed as a whole snapshot. */
 export async function queue() {
   const s = load();
   if (!git.isRepo(ROOT)) return { items: [], lastPublished: null, publicDir: PUBLIC_DIR, ready: false };
   const range = s.lastPublished ? `${s.lastPublished}..HEAD` : 'HEAD';
-  const r = await git.git(ROOT, ['log', '--reverse', '--format=%h%x1f%s%x1f%cI', range]);
+  const r = await git.git(ROOT, ['log', '--first-parent', '--reverse', '--format=%h%x1f%s%x1f%cI', range]);
   const items = r.out ? r.out.split('\n').map((l) => { const [hash, subject, date] = l.split('\x1f'); return { hash, subject, date, snapshot: /^forge snapshot/.test(subject) }; }) : [];
   return { items: s.lastPublished ? items : [], lastPublished: s.lastPublished, publicDir: PUBLIC_DIR, ready: fs.existsSync(path.join(PUBLIC_DIR, '.git')), history: s.history.slice(-10) };
 }
