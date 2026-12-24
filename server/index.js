@@ -2,7 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, PUBLIC, STATE, loadConfig, patchConfig, saveConfig, publicConfig, migrateSecrets, readSecrets, writeSecrets } from './config.js';
+import { ROOT, PUBLIC, STATE, loadConfig, checkPatch, patchConfig, saveConfig, publicConfig, migrateSecrets, readSecrets, writeSecrets } from './config.js';
 import { roadmap, getDay, hasDayFile, totalDays } from './curriculum.js';
 import * as P from './progress.js';
 import * as S from './schedule.js';
@@ -128,7 +128,7 @@ function stateVM() {
     telegram: { connected: !!(cfg.notify.telegram?.enabled && cfg.notify.telegram.chatId), bot: cfg.notify.telegram?.bot || '' },
     mentor: mentor.status(),
     schedule: cfg.schedule,
-    warmupDue: P.srsDue(99).length,
+    warmupDue: A.warmupDue(),
     focus: FOCUS.status(),
     fuel: KIT.fuelState(),
     scenes: KIT.scenes(),
@@ -200,7 +200,7 @@ route('GET', '/api/checks/running', () => ({ running: B.isRunning() }));
 route('POST', '/api/day/:n/mentor-review', ({ n }) => {
   const num = Number(n);
   if (!P.isUnlocked(num)) throw Object.assign(new Error('locked'), { status: 403 });
-  J.jobMissionReview(num).then((r) => log('review', `day ${num} mission review: ${JSON.stringify(r)}`));
+  J.jobMissionReview(num).then((r) => log('review', `day ${num} mission review: ${JSON.stringify(r)}`)).catch((e) => log('review', `day ${num}: ${e.message}`));
   return { accepted: true };
 });
 
@@ -226,13 +226,9 @@ route('POST', '/api/config', (_, b) => {
   const allowed = ['schedule', 'notify', 'assess', 'mentor', 'user', 'github', 'repo', 'contentgen'];
   const patch = Object.fromEntries(Object.entries(b || {}).filter(([k]) => allowed.includes(k)));
   if (patch.repo !== undefined && (typeof patch.repo !== 'string' || !fs.existsSync(patch.repo))) throw Object.assign(new Error('repo folder does not exist'), { status: 400 });
-  if (patch.schedule?.pace !== undefined) {
-    const p = Number(patch.schedule.pace);
-    if (!(p >= 0.25 && p <= 3)) throw Object.assign(new Error('pace must be between 0.25 and 3'), { status: 400 });
-    patch.schedule.pace = p;
-  }
   if (patch.notify?.telegram) delete patch.notify.telegram.token; // tokens only via /api/telegram/connect
-  patchConfig(patch);
+  patchConfig(checkPatch(patch));
+  J.reviseVerdicts();
   log('config', `updated: ${Object.keys(patch).join(', ')}`);
   return publicConfig();
 });
@@ -240,18 +236,20 @@ const pauseDays = (b) => {
   const cfg = loadConfig();
   const from = String(b.from || S.programDate());
   const to = String(b.to || from);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) throw Object.assign(new Error('bad dates'), { status: 400 });
-  cfg.schedule.pauses = [...(cfg.schedule.pauses || []), { from, to, reason: String(b.reason || 'pause').slice(0, 80) }];
-  saveConfig(cfg);
+  const pauses = [...(cfg.schedule.pauses || []).filter((p) => p.from !== from || p.to !== to), { from, to, reason: String(b.reason || 'pause').slice(0, 80) }];
+  patchConfig(checkPatch({ schedule: { pauses } }));
+  J.reviseVerdicts();
   log('config', `pause ${from}..${to}`);
-  return cfg.schedule;
+  return loadConfig().schedule;
 };
 route('POST', '/api/schedule/pause', (_, b) => pauseDays(b));
 const unpauseDays = (b) => {
-  const cfg = loadConfig();
-  cfg.schedule.pauses = (cfg.schedule.pauses || []).filter((p) => p.from !== b.from);
-  saveConfig(cfg);
-  return cfg.schedule;
+  const now = loadConfig().schedule.pauses || [];
+  const from = String(b.from || '');
+  const listed = now.filter((p) => p.from !== from); // a pause picked from the list goes as a whole; a date inside one ends it there
+  patchConfig({ schedule: { pauses: listed.length < now.length ? listed : S.resumeFrom(now, from) } });
+  J.reviseVerdicts();
+  return loadConfig().schedule;
 };
 route('POST', '/api/schedule/unpause', (_, b) => unpauseDays(b));
 route('POST', '/api/schedule/rebase', () => {

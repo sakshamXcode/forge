@@ -58,6 +58,7 @@ export function start(n, level) {
   for (let i = 0; i < idx; i++) if (!P.roundRec(n, LEVELS[i]).passed) throw httpErr(403, `Pass the ${LEVELS[i]} round first`);
   const round = day.assessment.rounds[idx];
   const rr = P.roundRec(n, level);
+  if (rr.pending && !intact(round, rr.pending)) rr.pending = null; // the lesson pack was rewritten: this attempt cannot be shown or graded any more
   if (rr.pending) return present(round, rr.pending, rr);
   if (rr.cooldownUntil && new Date(rr.cooldownUntil) > new Date()) {
     const mins = Math.ceil((new Date(rr.cooldownUntil) - new Date()) / 60000);
@@ -85,6 +86,8 @@ export function start(n, level) {
   P.save();
   return present(round, attempt, rr);
 }
+/** Are all questions of a started attempt still in the pack, with the same number of options? */
+const intact = (round, attempt) => attempt.questions.every(({ qid, perm }) => { const q = round.questions.find((x) => x.id === qid); return q && (!perm || perm.length === q.options?.length); });
 const rank = (s) => (!s ? 1 : s.correct === 0 ? 0 : 2 + s.correct);
 
 function present(round, attempt, rr) {
@@ -102,13 +105,20 @@ function present(round, attempt, rr) {
   };
 }
 
-export async function submit(n, level, attemptId, answers) {
+const grading = new Map(); // attempts being graded: running code takes seconds, and a second click must not count as a second attempt
+export function submit(n, level, attemptId, answers) {
+  const key = `${n}/${level}/${attemptId}`;
+  if (!grading.has(key)) grading.set(key, submitNow(n, level, attemptId, answers).finally(() => grading.delete(key)));
+  return grading.get(key);
+}
+async function submitNow(n, level, attemptId, answers) {
   const day = getDay(n);
   const idx = LEVELS.indexOf(level);
   const round = day?.assessment?.rounds[idx];
   if (!round) throw httpErr(404, 'round not found');
   const rr = P.roundRec(n, level);
   if (!rr.pending || rr.pending.id !== attemptId) throw httpErr(409, 'This attempt is no longer active - reload the page');
+  if (!intact(round, rr.pending)) { rr.pending = null; P.save(); throw httpErr(409, 'The questions of this round were changed meanwhile - reload the page for a new set'); }
   const results = [];
   for (const { qid, perm } of rr.pending.questions) {
     const q = round.questions.find((x) => x.id === qid);
@@ -189,13 +199,11 @@ export async function tryCode(qid, code) {
 }
 
 // ---------- warm-up (spaced repetition, not gated) ----------
+/** Reviews that are due and whose question still exists. */
+const dueNow = () => P.srsDue(Infinity).map((s) => ({ s, f: findQuestion(s.qid) })).filter((x) => x.f);
+export const warmupDue = () => dueNow().length;
 export function warmup() {
-  const due = P.srsDue(loadConfig().assess.warmupSize);
-  return due.map((s) => {
-    const f = findQuestion(s.qid);
-    if (!f) return null;
-    return { ...publicQuestion(f.q), fromDay: s.day, box: s.box };
-  }).filter(Boolean);
+  return dueNow().slice(0, loadConfig().assess.warmupSize).map(({ s, f }) => ({ ...publicQuestion(f.q), fromDay: s.day, box: s.box }));
 }
 
 export async function warmupAnswer(qid, answer) {
