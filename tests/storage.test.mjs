@@ -1,5 +1,6 @@
 // Power cuts: whatever a sudden switch-off leaves on the disk, the learner's records come back.
 import { test } from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -7,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-storage-'));
+const tmp = tmpDir('forge-storage-');
 process.env.FORGE_STATE_DIR = path.join(tmp, 'state');
 process.env.FORGE_NO_NOTIFY = '1';
 const X = await import('../server/store.js');

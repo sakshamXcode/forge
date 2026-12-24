@@ -1,5 +1,6 @@
 // The real server, started on a state folder as a power cut leaves it, and stopped the way the launcher stops it.
 import { test, before, after } from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 8840 + Math.floor(Math.random() * 40);
 const B = `http://127.0.0.1:${PORT}`;
-const state = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-recovery-'));
+const state = tmpDir('forge-recovery-');
 const at = (f) => path.join(state, f);
 const get = async (u) => (await fetch(B + u)).json();
 const post = async (u, b) => { const r = await fetch(B + u, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }); return [r.status, await r.json()]; };

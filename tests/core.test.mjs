@@ -1,11 +1,12 @@
 // Unit tests for Forge's core logic. Run: npm test   (uses an isolated temp state dir)
 import { test } from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-unit-'));
+const tmp = tmpDir('forge-unit-');
 process.env.FORGE_STATE_DIR = tmp;
 process.env.FORGE_NO_NOTIFY = '1';
 process.env.FORGE_NO_CONTENTGEN = '1';
@@ -122,7 +123,7 @@ test('every existing day file passes the schema', () => {
 test('a power cut while saving never loses progress', async () => {
   const { readJSON, writeJSON, backupState } = await import('../server/store.js');
   const os = await import('node:os'); const fsx = await import('node:fs'); const px = await import('node:path');
-  const dir = fsx.mkdtempSync(px.join(os.tmpdir(), 'forge-store-'));
+  const dir = tmpDir('forge-store-');
   const f = px.join(dir, 'progress.json');
   writeJSON(f, { days: 1 }); writeJSON(f, { days: 2 });
   fsx.writeFileSync(f, Buffer.alloc(40)); // what Windows leaves behind after a sudden power-off

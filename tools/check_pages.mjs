@@ -1,10 +1,11 @@
 // Syntax-check the inline <script type="module"> blocks of every page (node --check).
 import fs from 'node:fs';
+import { tmpDir } from '../tests/tmp.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 const dir = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..', 'public');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-pages-'));
+const tmp = tmpDir('forge-pages-');
 let bad = 0;
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.html'))) {
   const src = fs.readFileSync(path.join(dir, f), 'utf8');

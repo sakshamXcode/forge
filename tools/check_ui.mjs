@@ -1,6 +1,7 @@
 // node tools/check_ui.mjs <output folder> [scenario ...] - opens a throwaway copy of Forge in headless Edge/Chrome, walks the UI,
 // saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn dark router
 import fs from 'node:fs';
+import { tmpDir } from '../tests/tmp.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -14,7 +15,7 @@ const PORT = 8781 + Math.floor(Math.random() * 8);
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXE = process.env.BROWSER_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => fs.existsSync(p));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const state = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-ui-state-'));
+const state = tmpDir('forge-ui-state-');
 const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups', 'fuel.json', 'focus.json']);
 for (const f of fs.readdirSync(path.join(ROOT, 'state'))) if (!SKIP.has(f)) fs.cpSync(path.join(ROOT, 'state', f), path.join(state, f), { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });

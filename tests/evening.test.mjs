@@ -1,11 +1,12 @@
 // What a learner must be able to rely on: typed answers survive, a missed round can be read again, a break is not study time.
 import { test } from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-evening-'));
+const tmp = tmpDir('forge-evening-');
 process.env.FORGE_STATE_DIR = tmp;
 process.env.FORGE_NO_NOTIFY = '1';
 const A = await import('../server/assess.js');

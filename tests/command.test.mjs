@@ -1,11 +1,12 @@
 // The Mentor bar: direct commands are understood without AI, everything else is left for Claude; app control is validated.
 import { test } from 'node:test';
+import { tmpDir } from './tmp.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-process.env.FORGE_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-cmd-'));
+process.env.FORGE_STATE_DIR = tmpDir('forge-cmd-');
 const CMD = await import('../server/command.js');
 const F = await import('../server/focus.js');
 const { loadConfig } = await import('../server/config.js');
