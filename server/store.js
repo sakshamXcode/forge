@@ -26,7 +26,8 @@ function parse(text) {
 
 export const incidents = []; // damaged files found since Forge started: {file, at, from} (from: which copy came back, null = none)
 let tell = () => {};
-export const onIncident = (fn) => { tell = fn; };
+/** Also told about what was found before this call (the settings are read first). */
+export const onIncident = (fn) => { tell = fn; incidents.forEach(fn); };
 function report(file, from) {
   const x = { file: path.basename(file), at: new Date().toISOString(), from };
   incidents.push(x);
