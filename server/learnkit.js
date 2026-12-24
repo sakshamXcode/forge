@@ -58,15 +58,24 @@ function everyFew(look, ms = 10_000) {
   return () => { if (Date.now() - at > ms) { last = look(); at = Date.now(); } return last; };
 }
 
-/** The learner's own photos (media/photos.json + media/p, made by tools/media/portraits.py). Every entry whose file is missing is dropped. */
+/** The learner's own photos (media/photos.json + media/p, made by tools/media/portraits.py). Every entry whose file is missing is dropped.
+ *  A cut-out knows where its head is ({w, h, x, y}: size, middle of the face, top of the hair; the head is always 300 px), so pages can place all of them alike. */
 export const photos = everyFew(() => {
-  let cfg = {};
-  try { cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'media', 'photos.json'), 'utf8')); } catch { return {}; }
-  const url = (p) => { const f = path.join(ROOT, 'media', 'p', path.basename(String(p?.file || ''))); return p?.file && fs.existsSync(f) ? { ...p, file: undefined, src: `/media/p/${path.basename(p.file)}?v=${Math.round(fs.statSync(f).mtimeMs)}` } : null; };
+  const dir = path.join(ROOT, 'media', 'p');
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } };
+  const cfg = read(path.join(ROOT, 'media', 'photos.json'));
+  const cuts = read(path.join(dir, 'cuts.json'));
+  const url = (name) => { try { return `/media/p/${name}?v=${Math.round(fs.statSync(path.join(dir, name)).mtimeMs)}`; } catch { return null; } };
+  const entry = (p) => {
+    const name = path.basename(String(p.file)); const src = url(name);
+    if (!src) return null;
+    const id = name.replace(/(-cut)?\.\w+$/, ''); const cut = cuts[id] && url(`${id}-cut.webp`);
+    return { ...p, file: undefined, id, src, ...(cut ? { cut: { src: cut, ...cuts[id] } } : {}) };
+  };
   const out = {};
   for (const [k, v] of Object.entries(cfg)) {
-    if (Array.isArray(v)) out[k] = v.map(url).filter(Boolean);
-    else if (v?.file) { const u = url(v); if (u) out[k] = u; } else out[k] = v;
+    const e = Array.isArray(v) ? v.map(entry).filter(Boolean) : v?.file ? entry(v) : v;
+    if (e) out[k] = e;
   }
   return out;
 });
