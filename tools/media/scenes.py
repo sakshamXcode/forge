@@ -81,11 +81,17 @@ def write(name, frames, size, crf, fps=30):
 
 
 def lake(src):
+    """The open water only (the shot swings to a dark tower block earlier on), played there and back: it slows down before it turns, so nobody sees a seam."""
     size = (1600, 700)
-    fr = read(src, 1.5, 22.7, (1180, 516, 0, 22), size, 24)
-    x = 30  # crossfade the end into the start so the loop has no seam
-    body = fr[x:-x] + [cv2.addWeighted(fr[len(fr) - x + i], 1 - (i + 1) / x, fr[i], (i + 1) / x, 0) for i in range(x)]
-    write("lake", (grade(f, i, 12, 146) for i, f in enumerate(body)), size, 25, 24)
+    fr = read(src, 19.3, 26.6, (1180, 516, 0, 22), size)
+    n = 22 * 24
+
+    def at(i):
+        x = (len(fr) - 1) * (1 - np.cos(2 * np.pi * i / n)) / 2
+        k = min(int(x), len(fr) - 2)
+        return cv2.addWeighted(fr[k], 1 - (x - k), fr[k + 1], x - k, 0)
+
+    write("lake", (grade(at(i), i, 12, 146) for i in range(n)), size, 25, 24)
 
 
 def stand(src):
