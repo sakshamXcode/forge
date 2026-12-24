@@ -33,7 +33,7 @@ app.innerHTML = `
   <section class="voyage" id="voyage">
     <div class="txt">
       <h1>Around the world in ${N} days</h1>
-      <p class="lead">Every day you finish takes you to the next city, eastward until you are home again.${last ? ` At this pace you land on ${fmtDate(last)}.` : ''}</p>
+      <p class="lead">Every day you finish takes you to the next city, eastward until you are home again.${last ? ` At this pace you land on ${fmtDate(last).replaceAll(' ', '&nbsp;')}.` : ''}</p>
       <div class="miles"><span><b>${km(kmTo(p.current, N))}</b> km travelled</span><span><b>${km(kmTo(N, N) - kmTo(p.current, N))}</b> km to go</span></div>
     </div>
     <div class="daycard" id="card" aria-live="polite"></div>
