@@ -68,6 +68,34 @@ export const DEFAULTS = {
   },
 };
 
+// ---------- what a setting may look like: the shape of its default ----------
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const realDay = (v) => typeof v === 'string' && DAY.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+const clock = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v)); return m && m[1] < 24 && m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : null; };
+/** `patch` with every known value checked against the default at the same place. wrong(path, hint) is called for the others, which are left out. */
+function fit(def, patch, wrong, at = '') {
+  const out = {};
+  for (const [k, v] of Object.entries(patch)) {
+    const p = at ? `${at}.${k}` : k;
+    const d = Object.hasOwn(def, k) ? def[k] : undefined;
+    if (d === undefined) out[k] = v; // an optional extra such as mentor.claudePath
+    else if (isObj(d)) { if (isObj(v)) out[k] = fit(d, v, wrong, p); else wrong(p, 'must be a group of settings'); } else if (Array.isArray(d)) { if (Array.isArray(v)) out[k] = v; else wrong(p, 'must be a list'); } else if (typeof d === 'number') { const n = v === null || v === '' || typeof v === 'boolean' ? NaN : Number(v); if (Number.isFinite(n)) out[k] = n; else wrong(p, 'must be a number'); } else if (typeof d === 'boolean') { if (typeof v === 'boolean') out[k] = v; else wrong(p, 'must be true or false'); } else if (clock(d)) { if (clock(v)) out[k] = clock(v); else wrong(p, 'must be a time like 09:00'); } else if (DAY.test(d)) { if (realDay(v)) out[k] = v; else wrong(p, 'must be a date like 2026-12-22'); } else if (typeof v === 'string') out[k] = v; else wrong(p, 'must be text');
+  }
+  return out;
+}
+/** Settings sent by a page or the mentor: the cleaned patch, or an error that names the first wrong value. */
+export function checkPatch(patch) {
+  const no = (p, hint) => { throw Object.assign(new Error(`${p} ${hint}`), { status: 400 }); };
+  const out = fit(DEFAULTS, patch, no);
+  const s = out.schedule || {};
+  if (s.pace !== undefined && !(s.pace >= 0.25 && s.pace <= 3)) no('pace', 'must be between 0.25 and 3');
+  if (s.dayStartHour !== undefined && !(Number.isInteger(s.dayStartHour) && s.dayStartHour >= 0 && s.dayStartHour <= 12)) no('schedule.dayStartHour', 'must be a whole hour from 0 to 12');
+  if (s.restWeekdays && (s.restWeekdays.some((d) => !Number.isInteger(d) || d < 0 || d > 6) || new Set(s.restWeekdays).size > 6)) no('schedule.restWeekdays', 'must be weekdays from 0 (Sunday) to 6, and not all of them');
+  if (s.pauses?.some((p) => !realDay(p?.from) || (p.to !== undefined && (!realDay(p.to) || p.to < p.from)))) no('schedule.pauses', 'must be a list of {from, to} dates');
+  return out;
+}
+
 let cache = null;
 let cacheMtime = 0;
 
@@ -76,7 +104,7 @@ export function loadConfig() {
   try { mtime = fs.statSync(CONFIG_FILE).mtimeMs; } catch (e) { if (e.code !== 'ENOENT') { if (cache) return cache; throw e; } }
   if (cache && mtime === cacheMtime) return cache;
   const stored = readJSON(CONFIG_FILE, {});
-  cache = deepMerge(DEFAULTS, stored);
+  cache = deepMerge(DEFAULTS, fit(DEFAULTS, isObj(stored) ? stored : {}, (p, hint) => console.error(`[config] ${p} ${hint}; using the default`)));
   cacheMtime = mtime;
   if (!mtime) saveConfig(cache);
   return cache;

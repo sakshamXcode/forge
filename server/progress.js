@@ -5,6 +5,9 @@ import { readJSON, writeJSON } from './store.js';
 import { getDay, totalDays } from './curriculum.js';
 import { programDate, addDays } from './schedule.js';
 
+const refuse = (status, message) => { throw Object.assign(new Error(message), { status }); };
+const knownDay = (n) => (Number.isInteger(n) && getDay(n)) || refuse(404, 'no such day');
+
 const FILE = statePath('progress.json');
 export const events = new EventEmitter();
 let P = null;
@@ -38,7 +41,7 @@ export function completedCount() {
   return n;
 }
 export const currentDay = () => Math.min(totalDays(), completedCount() + 1);
-export const isUnlocked = (n) => n >= 1 && n <= currentDay();
+export const isUnlocked = (n) => Number.isInteger(n) && n >= 1 && n <= currentDay();
 export const graduated = () => completedCount() >= totalDays();
 
 /** Record that the learner did something now (drives "did you work today?" logic). */
@@ -55,6 +58,8 @@ export function touch(kind) {
 
 // ---------- lessons & steps ----------
 export function setLesson(n, lessonId, done) {
+  const day = knownDay(n);
+  if (done && !day.lessons.some((l) => l.id === lessonId)) refuse(400, 'no such lesson');
   const r = dayRec(n);
   r.openedAt ||= new Date().toISOString();
   if (done) r.lessons[lessonId] = new Date().toISOString();
@@ -65,6 +70,8 @@ export function setLesson(n, lessonId, done) {
 }
 
 export function setStep(n, idx, done) {
+  const day = knownDay(n);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= Math.max(1, day.mission?.steps?.length || 0)) refuse(400, 'no such step');
   const r = dayRec(n);
   if (done) r.steps[idx] = true; else delete r.steps[idx];
   touch('step');
@@ -79,6 +86,7 @@ export function recordCheck(n, id, result) {
   save();
 }
 export function setManual(n, id, done) {
+  if (done && !knownDay(n).mission?.checks?.some((c) => c.id === id)) refuse(400, 'no such check');
   const r = dayRec(n);
   if (done) r.manual[id] = new Date().toISOString(); else delete r.manual[id];
   touch('manual');
@@ -86,6 +94,7 @@ export function setManual(n, id, done) {
   return evaluate(n);
 }
 export function setWaiver(n, id, reason) {
+  if (!knownDay(n).mission?.checks?.some((c) => c.id === id) && reason) refuse(400, 'no such check');
   const r = dayRec(n);
   if (reason) r.waived[id] = { reason, at: new Date().toISOString() }; else delete r.waived[id];
   save();
@@ -123,8 +132,8 @@ export function roundRec(n, level) {
 // ---------- completion ----------
 export function evaluate(n) {
   const day = getDay(n);
-  const r = dayRec(n);
   if (!day) return null;
+  const r = dayRec(n);
   const baseLessons = day.lessons.filter((l) => !l.optional);
   const learnDone = baseLessons.filter((l) => r.lessons[l.id]).length;
   const learn = { done: learnDone, total: baseLessons.length, ok: learnDone >= baseLessons.length };
@@ -181,7 +190,7 @@ export function srsMissed(qid, day, level) {
 export function srsAnswered(qid, correct) {
   const p = load();
   const ex = p.srs.find((s) => s.qid === qid);
-  if (!ex) return;
+  if (!ex || ex.due > programDate()) return; // one step per review: answering again after the explanation proves nothing
   if (correct) {
     ex.box += 1;
     if (ex.box >= BOX_DAYS.length) p.srs = p.srs.filter((s) => s !== ex);

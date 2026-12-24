@@ -67,6 +67,14 @@ export function isPaused(dateStr, cfg = loadConfig()) {
   return (cfg.schedule.pauses || []).find((p) => dateStr >= p.from && dateStr <= (p.to || p.from)) || null;
 }
 
+/** The learner is back on `date`: every pause that covers it ends the day before. */
+export function resumeFrom(pauses, date) {
+  return (pauses || []).flatMap((p) => {
+    if (date < p.from || date > (p.to || p.from)) return [p];
+    return p.from === date ? [] : [{ ...p, to: addDays(date, -1) }];
+  });
+}
+
 export function isActive(dateStr, cfg = loadConfig()) {
   if (dateStr < cfg.schedule.startDate) return false;
   if (isPaused(dateStr, cfg)) return false;

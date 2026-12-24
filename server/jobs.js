@@ -90,6 +90,18 @@ export function closeDay(date, { quiet = false } = {}) {
   return rec;
 }
 
+/** After the pauses changed: a day off entered afterwards ("I had a fever yesterday") takes back a miss; removing the pause restores it. */
+export function reviseVerdicts() {
+  const s = schedState();
+  let changed = 0;
+  for (const c of Object.values(s.closed)) {
+    const paused = !!S.isPaused(c.date);
+    if (paused && c.active && c.hit === false) { Object.assign(c, { active: false, paused: true, hit: null, excused: true }); changed++; } else if (!paused && c.excused) { Object.assign(c, { active: true, paused: false, hit: false }); delete c.excused; changed++; }
+  }
+  if (changed) saveSched(s);
+  return changed;
+}
+
 /** One toast for the days that were just closed without reaching their target (oldest first). */
 export function missedToast(recs) {
   if (!loadConfig().notify.toast.enabled) return;
