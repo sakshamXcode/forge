@@ -89,12 +89,13 @@ export async function writeDay(n, reason = 'manual') {
     const r = await runOne(n);
     const v = hasDayFile(n) ? validateDayFile(n) : { errors: ['no day file written'] };
     const entry = { at: new Date().toISOString(), day: n, ok: r.ok && v.errors.length === 0, errors: v.errors.slice(0, 5), cost: r.cost, note: r.text || r.error };
-    if (!entry.ok && hasDayFile(n)) {
+    const file = path.join(curriculumDir(), 'days', `day-${String(n).padStart(2, '0')}.json`);
+    if (!entry.ok && fs.existsSync(file)) {
       // never serve a broken pack: move it aside, the roadmap outline is used until a retry succeeds
       const nn = String(n).padStart(2, '0');
       const rej = path.join(curriculumDir(), 'days', '_rejected');
       fs.mkdirSync(rej, { recursive: true });
-      fs.renameSync(path.join(curriculumDir(), 'days', `day-${nn}.json`), path.join(rej, `day-${nn}-${Date.now()}.json`));
+      fs.renameSync(file, path.join(rej, `day-${nn}-${Date.now()}.json`));
     }
     appendJSONL(LOG, entry);
     log('contentgen', `day ${n}: ${entry.ok ? 'ok' : 'FAILED'} ${entry.errors.join('; ')}`);
