@@ -64,6 +64,7 @@ or change a feature, update `docs/HOWTO.md` (and the tour/video script if the UI
 - `server/` - Node server (port 8770, 127.0.0.1 only): `index.js` (routes), `progress.js` (state machine),
   `assess.js`, `build.js` + `checks.js` (mission checks), `jobs.js` + `scheduler.js` (daily jobs),
   `claude.js` (this session), `notify/` (Telegram bot API - the user's chosen channel - and Windows toasts; WhatsApp was removed at the user's request), `schedule.js` (pace maths).
+- `server/store.js` - every save (temporary file, flushed, renamed; `.bak` and `state/backups/<date>/` are the nets after a power cut). Write state only through it. `server/proc.js` - every program Forge starts (time limits, clean stop). `server/files.js` - static files, caching, video ranges, the `build` value in `/api/state`.
 - `public/` - the pages: Today, Fuel, Learn, Build, Assess, Plan, Code Map, Settings, How to; `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `focus.js` (Focus mode), `fuel.js` (stories).
 - `media/` - graded background scenes (`tools/media/scenes.py`) and the tutorial video; personal, never committed.
 - `state/focus.json`, `state/notes.json` (the learner's lesson notes: read them to see how they understand a topic), `state/fuel.json`.

@@ -25,13 +25,16 @@ export function venvPython(repo) {
 }
 
 /** Keep virtual environments out of every commit, through this copy's own .git/info/exclude (the project's files stay untouched). */
-export function excludeVenvs(repo) {
+export const excludeVenvs = (repo) => excludeLocal(repo, venvDirs(repo).map((d) => `/${d}/`));
+
+/** Add lines to .git/info/exclude (once). Returns the ones that were new. */
+export function excludeLocal(repo, lines) {
   const info = path.join(repo, '.git', 'info');
   if (!fs.existsSync(path.join(repo, '.git', 'HEAD'))) return [];
   const file = path.join(info, 'exclude');
   const now = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const have = new Set(now.split(/\r?\n/));
-  const add = venvDirs(repo).map((d) => `/${d}/`).filter((l) => !have.has(l));
+  const add = lines.filter((l) => !have.has(l));
   if (add.length) { fs.mkdirSync(info, { recursive: true }); fs.appendFileSync(file, `${now && !now.endsWith('\n') ? '\n' : ''}${add.join('\n')}\n`); }
   return add;
 }

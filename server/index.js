@@ -417,6 +417,7 @@ const turnText = new Map();
 let turnActed = false;
 mentor.on('event', (ev) => {
   if (ev.kind === 'queued' && ev.source === 'user') turnText.set(ev.id, ev.text);
+  if (turnText.size > 50) turnText.delete(turnText.keys().next().value); // questions that never got a turn (Claude not installed)
   if (ev.kind === 'turn_start') turnActed = false;
   if (ev.kind === 'tool_use' && !LOOKING.has(ev.name)) turnActed = true;
   if (ev.kind === 'turn_end' && turnText.has(ev.id)) {
