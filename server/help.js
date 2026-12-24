@@ -73,32 +73,3 @@ ${JSON.stringify(stateSummary)}
     busy -= 1;
   }
 }
-
-/** Serve media/ files with Range support so the video can seek. */
-export function serveMedia(req, res, pathname) {
-  const rel = pathname.replace(/^\/media\//, '');
-  const file = path.normalize(path.join(MEDIA, rel));
-  if (!file.startsWith(MEDIA + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-    res.writeHead(404, { 'content-type': 'text/plain' });
-    res.end('not found');
-    return;
-  }
-  const type = { '.mp4': 'video/mp4', '.vtt': 'text/vtt; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json' }[path.extname(file)] || 'application/octet-stream';
-  const size = fs.statSync(file).size;
-  const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
-  const head = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' };
-  if (range) {
-    let start = range[1] === '' ? size - Number(range[2]) : Number(range[1]);
-    let end = range[1] !== '' && range[2] !== '' ? Number(range[2]) : size - 1;
-    start = Math.max(0, start); end = Math.min(end, size - 1);
-    if (start > end) { res.writeHead(416, { 'content-range': `bytes */${size}` }); res.end(); return; }
-    res.writeHead(206, { ...head, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
-    if (req.method === 'HEAD') { res.end(); return; }
-    fs.createReadStream(file, { start, end }).pipe(res);
-    return;
-  }
-  res.writeHead(200, { ...head, 'content-length': size });
-  if (req.method === 'HEAD') { res.end(); return; }
-  fs.createReadStream(file).pipe(res);
-}
-

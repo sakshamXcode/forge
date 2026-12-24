@@ -132,6 +132,5 @@ export function scheduleStatus(completed, now = new Date(), total = programLengt
   };
 }
 
-export function fmtDate(s) {
-  return parseYmd(s).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-}
+const short = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); // making one is slow, using it is not
+export const fmtDate = (s) => short.format(parseYmd(s));

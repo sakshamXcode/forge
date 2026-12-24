@@ -13,7 +13,7 @@ import * as git from './git.js';
 import { notify, history as notifyHistory, telegram } from './notify/index.js';
 import { mentor } from './ai/mentor.js';
 import { startScheduler, stopScheduler, tick, lastTick } from './scheduler.js';
-import { log, recent as recentLogs } from './log.js';
+import { log, scrub, recent as recentLogs } from './log.js';
 import * as CG from './contentgen.js';
 import * as SETUP from './setup.js';
 import * as AI from './ai/index.js';
@@ -26,6 +26,7 @@ import * as FOCUS from './focus.js';
 import * as KIT from './learnkit.js';
 import { usageGuard } from './guard.js';
 import { insights } from './insights.js';
+import { CACHE, SAFE, sendFile, inside, buildId } from './files.js';
 import { backupState, sweepTemp, incidents, onIncident } from './store.js';
 import { stopAll } from './proc.js';
 
@@ -48,18 +49,29 @@ function send(res, status, body, headers = {}) {
   res.writeHead(status, {
     'content-type': isBuf ? 'application/octet-stream' : typeof body === 'string' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
     'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff',
+    ...SAFE,
     ...headers,
   });
   res.end(data);
 }
-async function readBody(req) {
-  let raw = '';
-  for await (const chunk of req) { raw += chunk; if (raw.length > 14_000_000) throw Object.assign(new Error('body too large'), { status: 413 }); }
-  if (!raw) return {};
-  try { return JSON.parse(raw); } catch { throw Object.assign(new Error('invalid JSON'), { status: 400 }); }
+/** The JSON object of a request. Too much data is refused without keeping it (the rest is read and dropped, so the answer arrives). */
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const no = (status, message) => { reject(Object.assign(new Error(message), { status })); req.removeAllListeners('data'); req.resume(); };
+    if (Number(req.headers['content-length']) > limit) { no(413, 'body too large'); return; }
+    const parts = [];
+    let size = 0;
+    req.on('data', (d) => { size += d.length; if (size > limit) no(413, 'body too large'); else parts.push(d); });
+    req.on('error', (e) => no(400, e.message));
+    req.on('end', () => {
+      if (size > limit) return;
+      if (!size) { resolve({}); return; }
+      let body;
+      try { body = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { no(400, 'invalid JSON'); return; }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) no(400, 'the body must be a JSON object'); else resolve(body);
+    });
+  });
 }
-const MIME = { '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const VENDOR = {
   '/vendor/marked.js': path.join(ROOT, 'node_modules', 'marked', 'lib', 'marked.esm.js'),
   '/vendor/hljs.js': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'highlight.min.js'),
@@ -73,15 +85,13 @@ const VENDOR = {
 };
 const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html', '/progress': 'progress.html' };
 
-function serveStatic(req, res, pathname) {
-  let file = VENDOR[pathname] || (PAGES[pathname] ? path.join(PUBLIC, PAGES[pathname]) : path.join(PUBLIC, pathname));
-  file = path.normalize(file);
-  if (!VENDOR[pathname] && !file.startsWith(PUBLIC)) return send(res, 403, 'forbidden');
-  fs.readFile(file, (err, data) => {
-    if (err) return send(res, 404, 'not found');
-    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
-    res.end(data);
-  });
+function serveStatic(req, res, pathname, versioned) {
+  const page = PAGES[pathname];
+  const file = VENDOR[pathname] || (page ? path.join(PUBLIC, page) : inside(PUBLIC, pathname));
+  if (!file) return send(res, 403, 'forbidden');
+  const library = VENDOR[pathname] && !file.startsWith(PUBLIC);
+  const picture = /\.(webp|png|jpe?g|avif|svg|ico)$/i.test(file);
+  return sendFile(req, res, file, library || picture ? (versioned ? CACHE.fixed : library ? CACHE.library : CACHE.picture) : CACHE.check);
 }
 
 // ---------------- view models ----------------
@@ -90,13 +100,14 @@ function sanitizeDay(day) {
   return { ...rest, hasAssessment: !!assessment, assessmentShape: assessment ? assessment.rounds.map((r) => ({ level: r.level, ask: r.ask, pass: r.pass })) : null };
 }
 
-function weekStrip() {
-  const s = J.schedState();
-  const today = S.programDate();
+function weekStrip(s) {
+  const cfg = loadConfig();
+  const total = totalDays();
+  const today = S.programDate(new Date(), cfg);
   return Array.from({ length: 14 }, (_, i) => {
     const d = S.addDays(today, i - 6);
     const c = s.closed[d];
-    return { date: d, label: S.fmtDate(d), active: S.isActive(d), paused: !!S.isPaused(d), today: d === today, closed: !!c, hit: c ? c.hit : null, finished: c?.finished || [], target: d >= loadConfig().schedule.startDate ? S.expectedBy(d) : 0 };
+    return { date: d, label: S.fmtDate(d), active: S.isActive(d, cfg), paused: !!S.isPaused(d, cfg), today: d === today, closed: !!c, hit: c ? c.hit : null, finished: c?.finished || [], target: d >= cfg.schedule.startDate ? S.expectedBy(d, total, cfg) : 0 };
   });
 }
 
@@ -110,6 +121,7 @@ function stateVM() {
   const missed = Object.values(s.closed).filter((c) => c.active && c.hit === false).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7);
   return {
     version: VERSION,
+    build: buildId(), // changes when a file in public/ changes: an open page reloads itself once
     setupComplete: SETUP.isComplete(),
     program: { name: roadmap()?.program?.name, product: roadmap()?.program?.product, trackLabels: roadmap()?.program?.track_labels || null },
     user: cfg.user,
@@ -118,12 +130,12 @@ function stateVM() {
     completed,
     total: totalDays(),
     graduated: P.graduated(),
-    streak: J.streak(),
+    streak: J.streak(s),
     timer: P.timerInfo(),
     day: day ? { n, title: day.title, tagline: day.tagline, summary_md: day.summary_md, kind: day.kind, week: day.week, minutes: day.minutes, mentor_notes_md: day.mentor_notes_md, remedial_md: day.remedial_md, eval: P.evaluate(n) } : null,
     missing: J.missingFor(n),
     missed,
-    week: weekStrip(),
+    week: weekStrip(s),
     activityToday: P.activityOn(st.today),
     telegram: { connected: !!(cfg.notify.telegram?.enabled && cfg.notify.telegram.chatId), bot: cfg.notify.telegram?.bot || '' },
     mentor: mentor.status(),
@@ -301,6 +313,7 @@ route('POST', '/api/command', async (_, b) => {
     }
     say(r.reply, r.links);
     recentInstant.push(text);
+    recentInstant.splice(0, Math.max(0, recentInstant.length - 6));
     broadcast({ kind: 'instant', cid: b.cid || null, text, reply: r.reply, links: r.links });
     log('command', `instant: ${text.slice(0, 80)}`);
     return { instant: true, reply: r.reply, ui: r.ui || [], undo: r.undo || null, links: r.links || [] };
@@ -420,7 +433,11 @@ function broadcast(ev, to = null) {
   const data = `data: ${JSON.stringify(ev)}\n\n`;
   const all = [...sseClients];
   const target = to && all.some((r) => r.forgeCid === to) ? all.filter((r) => r.forgeCid === to) : all;
-  for (const res of target) { try { res.write(data); } catch { /* ignore */ } }
+  for (const res of target) {
+    // a window that stopped reading (frozen tab) must not collect events in memory for days: it reconnects by itself
+    if (res.writableLength > 4_000_000) { sseClients.delete(res); res.destroy(); continue; }
+    try { res.write(data); } catch { /* ignore */ }
+  }
   return target.length;
 }
 mentor.on('event', (ev) => broadcast(ev));
@@ -430,14 +447,17 @@ setInterval(() => { for (const res of sseClients) { try { res.write(': ping\n\n'
 const server = http.createServer(async (req, res) => {
   try {
     if (!ALLOWED_HOSTS.has(req.headers.host || '')) return send(res, 421, 'Forge only answers on 127.0.0.1');
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    const pathname = decodeURIComponent(url.pathname);
+    let url; let pathname;
+    try { url = new URL(req.url, `http://${req.headers.host}`); pathname = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'bad address'); }
+    // browsers say where a request comes from: another site (or another local app) may link to Forge, nothing else
+    const site = req.headers['sec-fetch-site'];
+    if (site && site !== 'same-origin' && site !== 'none' && !(req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document')) return send(res, 403, { error: 'forbidden' });
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const origin = req.headers.origin;
       if (req.headers['x-forge'] !== '1' || (origin && !ALLOWED_HOSTS.has(origin.replace(/^https?:\/\//, '')))) return send(res, 403, { error: 'forbidden' });
     }
     if (pathname === '/api/chat/stream') {
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+      res.writeHead(200, { ...SAFE, 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
       res.write(`data: ${JSON.stringify({ kind: 'hello', status: mentor.status() })}\n\n`);
       res.forgeCid = url.searchParams.get('cid') || '';
       sseClients.add(res);
@@ -450,18 +470,20 @@ const server = http.createServer(async (req, res) => {
         const m = pathname.match(r.re);
         if (!m) continue;
         const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]));
-        const body = req.method === 'POST' ? await readBody(req) : {};
+        const body = req.method === 'POST' ? await readBody(req, pathname === '/api/setup/resume' ? 14_000_000 : 2_000_000) : {};
         const out = await r.handler(params, body, req);
         return send(res, 200, out ?? { ok: true });
       }
       return send(res, 404, { error: 'unknown endpoint' });
     }
-    if (pathname.startsWith('/media/')) return HELP.serveMedia(req, res, pathname);
-    return serveStatic(req, res, pathname);
+    const versioned = url.searchParams.has('v');
+    if (pathname.startsWith('/media/')) return await sendFile(req, res, inside(HELP.MEDIA, pathname.slice(7)), versioned ? CACHE.fixed : CACHE.check);
+    return await serveStatic(req, res, pathname, versioned);
   } catch (e) {
     const status = e.status || 500;
     if (status >= 500) log('http', `${req.method} ${req.url}: ${e.stack || e.message}`);
-    return send(res, status, { error: e.message });
+    if (res.headersSent) { res.destroy(); return undefined; }
+    return send(res, status, { error: scrub(e.message) });
   }
 });
 

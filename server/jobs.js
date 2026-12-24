@@ -31,8 +31,7 @@ function completedAt(instant) {
   return n;
 }
 
-export function streak() {
-  const s = schedState();
+export function streak(s = schedState()) {
   const dates = Object.keys(s.closed).sort().reverse();
   let n = 0;
   for (const d of dates) {
