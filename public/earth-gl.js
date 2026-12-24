@@ -85,7 +85,7 @@ vec3 turned(vec3 q){ float cl = cos(rot.x), sl = sin(rot.x), co = cos(rot.y), so
   q = vec3(q.x * co - q.z * so, q.y, q.z * co + q.x * so); return vec3(q.x, q.y * cl - q.z * sl, q.z * cl + q.y * sl); }
 vec2 onScreen(vec3 p){ return cam.xy * res + vec2(p.x, -p.y) * cam.z * max(res.x, res.y); }
 vec4 clip(vec2 s){ return vec4(s.x / res.x * 2. - 1., 1. - s.y / res.y * 2., 0., 1.); }
-bool behind(vec3 p){ return p.z < 0. && dot(p.xy, p.xy) < 1.; }`;
+bool behind(vec3 p){ return p.z < 0.; }`;
 const LINE_VERT = `${ON_PLANET}
 attribute vec3 a, b, c; attribute vec2 s; // the points before, here and after; which side of the line, how far along the route
 uniform float wide; varying float side, along; varying vec3 at;
@@ -94,7 +94,7 @@ void main(){ at = turned(b); along = s.y; side = s.x * (wide * px * .5 + 1.);
   gl_Position = clip(onScreen(at) + vec2(-d.y, d.x) * side); }`;
 const LINE_FRAG = `precision highp float;
 uniform float wide, px, head, show; uniform vec3 ink; varying float side, along; varying vec3 at;
-void main(){ if (along > head || (at.z < 0. && dot(at.xy, at.xy) < 1.)) discard;
+void main(){ if (along > head || at.z < 0.) discard;
   float k = clamp(wide * px * .5 + .5 - abs(side), 0., 1.) * show; gl_FragColor = vec4(ink * k, k); }`;
 const DOT_VERT = `${ON_PLANET}
 attribute vec3 b; attribute vec2 s; // where; how far along the route, and 1 for a stop
