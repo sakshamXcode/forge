@@ -45,7 +45,7 @@ app.innerHTML = `
   <section class="stage">
     <div class="txt">
       <div class="hi">${greet}, ${first}. ${fmtDate(t.today)}</div>
-      ${working ? '<div class="clock" role="timer" aria-label="Time until the day closes"><span id="ch"></span><b>:</b><span id="cm"></span><span class="sec" id="cs"></span></div>' : `<h1 class="big">${head}</h1>`}
+      ${working ? '<div class="clock" role="timer" aria-label="Time until the day closes"><span id="ch"></span><b></b><span id="cm"></span><span class="sec" id="cs"></span></div>' : `<h1 class="big">${head}</h1>`}
       <div class="cap">${working ? caption : after}</div>
       ${working ? `<h1 class="${d.title.length > 34 ? 'long' : ''}">${esc(d.title)}</h1><div class="lead md" id="summary"></div>` : ''}
       <div class="go">${working ? `<a class="btn primary lg" href="${esc(N.next.to)}" title="${esc(N.next.detail)}">${esc(N.next.label)}</a>` : '<a class="btn primary lg" href="/plan">See what is next</a>'}
@@ -119,8 +119,8 @@ function tickClock() {
   if (close <= now) close.setDate(close.getDate() + 1);
   const sec = Math.floor((close - now) / 1000);
   if (working) {
-    odometer(document.getElementById('ch'), pad(Math.floor(sec / 3600)));
-    odometer(document.getElementById('cm'), pad(Math.floor((sec % 3600) / 60)));
+    odometer(document.getElementById('ch'), pad(Math.floor(sec / 3600)), { fit: true });
+    odometer(document.getElementById('cm'), pad(Math.floor((sec % 3600) / 60)), { fit: true });
     odometer(document.getElementById('cs'), pad(sec % 60));
   }
   const nowM = (now.getHours() * 60 + now.getMinutes() - endHour * 60 + 1440) % 1440;

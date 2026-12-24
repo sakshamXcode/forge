@@ -168,7 +168,7 @@ export function bust(cut, { head, x, y }) {
 export function pageHead({ eyebrow = '', title, line = '', ctl = '', name = '' }) {
   const s = shellState; const cut = s?.photos?.[location.pathname.slice(1).replace('admin', 'settings')]?.cut;
   const bar = document.querySelector('.crumbs'); if (bar) bar.textContent = name || title;
-  return `<header class="phero"><div class="eyebrow">${esc(eyebrow)}</div><h1 class="${title.length > 26 ? 'long' : ''} ${title.length > 46 ? 'two' : ''}">${esc(title)}</h1>
+  return `<header class="phero"><div class="eyebrow">${esc(eyebrow)}</div><h1 class="${title.length > 40 ? 'two' : ''}" style="--n:${Math.max(title.length, 16)}">${esc(title)}</h1>
     <p class="line" title="${esc(line)}">${esc(line)}</p><div class="ctl">${ctl}</div>
     ${s ? `<div class="who">${halo(s.completed, s.currentDay, s.total)}${bust(cut, { head: 140, x: 'var(--face)', y: 42 })}</div>` : ''}</header>`;
 }
@@ -371,7 +371,11 @@ export function daySelector(current, n, onPick) {
 // ---------------- motion: odometer digits, tile transitions, text scramble, grid cell, card spotlight ----------------
 const STILL = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Rolling digits (like a split-flap / odometer). odometer(el, '09') - call again with a new value to roll.
+let digits = null; // how wide each digit of the clock's typeface is, in em
+const measure = () => { const c = document.createElement('canvas').getContext('2d'); c.font = `600 100px ${getComputedStyle(document.documentElement).getPropertyValue('--display')}`; return [...'0123456789'].map((d) => c.measureText(d).width / 100); };
+document.fonts?.ready.then(() => { digits = null; });
+
+// Rolling digits (like a split-flap / odometer). With opts.fit every digit takes its own width. odometer(el, '09') - call again with a new value to roll.
 export function odometer(el, value, opts = {}) {
   const str = String(value);
   if (!el.classList.contains('odo')) el.classList.add('odo');
@@ -391,6 +395,7 @@ export function odometer(el, value, opts = {}) {
   }
   el.setAttribute('aria-label', str);
   const strips = el.querySelectorAll('.od > span');
+  if (opts.fit) { digits ||= measure(); el.classList.add('fit'); let j = 0; for (const ch of str) if (/\d/.test(ch)) strips[j].parentNode.style.width = `${digits[ch] + 0.015}em`, j += 1; }
   let k = 0;
   const go = () => [...str].forEach((ch) => { if (/\d/.test(ch)) { strips[k].style.transform = `translateY(-${Number(ch)}em)`; k += 1; } });
   if (opts.delay) setTimeout(go, opts.delay); else requestAnimationFrame(() => requestAnimationFrame(go));

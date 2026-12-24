@@ -28,7 +28,7 @@ export const spot = (p) => [Math.cos(p.lat * R) * Math.sin(p.lon * R), Math.sin(
 /** The flight from one stop to the next: along a great circle, lifted a little off the ground. Call it with a share (0 to 1) of the way; `angle` is its length. */
 export function flight(from, to) {
   const A = spot(from); const B = spot(to);
-  const w = Math.acos(Math.min(1, Math.max(-1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]))); const lift = Math.min(0.10, w * 0.11);
+  const w = Math.acos(Math.min(1, Math.max(-1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]))); const lift = Math.min(0.035, w * 0.05);
   const at = (t) => {
     const a = w < 1e-4 ? 1 - t : Math.sin((1 - t) * w) / Math.sin(w); const b = w < 1e-4 ? t : Math.sin(t * w) / Math.sin(w); const h = 1 + lift * Math.sin(Math.PI * t);
     return A.map((x, i) => (x * a + B[i] * b) * h);
