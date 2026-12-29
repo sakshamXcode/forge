@@ -2,7 +2,7 @@
 // The server decides (server/revision.js) and answers nothing else until they are right; this file only shows it.
 import { api } from '/router.js';
 import { cachedState, esc, setMd, highlight, halo, bust, count, TRACK_LABEL } from '/app.js';
-import { qInput, inlineMd, valueOf, isEmpty } from '/question.js';
+import { qInput, inlineMd, valueOf, isEmpty, gapHtml } from '/question.js';
 
 const STILL = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const NUMBER = ['', 'One question', 'Two questions', 'Three questions', 'Four questions', 'Five questions'];
@@ -64,7 +64,7 @@ async function show(s) {
       v.right = r.right; v.total = r.total; marks();
       box.querySelectorAll('input, textarea').forEach((x) => { x.disabled = true; });
       const out = box.querySelector('.door-v');
-      out.innerHTML = `<div class="verdict ${r.correct ? 'right' : 'wrong'}"><b>${r.correct ? 'Right.' : 'Not quite.'}</b> ${r.correct ? '' : `The answer is <b class="md inl">${esc([r.correctAnswer].flat().join(', '))}</b>. I will ask it again before you go in, and in the next days.`}<div class="md expl"></div></div>`;
+      out.innerHTML = `<div class="verdict ${r.correct ? 'right' : 'wrong'}"><b>${r.correct ? 'Right.' : 'Not quite.'}</b> ${r.correct ? '' : `${r.gap ? gapHtml(r.gap) : `The answer is <b class="md inl">${esc([r.correctAnswer].flat().join(', '))}</b>.`} I will ask it again before you go in, and in the next days.`}<div class="md expl"></div></div>`;
       inlineMd(out); setMd(out.querySelector('.expl'), r.explain_md || ''); highlight(out);
       go.closest('.row').innerHTML = `<button class="btn primary lg" data-go>${r.done ? 'Go on' : 'Next question'}</button>`;
       const on = box.querySelector('[data-go]');

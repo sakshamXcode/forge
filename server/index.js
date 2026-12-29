@@ -7,6 +7,7 @@ import { roadmap, getDay, hasDayFile, totalDays } from './curriculum.js';
 import * as P from './progress.js';
 import * as S from './schedule.js';
 import * as A from './assess.js';
+import { secondLook, byItself } from './secondlook.js';
 import * as REV from './revision.js';
 import { tonight } from './tonight.js';
 import * as B from './build.js';
@@ -221,8 +222,10 @@ route('POST', '/api/day/:n/mentor-review', ({ n }) => {
 route('GET', '/api/assess/:n', ({ n }) => ({ ...A.status(Number(n)), eval: P.evaluate(Number(n)), current: P.currentDay() }));
 route('POST', '/api/assess/:n/:level/start', ({ n, level }, b) => A.start(Number(n), level, { now: b?.now === true }));
 route('POST', '/api/assess/:n/:level/draft', ({ n, level }, b) => A.draft(Number(n), level, String(b.attemptId), b.answers));
-route('GET', '/api/assess/:n/:level/last', ({ n, level }) => A.review(Number(n), level));
-route('POST', '/api/assess/:n/:level/submit', async ({ n, level }, b) => A.submit(Number(n), level, b.attemptId, b.answers || {}));
+const withSecond = (n, level, r) => ({ ...r, second: byItself(P.roundRec(n, level).attempts.find((a) => a.id === r.attemptId)) }); // what the Mentor looks at again by itself
+route('GET', '/api/assess/:n/:level/last', ({ n, level }) => withSecond(Number(n), level, A.review(Number(n), level)));
+route('POST', '/api/assess/:n/:level/submit', async ({ n, level }, b) => withSecond(Number(n), level, await A.submit(Number(n), level, b.attemptId, b.answers || {})));
+route('POST', '/api/assess/:n/:level/look', ({ n, level }, b) => secondLook(Number(n), level, String(b.attemptId), { qid: b.qid ? String(b.qid) : null, note: b.note }));
 route('POST', '/api/assess/try', async (_, b) => A.tryCode(String(b.qid), String(b.code || '')));
 route('GET', '/api/warmup', () => ({ questions: A.warmup() }));
 route('POST', '/api/warmup', async (_, b) => A.warmupAnswer(String(b.qid), b.answer));

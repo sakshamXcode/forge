@@ -116,7 +116,7 @@ export async function answer(qid, value) {
   if (res.correct) t.right += 1; else t.queue.push(deal(qid));
   if (!t.queue.length) { close(s, t); log('revision', `the door is open: ${t.tried.length - t.missed.length} of ${t.tried.length} right at the first try`); }
   save(s);
-  return { correct: res.correct, correctAnswer: res.correctAnswer, explain_md: res.explain_md, done: !t.queue.length, right: t.right, total: t.right + t.queue.length, missed: t.missed.length };
+  return { correct: res.correct, correctAnswer: res.correctAnswer, gap: res.gap, explain_md: res.explain_md, done: !t.queue.length, right: t.right, total: t.right + t.queue.length, missed: t.missed.length };
 }
 /** The last answers at the door, for the Progress page and the Mentor's nightly review. */
 export const recent = (n = 7) => Object.entries(read().days).sort(([a], [b]) => b.localeCompare(a)).slice(0, n).map(([date, d]) => ({ date, ...d }));

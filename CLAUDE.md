@@ -135,6 +135,11 @@ curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"Gi
 4. If the learner is 2+ days behind, propose (do not apply) a catch-up plan in the review.
 5. Reply in chat in 2-4 lines.
 
+## The second look
+`server/secondlook.js` + `server/gap.js`: after a round that was not passed, a separate Claude call judges the typed answers again; `gap.js` names small slips without Claude.
+In `state/progress.json` a wrong result keeps `given` (what was typed) and `look` (`counts`, `difference`, `why`); `accepted` holds answers that count from then on. Use `given` in your
+nightly review: it shows whether a miss was a slip or a misunderstanding. Do not write `look` or `accepted` yourself.
+
 ## The door
 `server/revision.js` + `public/door.js`: once a study day Forge opens only after a few questions from the passed rounds of all finished days are answered right.
 While it is shut the server answers browser windows with 423; your own curl calls still work. The questions come from the lesson packs, without you.

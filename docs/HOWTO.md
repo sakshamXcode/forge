@@ -79,6 +79,11 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - **Your answers are kept as you give them.** Leave the page, close Forge or lose power: the round opens again where you stopped.
 - A round you did not pass can be taken again whenever you like: **Take it again now**. A ten-minute break is only a suggestion, with a small
   countdown. **See what I missed** shows the right answers with explanations. A retry prefers questions you have not seen, but it can repeat some, so read the explanations first.
+- **The Mentor takes a second look.** When you typed almost the right thing, Forge shows both answers one above the other, marks the exact
+  character and says why it matters. After a round you did not pass, the Mentor also reads your typed answers again by itself (about 15 seconds).
+  If an answer is right after all, it counts: your score goes up, and the round can become passed. If not, the Mentor tells you why.
+- Not convinced? Under every wrong answer is a box: write why you think it is right, or leave it empty, and press **Ask the Mentor to check it again**.
+  Up to three looks per question. An answer the Mentor accepted is right from then on, also in Review and at the door.
 - **Review** brings back questions you missed after 1, 3, 7 and 14 days, one at a time. It is not graded.
 - Passing all three rounds plus the build checks qualifies you for the next day.
 

@@ -18,7 +18,7 @@ let lastUsage = null;
 export const status = () => ({ running, lastUsage, recent: readJSONL(LOG, 20).reverse() });
 
 /** True if the plan has headroom: below the configured 5-hour utilisation and not on overage. */
-function usageOk() {
+export function usageOk() {
   const cfg = loadConfig().contentgen;
   if (ai.provider() === 'anthropic-api') return spentToday() < (cfg.maxDailyCostUsd ?? 6);
   const u = lastUsage || mentor.usage;

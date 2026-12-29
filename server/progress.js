@@ -13,7 +13,7 @@ export const events = new EventEmitter();
 let P = null;
 
 function fresh() {
-  return { version: 1, days: {}, srs: [], timer: { running: false, since: null }, focus: {}, activity: {} };
+  return { version: 1, days: {}, srs: [], timer: { running: false, since: null }, focus: {}, activity: {}, accepted: {} };
 }
 
 export function load() {
@@ -129,6 +129,13 @@ export function roundRec(n, level) {
   return (r.rounds[level] ||= { passed: false, passedAt: null, best: 0, attempts: [], pending: null, cooldownUntil: null });
 }
 
+/** Answers the Mentor has accepted in a second look: {qid: {of, list}}. `of` marks the wording of the question, so a rewritten one starts anew. */
+export function accept(qid, of, answer) {
+  const all = load().accepted; const a = all[qid]?.of === of ? all[qid] : (all[qid] = { of, list: [] });
+  if (!a.list.includes(answer)) a.list.push(answer);
+}
+export const isAccepted = (qid, of, answer) => { const a = load().accepted[qid]; return a?.of === of && a.list.includes(answer); };
+
 // ---------- completion ----------
 export function evaluate(n) {
   const day = getDay(n);
@@ -187,6 +194,8 @@ export function srsMissed(qid, day, level) {
   const ex = p.srs.find((s) => s.qid === qid);
   if (ex) { ex.box = 1; ex.due = due; } else p.srs.push({ qid, day, level, box: 1, due });
 }
+/** The question was not missed after all (the Mentor's second look): take it off the list again. */
+export function srsForgive(qid) { const p = load(); p.srs = p.srs.filter((s) => s.qid !== qid); }
 export function srsAnswered(qid, correct) {
   const p = load();
   const ex = p.srs.find((s) => s.qid === qid);

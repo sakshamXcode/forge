@@ -22,4 +22,11 @@ export function valueOf(root, q) {
   if (q.type === 'multi') return all.filter((x) => x.checked).map((x) => Number(x.value));
   return all[0].value;
 }
+/** A typed answer as it was typed: with its spaces and line breaks. */
+export const typedHtml = (t) => `<code class="typed">${esc(t)}</code>`;
+/** A small difference, letter by letter: what was typed above what is right, and why a program minds. */
+export function gapHtml(g) {
+  const line = (list) => list.map(([t, hit]) => (hit ? `<mark>${esc(t).replace(/ /g, '\u2423').replace(/\n/g, '\u21b5\n')}</mark>` : esc(t))).join('');
+  return `<div class="gap2"><span>You</span><code class="typed">${line(g.yours)}</code><span>Right</span><code class="typed ok">${line(g.right)}</code></div><p class="gapwhy"><b>${esc(g.what.join(' '))}</b> ${esc(g.why.join(' '))}</p>`;
+}
 export const isEmpty = (q, v) => v == null || (Array.isArray(v) ? !v.length : v === '' || (typeof v === 'string' && !v.trim())) || (q.type === 'code' && v === (q.starter || ''));

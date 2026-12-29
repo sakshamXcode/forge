@@ -14,7 +14,7 @@
 <main id="app"></main>
 <script type="module">
 import { page, setMd, esc, toast, daySelector, qs, highlight, pageHead, count, fmtDate, TRACK_LABEL } from '/app.js';
-import { qInput, inlineMd, valueOf, isEmpty } from '/question.js';
+import { qInput, inlineMd, valueOf, isEmpty, gapHtml, typedHtml } from '/question.js';
 
 const { api, renderNav, onPage, onLeave, every } = page();
 const s = await renderNav('/assess');
@@ -26,16 +26,17 @@ const topic = (t) => esc(TRACK_LABEL[t] || t);
 let st = null;
 const clockAt = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 /** The shown name of a list of questions: "question 3", "questions 3 and 5" */
-const named = (list) => { const t = list.map((i) => i + 1); return t.length === 1 ? `question ${t[0]}` : `questions ${t.slice(0, -1).join(', ')} and ${t.at(-1)}`; };
+const named = (list) => { const t = [...list].sort((a, b) => a - b).map((i) => i + 1); return t.length === 1 ? `question ${t[0]}` : `questions ${t.slice(0, -1).join(', ')} and ${t.at(-1)}`; };
 
 async function load() {
+  const missed = qs('missed'); // read before the address is tidied
   history.replaceState(null, '', n === s.currentDay ? '/assess' : `/assess?day=${n}`);
   st = await api.get(`/api/assess/${n}`);
   // an unfinished attempt (e.g. after a reload) reopens automatically with the same questions
   const open = st.available && st.rounds.find((r) => r.inProgress && r.unlocked);
   if (open) return startRound(open.level);
   render();
-  const missed = qs('missed'); if (missed && st.rounds?.some((r) => r.level === missed && r.attempts)) lookBack(missed);
+  if (missed && st.rounds?.some((r) => r.level === missed && r.attempts)) lookBack(missed);
 }
 
 function render(active = null) {
@@ -96,18 +97,84 @@ function restore(root, q, v) {
 async function lookBack(level) {
   let r; try { r = await api.get(`/api/assess/${n}/${level}/last`); } catch (e) { return toast(e.message, 'err'); }
   render(level);
-  const box = document.getElementById('round'); const wrong = r.results.filter((x) => !x.correct); const rec = st.rounds.find((x) => x.level === level);
-  const show = (list) => list.map((x, i) => `<div class="card q" data-i="${r.results.indexOf(x)}"><div class="row between"><b>Question ${r.results.indexOf(x) + 1}</b>${markOf(x)}</div><div class="md prompt"></div>
-    <div class="verdict ${x.correct ? 'right' : 'wrong'}">${x.type === 'code' ? `<details open><summary class="arr">A solution</summary><pre><code class="language-${x.lang}">${esc(x.solution || '')}</code></pre></details>` : `<div>Right answer: <b>${esc([x.correctAnswer].flat().join(', '))}</b></div>`}<div class="md expl" style="margin-top:6px"></div></div></div>`).join('');
-  box.innerHTML = `<div class="card ${wrong.length ? 'warn' : 'good'}"><h2>${wrong.length ? `What you missed in ${LABEL[level].toLowerCase()}` : `${LABEL[level]}: all right`}</h2>
-    <p style="margin:6px 0 16px">Your last try gave ${Math.round(r.score * 100)}%. ${rec.passed ? '' : 'A retry can repeat questions, so read the explanations first.'}</p>
-    <div class="row">${rec.passed ? '' : `<button class="btn primary" id="again">Take it again now</button>`}<a class="btn" href="/learn${n === s.currentDay ? '' : `?day=${n}`}">Open the lessons</a><button class="btn" id="backR">Back to the rounds</button></div></div><div id="res" style="margin-top:var(--gap)">${show(wrong.length ? wrong : r.results)}</div>`;
-  box.querySelectorAll('.q').forEach((el) => { const x = r.results[el.dataset.i]; setMd(el.querySelector('.prompt'), x.prompt_md); setMd(el.querySelector('.expl'), x.explain_md || ''); });
-  highlight(box); scrollTo(0, 0);
-  box.querySelector('#backR').onclick = () => { history.replaceState(null, '', n === s.currentDay ? '/assess' : `/assess?day=${n}`); load(); };
-  box.querySelector('#again')?.addEventListener('click', () => startRound(level));
+  const passed = () => r.passed || st.rounds.find((x) => x.level === level).passed;
+  const missed = r.results.some((x) => !x.correct);
+  answers(r, r.results.filter((x) => !missed || !x.correct), () => { const left = r.results.filter((x) => !x.correct).length; return { good: passed() || !left,
+    title: r.counted ? `${passed() ? 'Passed' : 'Not yet'}, with ${Math.round(r.score * 100)}%` : left ? `What you missed in ${LABEL[level].toLowerCase()}` : `${LABEL[level]}: all right`,
+    line: r.counted ? '' : `Your last try gave ${Math.round(r.score * 100)}%. ${passed() ? '' : 'A retry can repeat questions, so read the explanations first.'}` }; }, true);
+  scrollTo(0, 0);
 }
 const markOf = (r) => { const say = r.correct ? 'Right' : r.score > 0 ? `${Math.round(r.score * 100)}% right` : 'Wrong'; return `<span class="mk ${r.correct ? 'ok' : r.score > 0 ? 'part' : 'bad'}" title="${say}" aria-label="${say}">${r.correct ? '\u2713' : r.score > 0 ? '\u00bd' : '\u2715'}</span>`; };
+
+/**
+ * The answers of a round with what was right and why, after handing in and later on. After a round that was not passed the Mentor looks at the
+ * typed answers again by itself (res.second), and at any wrong answer when asked. An answer that counts after all counts here at once.
+ */
+function answers(res, list, head, solutionOpen = false) {
+  const box = document.getElementById('round'); const day = n; const busy = new Set(); const fault = {};
+  box.innerHTML = '<div id="head" role="status"></div><div id="res" style="margin-top:var(--gap)"></div>';
+  const no = (qid) => res.results.findIndex((x) => x.qid === qid);
+  const text = (r, v) => (typeof v === 'string' && (r.type === 'output' || r.type === 'fill') ? typedHtml(v) : `<b>${esc([v].flat().join(', '))}</b>`);
+
+  function drawHead() {
+    const h = head(); const el = box.querySelector('#head'); const open = !res.passed && !st.rounds.find((x) => x.level === res.level).passed;
+    const wait = [...busy].map(no); const looked = res.results.filter((x) => x.look && !x.look.counts).map((x) => no(x.qid));
+    const mentor = wait.length ? `The Mentor is taking a second look at ${named(wait)}` : res.counted?.length ? `The Mentor looked again and counted ${named(res.counted.map(no))}.` : looked.length ? `The Mentor looked again at ${named(looked)} and says there why the difference matters.` : '';
+    el.innerHTML = `<div class="card ${h.good ? 'good' : 'warn'}"><h2>${h.title}</h2><p style="margin:6px 0 16px">${h.line}${mentor ? ` <span class="again2${wait.length ? ' on' : ''}">${mentor}</span>` : ''}</p>
+      <div class="row">${res.passed && res.nextLevel ? `<button class="btn primary" id="nextR">Start ${LABEL[res.nextLevel].toLowerCase()}</button>` : ''}${open ? '<button class="btn primary" id="again">Take it again now</button>' : ''}<button class="btn" id="backR">Back to the rounds</button>
+      ${open ? `<a class="btn" href="/learn${day === s.currentDay ? '' : `?day=${day}`}">Open the lessons</a><a class="btn ghost" href="/admin?ask=${encodeURIComponent(`I failed the ${res.level} round of day ${day}. Explain the concepts behind the questions I got wrong and give me 2 practice exercises.`)}">Ask the Mentor to explain</a>` : ''}</div></div>`;
+    const go = async (level) => { st = await api.get(`/api/assess/${n}`); startRound(level); };
+    el.querySelector('#backR').onclick = () => { history.replaceState(null, '', n === s.currentDay ? '/assess' : `/assess?day=${n}`); load(); };
+    el.querySelector('#again')?.addEventListener('click', () => go(res.level));
+    el.querySelector('#nextR')?.addEventListener('click', () => go(res.nextLevel));
+  }
+
+  function card(r) {
+    const el = document.createElement('div'); el.className = 'card q'; el.dataset.qid = r.qid; let detail = '';
+    if (r.type === 'code') {
+      detail = `${r.run ? `<div class="small">${r.run.compile_error ? `<span style="color:var(--clay)">Error: ${esc(r.run.compile_error.split('\n').slice(-2).join(' '))}</span>` : `${r.run.passed} of ${r.run.total} tests passed`}</div>
+        ${r.run.tests.filter((t) => !t.ok).map((t) => `<div class="tiny" style="color:var(--clay)">${esc(t.name)}: ${esc(t.error || '')}</div>`).join('')}` : ''}
+        <details${solutionOpen ? ' open' : ''}><summary class="arr small">See a solution</summary><pre><code class="language-${r.lang}">${esc(r.solution || '')}</code></pre></details>`;
+    } else if (r.gap && (!r.correct || r.look)) detail = gapHtml(r.gap);
+    else {
+      const mine = r.yourAnswer == null || r.yourAnswer === '' || (Array.isArray(r.yourAnswer) && !r.yourAnswer.length) ? null : r.yourAnswer;
+      detail = `${mine == null ? (solutionOpen ? '' : '<div>You left it empty.</div>') : `<div>Your answer: ${text(r, mine)}</div>`}${r.correct && mine != null && !r.look ? '' : `<div>Right answer: ${text(r, r.correctAnswer)}</div>`}${r.accepted ? '<div class="small muted">The Mentor accepted this answer before, so it counts.</div>' : ''}`;
+    }
+    const l = r.look; const wait = busy.has(r.qid);
+    el.innerHTML = `<div class="row between"><b>Question ${no(r.qid) + 1}</b>${markOf(r)}</div><div class="md prompt"></div>
+      <div class="verdict ${r.correct ? 'right' : 'wrong'}">${detail}<div class="md expl" style="margin-top:6px"></div></div>
+      ${l ? `<div class="verdict mlook"><b>${l.counts ? 'The Mentor looked again: it counts.' : 'The Mentor looked again: this difference matters.'}</b><div class="md lookmd"></div></div>` : ''}
+      ${wait ? '<p class="again2 on" style="margin:14px 0 0">The Mentor is reading your answer again</p>' : fault[r.qid] ? `<p class="small" style="margin:14px 0 0;color:var(--clay)">${esc(fault[r.qid])}</p>` : ''}
+      ${!wait && r.canAsk ? `<form class="ask-row argue"><input aria-label="Why your answer is right" placeholder="Why is your answer right? You can leave this empty" autocomplete="off" maxlength="1500"><button class="btn">${l ? 'Ask once more' : 'Ask the Mentor to check it again'}</button></form>` : ''}`;
+    setMd(el.querySelector('.prompt'), r.prompt_md); setMd(el.querySelector('.expl'), r.explain_md || '');
+    if (l) setMd(el.querySelector('.lookmd'), `${l.difference}\n\n${l.why}`);
+    el.querySelector('.argue')?.addEventListener('submit', (e) => { e.preventDefault(); look([r.qid], e.target.querySelector('input').value); });
+    highlight(el);
+    const old = box.querySelector(`[data-qid="${r.qid}"]`); if (old) old.replaceWith(el); else box.querySelector('#res').append(el);
+  }
+
+  /** note: undefined when the Mentor looks by itself, otherwise the learner's words about one question */
+  async function look(qids, note) {
+    const redraw = () => { if (!box.isConnected) return; drawHead(); qids.forEach((id) => card(res.results[no(id)])); };
+    qids.forEach((id) => { busy.add(id); delete fault[id]; }); redraw();
+    const was = res.passed; let r = null;
+    try { r = await api.post(`/api/assess/${day}/${res.level}/look`, { attemptId: res.attemptId, ...(note === undefined ? {} : { qid: qids[0], note }) }); } catch (e) { qids.forEach((id) => { fault[id] = `${e.message.replace(/\.?$/, '.')} You can ask again any time, also later under \u201cSee what I missed\u201d.`; }); }
+    qids.forEach((id) => busy.delete(id));
+    if (r) {
+      r.results.forEach((x) => { const mine = res.results.find((y) => y.qid === x.qid); if (mine) Object.assign(mine, x); });
+      Object.assign(res, { score: r.score, passed: r.passed, nextLevel: r.nextLevel, counted: [...(res.counted || []), ...(r.counted || [])] });
+      if (r.passed && !was) { // the learner may be somewhere else by now, even in a new try of the same round
+        st.eval = r.day; const rec = day === n && st.rounds?.find((x) => x.level === res.level); if (rec) rec.passed = true;
+        toast(`The Mentor counted ${named((r.counted || []).map(no))}: ${LABEL[res.level].toLowerCase()} of day ${day} is passed.`);
+        if (!box.isConnected && location.pathname === '/assess' && day === n) load();
+      }
+    }
+    redraw();
+  }
+
+  drawHead(); list.forEach(card);
+  if (res.second?.length) look(res.second);
+}
 
 every(() => { document.querySelectorAll('#app [data-rest]').forEach((el) => { const t = restText(el.dataset.rest); if (!t) el.remove(); else if (el.textContent !== t) el.textContent = t; }); }, 1000);
 
@@ -159,7 +226,7 @@ function renderRound(a) {
   box.querySelector('#leave').onclick = async () => { send(); st = await api.get(`/api/assess/${n}`); render(); scrollTo(0, 0); };
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const answers = read(); const left = open(); const gap = box.querySelector('#gap');
+    const given = read(); const left = open(); const gap = box.querySelector('#gap');
     if (left.length && gap.hidden) {
       gap.hidden = false; gap.innerHTML = `<b>${named(left).replace(/^q/, 'Q')} ${left.length === 1 ? 'is' : 'are'} still empty.</b><div class="row"><button class="btn sm primary" type="button">Go to question ${left[0] + 1}</button><button class="btn sm" type="submit">Hand in anyway</button></div>`;
       gap.querySelector('[type=button]').onclick = () => goTo(left[0]); gap.querySelector('[type=button]').focus(); return;
@@ -169,47 +236,19 @@ function renderRound(a) {
     btn.disabled = true; btn.classList.add('busy');
     btn.textContent = 'Checking your answers';
     try {
-      const res = await api.post(`/api/assess/${n}/${a.level}/submit`, { attemptId: a.attemptId, answers });
+      const res = await api.post(`/api/assess/${n}/${a.level}/submit`, { attemptId: a.attemptId, answers: given });
       try { localStorage.removeItem(KEEP); } catch { /* private mode */ }
-      showResults(a, res, answers);
+      showResults(a, res);
     } catch (x) { toast(x.message, 'err'); btn.disabled = false; btn.classList.remove('busy'); btn.textContent = 'Hand in the round'; }
   };
 }
 
-function showResults(a, res, answers) {
-  const box = document.getElementById('round');
-  const pct = Math.round(res.score * 100);
-  box.innerHTML = `<div class="card ${res.passed ? 'good' : 'warn'}"><h2>${res.passed ? 'Passed' : 'Not yet'}, with ${pct}%</h2>
-    <p style="margin:6px 0 16px">${res.passed ? (res.nextLevel ? `${LABEL[res.nextLevel]} is open.` : 'That was the last round for today.') : `You needed ${Math.round(res.pass * 100)}%. Read the explanations below, go back to the lesson, then try again. The questions you missed return in your review.`}</p>
-    <div class="row">${res.passed && res.nextLevel ? `<button class="btn primary" id="nextR">Start ${LABEL[res.nextLevel].toLowerCase()}</button>` : ''}${res.passed ? '' : '<button class="btn primary" id="again">Take it again now</button>'}<button class="btn" id="backR">Back to the rounds</button>
-    ${!res.passed ? `<a class="btn" href="/learn${n === s.currentDay ? '' : `?day=${n}`}">Open the lessons</a><a class="btn ghost" href="/admin?ask=${encodeURIComponent(`I failed the ${a.level} round of day ${n}. Explain the concepts behind the questions I got wrong and give me 2 practice exercises.`)}">Ask the Mentor to explain</a>` : ''}</div></div>
-    <div id="res" style="margin-top:var(--gap)"></div>`;
-  const list = box.querySelector('#res');
-  res.results.forEach((r, i) => {
-    const q = a.questions.find((x) => x.id === r.qid);
-    const el = document.createElement('div');
-    el.className = 'card q';
-    let detail = '';
-    if (q.type === 'code') {
-      detail = `<div class="small">${r.run.compile_error ? `<span style="color:var(--clay)">Error: ${esc(r.run.compile_error.split('\n').slice(-2).join(' '))}</span>` : `${r.run.passed} of ${r.run.total} tests passed`}</div>
-        ${r.run.tests.filter((t) => !t.ok).map((t) => `<div class="tiny" style="color:var(--clay)">${esc(t.name)}: ${esc(t.error || '')}</div>`).join('')}
-        <details><summary class="arr small">See a solution</summary><pre><code class="language-${q.lang}">${esc(r.solution)}</code></pre></details>`;
-    } else {
-      detail = `<div>Your answer: <b>${esc(Array.isArray(r.yourAnswer) ? r.yourAnswer.join(', ') : (r.yourAnswer ?? 'none'))}</b>${r.correct ? '' : `<br>Right answer: <b>${esc(Array.isArray(r.correctAnswer) ? r.correctAnswer.join(', ') : r.correctAnswer)}</b>`}</div>`;
-    }
-    el.innerHTML = `<div class="row between"><b>Question ${i + 1}</b>${markOf(r)}</div><div class="md prompt"></div>
-      <div class="verdict ${r.correct ? 'right' : 'wrong'}">${detail}<div class="md expl" style="margin-top:6px"></div></div>`;
-    setMd(el.querySelector('.prompt'), q.prompt_md);
-    setMd(el.querySelector('.expl'), r.explain_md || '');
-    list.appendChild(el);
-  });
-  highlight(box);
-  box.querySelector('#backR').onclick = () => load();
-  box.querySelector('#again')?.addEventListener('click', async () => { st = await api.get(`/api/assess/${n}`); startRound(a.level); });
-  const nx = box.querySelector('#nextR');
-  if (nx) nx.onclick = async () => { st = await api.get(`/api/assess/${n}`); startRound(res.nextLevel); };
+function showResults(a, res) {
+  res.results = res.results.map((r) => { const q = a.questions.find((x) => x.id === r.qid); return { ...r, type: q.type, lang: q.lang, prompt_md: q.prompt_md }; });
   st.eval = res.day;
-  window.scrollTo({ top: box.offsetTop - 72, behavior: 'smooth' });
+  answers(res, res.results, () => ({ good: res.passed, title: `${res.passed ? 'Passed' : 'Not yet'}, with ${Math.round(res.score * 100)}%`,
+    line: res.passed ? (res.nextLevel ? `${LABEL[res.nextLevel]} is open.` : 'That was the last round for today.') : `You needed ${Math.round(res.pass * 100)}%. Read the explanations below, go back to the lesson, then try again. The questions you missed return in your review.` }));
+  window.scrollTo({ top: document.getElementById('round').offsetTop - 72, behavior: 'smooth' });
 }
 
 async function renderWarmup() {
@@ -239,7 +278,7 @@ async function renderWarmup() {
       box.oninput = box.onkeydown = null; if (r.correct) right += 1;
       box.querySelectorAll('input, textarea').forEach((x) => { x.disabled = true; });
       const v = box.querySelector('.out-v');
-      v.innerHTML = `<div class="verdict ${r.correct ? 'right' : 'wrong'}"><b>${r.correct ? 'Right.' : 'Not quite.'}</b> ${!r.correct && r.correctAnswer ? `The answer is <b>${esc([r.correctAnswer].flat().join(', '))}</b>.` : ''} <span class="muted">${r.returns ? `It returns on ${fmtDate(r.returns)}.` : 'You know it now. It will not return.'}</span><div class="md expl"></div></div>`;
+      v.innerHTML = `<div class="verdict ${r.correct ? 'right' : 'wrong'}"><b>${r.correct ? 'Right.' : 'Not quite.'}</b> ${r.gap ? gapHtml(r.gap) : !r.correct && r.correctAnswer ? `The answer is ${typeof r.correctAnswer === 'string' && !q.options ? typedHtml(r.correctAnswer) : `<b>${esc([r.correctAnswer].flat().join(', '))}</b>`}.` : ''} <span class="muted">${r.returns ? `It returns on ${fmtDate(r.returns)}.` : 'You know it now. It will not return.'}</span><div class="md expl"></div></div>`;
       setMd(v.querySelector('.expl'), r.explain_md || '');
       go.closest('.row').innerHTML = `<button class="btn primary" id="nx">${i < questions.length - 1 ? 'Next question' : 'Finish the review'}</button>`;
       const nx = box.querySelector('#nx'); nx.onclick = () => { i += 1; ask(); }; nx.focus();
