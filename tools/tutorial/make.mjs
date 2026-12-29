@@ -103,6 +103,7 @@ const CHAPTERS = [
   ] },
   { title: 'The Mentor bar', sub: 'It runs the whole app', start: '/', beats: [
     { say: 'This bar is on every page, and it controls everything. Press Control K, and just say what you want.', act: async (t) => { await t.ring('.mb-bar', 'ctrl + k'); await sleep(1900); await t.clear(); await t.keys('k'); } },
+    { say: 'Write anything in the box, in your own words. Under it are ready made actions. Click one to run it as it is, or press plus, and add your own instructions first.', act: async (t) => { await sleep(2600); await t.click('[data-add="2"]'); await sleep(900); await t.type('.mb-in', 'I only have one hour tonight'); await sleep(1900); await t.click('.mb-task button'); await t.keys('a'); await t.press('Backspace'); } },
     { say: 'Ask how you are doing, and the answer is instant.', act: async (t) => { await t.type('.mb-in', 'am I on track?'); await t.press('Enter'); await sleep(900); } },
     { say: 'Tell it to take a day off. The plan moves, and you can undo it with one click.', act: async (t) => { await t.type('.mb-in', 'take tomorrow off'); await t.press('Enter'); await sleep(2600); } },
     { say: 'Say, open the plan, and you are there. Anything it does not know by heart goes to Claude, who can see the page you are on.', act: async (t) => { await sleep(1200); await t.type('.mb-in', 'open the plan'); await t.press('Enter'); await sleep(2600); } },
@@ -115,7 +116,7 @@ const CHAPTERS = [
   { title: 'Learn', sub: 'Read it, run it, write it down', start: '/learn', beats: [
     { say: 'Learn has about three short lessons a day. Each one starts with why it matters.', act: async (t) => { await t.ring('.lesson .why', 'why it matters'); await sleep(2600); await t.clear(); } },
     { say: 'The examples are alive. Press Run. Change the code, and run it again.', act: async (t) => { await t.scrollTo('.runbox'); await t.click('.runbox [data-run]'); await sleep(2200); } },
-    { say: 'Select anything you do not understand, and ask about exactly that.', act: async (t) => { await t.select('.lesson .body p:nth-of-type(2)'); await sleep(2600); } },
+    { say: 'Select anything you do not understand, and write your question about exactly that.', act: async (t) => { await t.select('.lesson .body p:nth-of-type(2)'); await sleep(700); await t.type('.mb-sel input', 'Why does this matter?'); await sleep(1500); await t.press('Escape'); } },
     { say: 'Keep notes in your own words. They save as you type. Then one button marks the lesson done, and takes you to the next.', act: async (t) => { await t.deselect(); await t.scrollTo('.lesson .notes'); await t.click('.lesson .notes summary'); await t.type('.lesson .notes textarea', 'venv = one private toolbox per project'); await sleep(500); await t.scrollTo('.lesson-end'); await t.click('.lesson-end .btn'); } },
   ] },
   { title: 'Focus', sub: 'One thing, no phone', start: '/learn', beats: [
