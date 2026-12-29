@@ -4,6 +4,7 @@
 // - copies only files git tracks (state/, node_modules etc. are never included)
 // - replaces local paths and the learner's name with placeholders
 // - leaves out day packs built from the learner's resume (they are regenerated from state/profile.md)
+// - leaves out curriculum/overrides (follow-ups written from the learner's own mistakes)
 // - leaves out curriculum/reference (solutions) unless --with-reference
 // - fails if any personal marker survives
 import fs from 'node:fs';
@@ -46,8 +47,9 @@ let copied = 0;
 for (const f of files) {
   if (f === 'README.md' || f === 'README.public.md') continue;
   if (f.startsWith('curriculum/days/_rejected/')) continue;
+  if (f.startsWith('curriculum/overrides/')) { skipped.push(f); continue; } // the learner's own follow-ups: what they got wrong
   if (!WITH_REF && f.startsWith('curriculum/reference/')) { skipped.push(f); continue; }
-  const day = f.match(/^curriculum\/(?:days\/day-|src\/day_|overrides\/day-)(\d\d)\./);
+  const day = f.match(/^curriculum\/(?:days\/day-|src\/day_)(\d\d)\./);
   if (day && personalDays.has(day[1])) { skipped.push(f); continue; }
   const src = path.join(ROOT, f);
   if (!fs.existsSync(src)) continue;
