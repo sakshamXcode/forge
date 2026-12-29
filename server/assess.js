@@ -48,8 +48,9 @@ export function status(n) {
   return { available: true, rounds };
 }
 
-/** Start (or resume) an attempt for a round. Re-opening returns the same pending questions. */
-export function start(n, level) {
+/** Start (or resume) an attempt for a round. Re-opening returns the same pending questions.
+ *  After a round that was not passed a short break is suggested; `now` is the learner's own choice to skip it. */
+export function start(n, level, { now = false } = {}) {
   const day = getDay(n);
   if (!day?.assessment) throw httpErr(404, 'No assessment for this day yet');
   if (!P.isUnlocked(n)) throw httpErr(403, `Day ${n} is locked - finish day ${P.currentDay()} first`);
@@ -60,10 +61,11 @@ export function start(n, level) {
   const rr = P.roundRec(n, level);
   if (rr.pending && !intact(round, rr.pending)) rr.pending = null; // the lesson pack was rewritten: this attempt cannot be shown or graded any more
   if (rr.pending) return present(round, rr.pending, rr);
-  if (rr.cooldownUntil && new Date(rr.cooldownUntil) > new Date()) {
+  if (!now && rr.cooldownUntil && new Date(rr.cooldownUntil) > new Date()) {
     const mins = Math.ceil((new Date(rr.cooldownUntil) - new Date()) / 60000);
-    throw httpErr(429, `This round opens again in ${mins} min. Read what you missed until then.`);
+    throw httpErr(429, `A break of ${mins} min is suggested. "Take it again now" skips it.`);
   }
+  rr.cooldownUntil = null;
   // new questions first, so a retry does not ask what was just explained; then the ones that were missed; then the rest
   const seen = new Map();
   for (const a of rr.attempts) for (const res of a.results || []) {

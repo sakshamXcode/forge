@@ -28,7 +28,7 @@ test('answers typed so far come back when the round is opened again', () => {
   assert.equal(A.draft(1, 'easy', 'someone-else', {}).ok, false, 'an old window cannot overwrite the open round');
 });
 
-test('a round that was not passed can be read again with the right answers, and says when it opens', async () => {
+test('a round that was not passed can be read again, suggests a break, and can be taken again at once', async () => {
   const a = A.start(1, 'easy');
   assert.throws(() => A.review(1, 'medium'), /not taken/);
   const r = await A.submit(1, 'easy', a.attemptId, {});
@@ -38,11 +38,16 @@ test('a round that was not passed can be read again with the right answers, and 
   assert.ok(last.results.every((x) => x.explain_md && (x.solution || x.correctAnswer !== undefined)));
   const round = A.status(1).rounds[0];
   assert.ok(new Date(round.opensAt) > new Date());
-  assert.throws(() => A.start(1, 'easy'), /./, 'it has to wait');
+  assert.throws(() => A.start(1, 'easy'), /Take it again now/, 'the break is suggested');
+  const again = A.start(1, 'easy', { now: true });
+  assert.notEqual(again.attemptId, a.attemptId);
+  assert.equal(again.attemptNo, a.attemptNo + 1);
+  assert.equal(A.status(1).rounds[0].opensAt, null, 'the break is over once you chose to go on');
 });
 
 test('a break rings but is not counted as study time; a session is', () => {
   const back = (min) => { const f = path.join(tmp, 'focus.json'); const j = JSON.parse(fs.readFileSync(f, 'utf8')); j.active.startedAt -= min * 60000; fs.writeFileSync(f, JSON.stringify(j)); };
+  C.patchConfig({ schedule: { dayStartHour: new Date().getHours() === 4 ? 5 : 4 } }); // "12 minutes ago" must not be yesterday, also just after 4 AM
   F.start({ minutes: 5, label: 'Break' });
   assert.equal(P.timerInfo().running, false);
   F.pause(); F.resume();

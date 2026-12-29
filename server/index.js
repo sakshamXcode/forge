@@ -219,7 +219,7 @@ route('POST', '/api/day/:n/mentor-review', ({ n }) => {
 });
 
 route('GET', '/api/assess/:n', ({ n }) => ({ ...A.status(Number(n)), eval: P.evaluate(Number(n)), current: P.currentDay() }));
-route('POST', '/api/assess/:n/:level/start', ({ n, level }) => A.start(Number(n), level));
+route('POST', '/api/assess/:n/:level/start', ({ n, level }, b) => A.start(Number(n), level, { now: b?.now === true }));
 route('POST', '/api/assess/:n/:level/draft', ({ n, level }, b) => A.draft(Number(n), level, String(b.attemptId), b.answers));
 route('GET', '/api/assess/:n/:level/last', ({ n, level }) => A.review(Number(n), level));
 route('POST', '/api/assess/:n/:level/submit', async ({ n, level }, b) => A.submit(Number(n), level, b.attemptId, b.answers || {}));

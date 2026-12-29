@@ -48,14 +48,13 @@ function render(active = null) {
   const stepper = document.createElement('div');
   stepper.className = 'stepper';
   stepper.innerHTML = st.rounds.map((r) => {
-    const cd = r.cooldownMs > 0 ? Math.ceil(r.cooldownMs / 60000) : 0;
     const cls = r.passed ? 'passed' : !r.unlocked ? 'locked' : 'open';
     return `<div class="gate ${cls}">
       <h3><span>${LABEL[r.level]}</span>${r.passed ? '<span class="ico pass">\u2713</span>' : !r.unlocked ? '<i class="ic ic-lock"></i>' : ''}</h3>
       <div class="muted">${DESC[r.level]}</div>
       <div class="small muted">${count(r.ask, 'question')}, ${Math.round(r.pass * 100)}% to pass</div>
       <div class="small muted">${r.passed ? `Passed with ${Math.round((r.best || r.pass) * 100)}%${r.attempts === 1 ? ' on the first try' : `, ${count(r.attempts, 'try', 'tries')}`}` : r.attempts ? `${count(r.attempts, 'try', 'tries')} so far, best ${Math.round((r.best || 0) * 100)}%` : ''}</div>
-      ${r.unlocked && !r.passed && active !== r.level ? `<div class="go"><button class="btn primary" data-start="${r.level}" ${cd ? `disabled data-at="${r.opensAt}"` : ''}>${cd ? `Opens in ${cd} min` : r.inProgress ? 'Go on' : r.attempts ? 'Try again' : 'Start'}</button>${r.attempts && !r.inProgress ? `<button class="btn" data-back="${r.level}">See what I missed</button>` : ''}</div>` : r.passed && active !== r.level ? `<div class="go"><button class="btn sm" data-back="${r.level}">Read my answers</button></div>` : ''}
+      ${r.unlocked && !r.passed && active !== r.level ? `<div class="go"><button class="btn primary" data-start="${r.level}">${r.inProgress ? 'Go on' : r.attempts ? 'Take it again now' : 'Start'}</button>${r.attempts && !r.inProgress ? `<button class="btn" data-back="${r.level}">See what I missed</button>` : ''}</div>${rest(r.inProgress ? null : r.opensAt)}` : r.passed && active !== r.level ? `<div class="go"><button class="btn sm" data-back="${r.level}">Read my answers</button></div>` : ''}
     </div>`;
   }).join('');
   if (!active) app.appendChild(stepper);
@@ -76,9 +75,13 @@ function render(active = null) {
   if (!active) renderWarmup();
 }
 
+/** A break is only a suggestion: the round can be taken again at any moment. The line counts down and goes when the time is over. */
+const restText = (iso) => { const ms = new Date(iso) - Date.now(); return ms > 0 ? `A short break helps: ${ms < 60000 ? `${Math.ceil(ms / 1000)} s` : `${Math.ceil(ms / 60000)} min`} left, if you like.` : ''; };
+const rest = (iso) => (iso && restText(iso) ? `<div class="small muted" data-rest="${iso}">${restText(iso)}</div>` : '');
+
 async function startRound(level) {
   try {
-    const a = await api.post(`/api/assess/${n}/${level}/start`);
+    const a = await api.post(`/api/assess/${n}/${level}/start`, { now: true });
     render(level);
     renderRound(a);
   } catch (e) { toast(e.message, 'err'); load(); }
@@ -98,7 +101,7 @@ async function lookBack(level) {
     <div class="verdict ${x.correct ? 'right' : 'wrong'}">${x.type === 'code' ? `<details open><summary class="arr">A solution</summary><pre><code class="language-${x.lang}">${esc(x.solution || '')}</code></pre></details>` : `<div>Right answer: <b>${esc([x.correctAnswer].flat().join(', '))}</b></div>`}<div class="md expl" style="margin-top:6px"></div></div></div>`).join('');
   box.innerHTML = `<div class="card ${wrong.length ? 'warn' : 'good'}"><h2>${wrong.length ? `What you missed in ${LABEL[level].toLowerCase()}` : `${LABEL[level]}: all right`}</h2>
     <p style="margin:6px 0 16px">Your last try gave ${Math.round(r.score * 100)}%. ${rec.passed ? '' : 'A retry can repeat questions, so read the explanations first.'}</p>
-    <div class="row">${rec.passed ? '' : `<button class="btn primary" id="again" ${rec.cooldownMs > 0 ? `disabled data-at="${rec.opensAt}"` : ''}>${rec.cooldownMs > 0 ? `Opens in ${Math.ceil(rec.cooldownMs / 60000)} min` : 'Try again'}</button>`}<a class="btn" href="/learn${n === s.currentDay ? '' : `?day=${n}`}">Open the lessons</a><button class="btn" id="backR">Back to the rounds</button></div></div><div id="res" style="margin-top:var(--gap)">${show(wrong.length ? wrong : r.results)}</div>`;
+    <div class="row">${rec.passed ? '' : `<button class="btn primary" id="again">Take it again now</button>`}<a class="btn" href="/learn${n === s.currentDay ? '' : `?day=${n}`}">Open the lessons</a><button class="btn" id="backR">Back to the rounds</button></div></div><div id="res" style="margin-top:var(--gap)">${show(wrong.length ? wrong : r.results)}</div>`;
   box.querySelectorAll('.q').forEach((el) => { const x = r.results[el.dataset.i]; setMd(el.querySelector('.prompt'), x.prompt_md); setMd(el.querySelector('.expl'), x.explain_md || ''); });
   highlight(box); scrollTo(0, 0);
   box.querySelector('#backR').onclick = () => { history.replaceState(null, '', n === s.currentDay ? '/assess' : `/assess?day=${n}`); load(); };
@@ -106,13 +109,7 @@ async function lookBack(level) {
 }
 const markOf = (r) => { const say = r.correct ? 'Right' : r.score > 0 ? `${Math.round(r.score * 100)}% right` : 'Wrong'; return `<span class="mk ${r.correct ? 'ok' : r.score > 0 ? 'part' : 'bad'}" title="${say}" aria-label="${say}">${r.correct ? '\u2713' : r.score > 0 ? '\u00bd' : '\u2715'}</span>`; };
 
-// a round that has to wait counts down on its own button, and the button opens when the time has come
-every(() => {
-  document.querySelectorAll('#app [data-at]').forEach((b) => {
-    const ms = new Date(b.dataset.at) - Date.now();
-    if (ms > 0) { const m = Math.ceil(ms / 60000); const t = ms < 60000 ? `Opens in ${Math.ceil(ms / 1000)} s` : `Opens in ${m} min`; if (b.textContent !== t) b.textContent = t; } else { b.disabled = false; delete b.dataset.at; b.textContent = 'Try again'; }
-  });
-}, 1000);
+every(() => { document.querySelectorAll('#app [data-rest]').forEach((el) => { const t = restText(el.dataset.rest); if (!t) el.remove(); else if (el.textContent !== t) el.textContent = t; }); }, 1000);
 
 function renderRound(a) {
   const box = document.getElementById('round');
@@ -184,7 +181,7 @@ function showResults(a, res, answers) {
   const pct = Math.round(res.score * 100);
   box.innerHTML = `<div class="card ${res.passed ? 'good' : 'warn'}"><h2>${res.passed ? 'Passed' : 'Not yet'}, with ${pct}%</h2>
     <p style="margin:6px 0 16px">${res.passed ? (res.nextLevel ? `${LABEL[res.nextLevel]} is open.` : 'That was the last round for today.') : `You needed ${Math.round(res.pass * 100)}%. Read the explanations below, go back to the lesson, then try again. The questions you missed return in your review.`}</p>
-    <div class="row">${res.passed && res.nextLevel ? `<button class="btn primary" id="nextR">Start ${LABEL[res.nextLevel].toLowerCase()}</button>` : ''}<button class="btn" id="backR">Back to the rounds</button>
+    <div class="row">${res.passed && res.nextLevel ? `<button class="btn primary" id="nextR">Start ${LABEL[res.nextLevel].toLowerCase()}</button>` : ''}${res.passed ? '' : '<button class="btn primary" id="again">Take it again now</button>'}<button class="btn" id="backR">Back to the rounds</button>
     ${!res.passed ? `<a class="btn" href="/learn${n === s.currentDay ? '' : `?day=${n}`}">Open the lessons</a><a class="btn ghost" href="/admin?ask=${encodeURIComponent(`I failed the ${a.level} round of day ${n}. Explain the concepts behind the questions I got wrong and give me 2 practice exercises.`)}">Ask the Mentor to explain</a>` : ''}</div></div>
     <div id="res" style="margin-top:var(--gap)"></div>`;
   const list = box.querySelector('#res');
@@ -208,6 +205,7 @@ function showResults(a, res, answers) {
   });
   highlight(box);
   box.querySelector('#backR').onclick = () => load();
+  box.querySelector('#again')?.addEventListener('click', async () => { st = await api.get(`/api/assess/${n}`); startRound(a.level); });
   const nx = box.querySelector('#nextR');
   if (nx) nx.onclick = async () => { st = await api.get(`/api/assess/${n}`); startRound(res.nextLevel); };
   st.eval = res.day;

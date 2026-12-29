@@ -146,7 +146,7 @@ export function instant(raw, vm, api = {}) {
   if (/^(?:(?:start|take|begin|do|retry|try) (?:the |my )?(?:next |easy |medium |hard )?(?:round(?: \d)?|quiz|test|assessment|exam)(?: again)?|retry)$/.test(t)) {
     const r = roundsOf(vm.currentDay).rounds.find((x) => !x.passed);
     if (!r) return { reply: 'You passed all three rounds of this day.', ui: [] };
-    if (r.opensAt) return { reply: `Round ${['easy', 'medium', 'hard'].indexOf(r.level) + 1} opens again at **${new Date(r.opensAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}**. Read what you missed until then.`, ui: [], links: [{ label: 'See what I missed', to: `/assess?missed=${r.level}` }] };
+    if (r.opensAt) return { ...open('/assess?start=1', `Here\u2019s round ${['easy', 'medium', 'hard'].indexOf(r.level) + 1} again, right now.`), links: [{ label: 'See what I missed first', to: `/assess?missed=${r.level}` }] };
     return open('/assess?start=1', 'Here\u2019s your next round. Good luck.');
   }
   if (/^(?:commit and push|commit & push|push|push (?:my )?(?:code|work|changes|to github)|sync|save my work)$/.test(t)) return { reply: 'Committing and pushing your project\u2026', ui: [], run: 'sync' };

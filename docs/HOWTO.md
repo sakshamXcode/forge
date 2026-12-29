@@ -77,8 +77,8 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - Questions are multiple choice, predict-the-output, fill-in and small coding tasks that run in a sandbox. Keys **1** to **6** pick an answer,
   **Enter** goes to the next question; only the button hands the round in.
 - **Your answers are kept as you give them.** Leave the page, close Forge or lose power: the round opens again where you stopped.
-- A round you did not pass opens again after ten minutes; the button counts down. **See what I missed** shows the right answers with
-  explanations. A retry prefers questions you have not seen, but it can repeat some, so read the explanations first.
+- A round you did not pass can be taken again whenever you like: **Take it again now**. A ten-minute break is only a suggestion, with a small
+  countdown. **See what I missed** shows the right answers with explanations. A retry prefers questions you have not seen, but it can repeat some, so read the explanations first.
 - **Review** brings back questions you missed after 1, 3, 7 and 14 days, one at a time. It is not graded.
 - Passing all three rounds plus the build checks qualifies you for the next day.
 
