@@ -12,6 +12,7 @@ async function call(method, url, body, signal) {
   });
   let data = null;
   try { data = await r.json(); } catch { data = null; }
+  if (r.status === 423) { await (await import('/door.js')).door(); return call(method, url, body, signal); } // the day changed while this window was open: the Mentor asks first, then it goes on
   if (!r.ok) {
     const e = new Error(data?.error || `HTTP ${r.status}`);
     e.status = r.status;

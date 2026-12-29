@@ -330,7 +330,7 @@ function archiveProgress(prevDir) {
   const dest = statePath('archive', `${new Date().toISOString().replace(/[:.]/g, '-')}-${slugify(prevDir)}`);
   fs.mkdirSync(dest, { recursive: true });
   // the previous saves and the daily backups go along: a damaged file must never bring the old programme back
-  for (const f of ['progress.json', 'scheduler.json', 'progress.json.bak', 'scheduler.json.bak', 'backups']) if (fs.existsSync(statePath(f))) fs.renameSync(statePath(f), path.join(dest, f));
+  for (const f of ['progress.json', 'scheduler.json', 'progress.json.bak', 'scheduler.json.bak', 'revision.json', 'revision.json.bak', 'backups']) if (fs.existsSync(statePath(f))) fs.renameSync(statePath(f), path.join(dest, f));
   P.reload();
   log('setup', `previous programme progress archived to ${dest}`);
 }

@@ -1,5 +1,5 @@
 // node tools/check_ui.mjs <output folder> [scenario ...] - opens a throwaway copy of Forge in headless Edge/Chrome, walks the UI,
-// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn dark router
+// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn dark router door
 import fs from 'node:fs';
 import { tmpDir } from '../tests/tmp.mjs';
 import os from 'node:os';
@@ -16,7 +16,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const EXE = process.env.BROWSER_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => fs.existsSync(p));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const state = tmpDir('forge-ui-state-');
-const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups', 'fuel.json', 'focus.json']);
+const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups', 'fuel.json', 'focus.json', 'revision.json']);
 for (const f of fs.readdirSync(path.join(ROOT, 'state'))) if (!SKIP.has(f)) fs.cpSync(path.join(ROOT, 'state', f), path.join(state, f), { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });
 if (want.includes('progress')) { // same sample history the tutorial uses
@@ -24,6 +24,17 @@ if (want.includes('progress')) { // same sample history the tutorial uses
   new Function('fs', 'path', 'ROOT', `${src}; return demoHistory;`)(fs, path, ROOT)(state);
 }
 
+const door = want.includes('door'); // the Mentor's questions before Forge opens: only that scenario meets them
+{
+  const at = (f) => path.join(state, f); const read = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8')); const cfg = read('config.json');
+  fs.writeFileSync(at('config.json'), JSON.stringify({ ...cfg, revision: { everyDays: door ? 1 : 0 } }));
+  if (door) {
+    const old = new Date(Date.now() - 5 * 86400000).toISOString(); const p = read('progress.json');
+    const day = (p.days[1] ||= { lessons: {}, steps: {}, checks: {}, manual: {}, waived: {}, mentor: null, rounds: {} });
+    for (const l of ['easy', 'medium', 'hard']) day.rounds[l] = { attempts: [], best: 1, ...day.rounds[l], passed: true, passedAt: old };
+    fs.writeFileSync(at('progress.json'), JSON.stringify({ ...p, activity: {}, srs: [{ qid: 'd01-e1', day: 1, level: 'easy', box: 1, due: old.slice(0, 10) }] }));
+  }
+}
 const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, windowsHide: true, stdio: 'ignore', env: { ...process.env, FORGE_STATE_DIR: state, FORGE_PORT: String(PORT), FORGE_NO_SCHEDULER: '1', FORGE_NO_CONTENTGEN: '1', FORGE_SUPERVISED: '' } });
 const errors = [];
 const browser = await puppeteer.launch({ executablePath: EXE, headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--enable-gpu', '--use-angle=d3d11'], defaultViewport: { width: 1440, height: 900 } });
@@ -144,6 +155,33 @@ const S = {
     // F5 on a deep link, and the window still works afterwards
     await go('/plan?day=41'); await is('/plan', 'deep link'); await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => /Day 41/.test(document.querySelector('#card')?.innerText), { timeout: 6000 }).catch(() => bad('F5 on /plan?day=41 lost the day'));
     await p.evaluate(() => { window.whole = 1; }); await nav('/learn'); await is('/learn', 'after F5'); await shot(p, 'router-3-learn');
+  },
+  // The door: nothing works until the questions are right. Wrong first, to see the explanation; then the answers from the lesson pack.
+  async door() {
+    const p = await tab({ theme: process.env.THEME || 'light' }); const bad = (m) => errors.push(`door: ${m}`);
+    const pack = JSON.parse(fs.readFileSync(path.join(ROOT, 'curriculum', 'days', 'day-01.json'), 'utf8')).assessment.rounds.flatMap((r) => r.questions);
+    await open(p, '/learn', 1500); await shot(p, 'door-1');
+    if (!(await p.$('.door'))) { bad('it is not there'); return; }
+    if (await p.$('main .lesson')) bad('the lesson is on the page already');
+    await p.keyboard.down('Control'); await p.keyboard.press('k'); await p.keyboard.up('Control'); if (await p.$('.mb.open')) bad('Ctrl K opened the Mentor bar');
+    const refused = await p.evaluate(() => fetch('/api/day/1').then((r) => r.status)); if (refused !== 423) bad(`the server answered ${refused}`);
+    errors.splice(0, errors.length, ...errors.filter((e) => !e.startsWith('423 '))); // asked for above
+    let wrong = false;
+    for (let i = 0; i < 9 && (await p.$('.door .prompt')); i++) {
+      const shown = await p.evaluate(() => ({ name: document.querySelector('.door [name^=q_]').name.slice(2), options: [...document.querySelectorAll('.door .opt span')].map((x) => x.textContent) })); const q = pack.find((x) => x.id === shown.name);
+      const plain = (t) => t.replace(/[`*]/g, ''); const rights = q.type === 'mcq' ? [q.options[q.answer]] : q.type === 'multi' ? q.answers.map((k) => q.options[k]) : [];
+      const keys = shown.options.map((o, k) => [String(k + 1), rights.some((r) => plain(r).trim() === o.trim())]);
+      if (q.options) { const pick = keys.filter(([, r]) => (wrong ? r : !r)); for (const [k] of wrong ? pick : pick.slice(0, 1)) await p.keyboard.press(k); await p.keyboard.press('Enter'); } else {
+        await p.type('.door textarea, .door input', wrong ? q.answers[0] : 'no idea'); await p.keyboard.down('Control'); await p.keyboard.press('Enter'); await p.keyboard.up('Control');
+      }
+      await p.waitForSelector('.door .verdict', { timeout: 5000 }).catch(() => bad(`no answer to ${q.id}`)); await sleep(500);
+      if ((await p.$('.door .verdict.right') !== null) !== wrong) bad(`${q.id} was judged the other way round`);
+      if (i < 2) await shot(p, `door-${2 + i}-${wrong ? 'right' : 'wrong'}`);
+      wrong = true; await p.keyboard.press('Enter'); await sleep(600);
+    }
+    await shot(p, 'door-4-in'); await p.keyboard.press('Enter'); await sleep(620); await shot(p, 'door-5-opens'); await sleep(1700); await shot(p, 'door-6-inside');
+    if (await p.$('.door')) bad('it did not open'); if (!(await p.$('main .lesson'))) bad('the lesson did not appear');
+    if (await p.evaluate(() => [...document.body.children].some((x) => x.inert))) bad('the page is still blocked');
   },
   // The Mentor bar takes your own words: a question, or instructions for any ready-made action. Nothing reaches Claude here.
   async ask() {

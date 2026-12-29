@@ -217,7 +217,7 @@ export async function tryCode(qid, code) {
 
 // ---------- warm-up (spaced repetition, not gated) ----------
 /** Reviews that are due and whose question still exists. */
-const dueNow = () => P.srsDue(Infinity).map((s) => ({ s, f: findQuestion(s.qid) })).filter((x) => x.f);
+export const dueNow = () => P.srsDue(Infinity).map((s) => ({ s, f: findQuestion(s.qid) })).filter((x) => x.f);
 export const warmupDue = () => dueNow().length;
 export function warmup() {
   return dueNow().slice(0, loadConfig().assess.warmupSize).map(({ s, f }) => ({ ...publicQuestion(f.q), fromDay: s.day, box: s.box }));

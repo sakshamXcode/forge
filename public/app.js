@@ -185,10 +185,11 @@ export function page(id) {
 async function renderNav(active, p) {
   buildShell(active);
   try {
-    const s = await p.hold(p.state || api.get('/api/state')); // the router asked for it at the click
+    let s = await p.hold(p.state || api.get('/api/state')); // the router asked for it at the click
     outdated(s);
     if (!s.setupComplete && location.pathname !== '/setup') { location.href = '/setup'; return new Promise(() => {}); }
     if (s.program?.trackLabels) Object.assign(TRACK_LABEL, Object.fromEntries(Object.entries(s.program.trackLabels).map(([k, v]) => [k, String(v).toUpperCase()])));
+    if (s.revision?.locked) { await p.hold(import('/door.js').then((m) => m.door(s))); s = await p.hold(api.get('/api/state')); } // the Mentor asks first
     shellState = s;
     try { sessionStorage.setItem(CACHE, JSON.stringify(s)); } catch { /* storage full or private */ }
     paintTop(s);

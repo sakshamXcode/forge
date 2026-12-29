@@ -13,7 +13,8 @@
 <body>
 <main id="app"></main>
 <script type="module">
-import { page, setMd, esc, toast, daySelector, qs, md, highlight, pageHead, count, fmtDate, TRACK_LABEL } from '/app.js';
+import { page, setMd, esc, toast, daySelector, qs, highlight, pageHead, count, fmtDate, TRACK_LABEL } from '/app.js';
+import { qInput, inlineMd, valueOf, isEmpty } from '/question.js';
 
 const { api, renderNav, onPage, onLeave, every } = page();
 const s = await renderNav('/assess');
@@ -83,26 +84,6 @@ async function startRound(level) {
   } catch (e) { toast(e.message, 'err'); load(); }
 }
 
-function qInput(q, i) {
-  const name = `q_${q.id}`;
-  if (q.type === 'mcq') return q.options.map((o, k) => `<label class="opt"><input type="radio" name="${name}" value="${k}"><span class="md inl">${esc(o)}</span></label>`).join('');
-  if (q.type === 'multi') return `<div class="small muted">Choose ${q.select}</div>` + q.options.map((o, k) => `<label class="opt"><input type="checkbox" name="${name}" value="${k}"><span class="md inl">${esc(o)}</span></label>`).join('');
-  if (q.type === 'output') return `<textarea class="mono" name="${name}" rows="3" placeholder="Type the exact output"></textarea>`;
-  if (q.type === 'fill') return `<input name="${name}" placeholder="Your answer" autocomplete="off">`;
-  if (q.type === 'code') return `<div class="small muted" style="margin:6px 0">${q.lang === 'python' ? 'Python' : 'JavaScript'}. It is tested for: ${q.tests.map((t) => esc(t.name)).join(', ')}</div>
-    <textarea class="code-ed" name="${name}" spellcheck="false">${esc(q.starter || '')}</textarea>
-    <details style="margin-top:6px"><summary class="arr small">See the tests</summary><pre class="out">${esc(q.tests.map((t) => `# ${t.name}\n${t.code}`).join('\n\n'))}</pre></details>
-    <div class="row" style="margin-top:8px"><button class="btn" type="button" data-run="${q.id}">Run the tests</button><span class="small" id="run_${q.id}"></span></div>`;
-  return '';
-}
-
-const valueOf = (root, q) => {
-  const all = [...root.querySelectorAll(`[name="q_${q.id}"]`)];
-  if (q.type === 'mcq') { const c = all.find((x) => x.checked); return c ? Number(c.value) : null; }
-  if (q.type === 'multi') return all.filter((x) => x.checked).map((x) => Number(x.value));
-  return all[0].value;
-};
-const isEmpty = (q, v) => v == null || (Array.isArray(v) ? !v.length : v === '' || (typeof v === 'string' && !v.trim())) || (q.type === 'code' && v === (q.starter || ''));
 function restore(root, q, v) {
   const all = [...root.querySelectorAll(`[name="q_${q.id}"]`)];
   if (q.type === 'mcq' || q.type === 'multi') { const on = [v].flat().map(String); all.forEach((x) => { x.checked = on.includes(x.value); }); } else all[0].value = v;
@@ -142,7 +123,7 @@ function renderRound(a) {
   a.questions.forEach((q) => {
     const el = box.querySelector(`[data-q="${q.id}"]`);
     setMd(el.querySelector('.prompt'), q.prompt_md);
-    el.querySelectorAll('.md.inl').forEach((x) => { x.innerHTML = md(x.textContent).replace(/^<p>|<\/p>\s*$/g, ''); });
+    inlineMd(el);
   });
   highlight(box);
   box.querySelectorAll('.code-ed').forEach((ta) => {
@@ -250,7 +231,7 @@ async function renderWarmup() {
     box.innerHTML = `<div class="row between"><h3>Review <em>${questions.length === 1 ? 'one question' : `question ${i + 1} of ${questions.length}`} you missed on day ${q.fromDay}</em></h3><span class="track">${topic(q.topic)}</span></div>
       <div class="q"><div class="md prompt"></div>${qInput(q)}<div class="row" style="margin-top:14px"><button class="btn primary" id="wu" disabled>Check my answer</button><span class="muted small">Not graded. Getting it right moves it further away.</span></div><div class="out-v"></div></div>`;
     setMd(box.querySelector('.prompt'), q.prompt_md);
-    box.querySelectorAll('.md.inl').forEach((x) => { x.innerHTML = md(x.textContent).replace(/^<p>|<\/p>\s*$/g, ''); });
+    inlineMd(box);
     const go = box.querySelector('#wu'); const value = () => valueOf(box, q);
     box.oninput = () => { go.disabled = isEmpty(q, value()); };
     box.onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('input') && !go.disabled) { e.preventDefault(); go.click(); } };

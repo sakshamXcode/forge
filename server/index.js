@@ -7,6 +7,7 @@ import { roadmap, getDay, hasDayFile, totalDays } from './curriculum.js';
 import * as P from './progress.js';
 import * as S from './schedule.js';
 import * as A from './assess.js';
+import * as REV from './revision.js';
 import { tonight } from './tonight.js';
 import * as B from './build.js';
 import * as J from './jobs.js';
@@ -141,6 +142,7 @@ function stateVM() {
     mentor: mentor.status(),
     schedule: cfg.schedule,
     warmupDue: reviews,
+    revision: { locked: REV.locked() },
     focus: FOCUS.status(),
     fuel: KIT.fuelState(),
     scenes: KIT.scenes(),
@@ -225,6 +227,9 @@ route('POST', '/api/assess/try', async (_, b) => A.tryCode(String(b.qid), String
 route('GET', '/api/warmup', () => ({ questions: A.warmup() }));
 route('POST', '/api/warmup', async (_, b) => A.warmupAnswer(String(b.qid), b.answer));
 
+route('GET', '/api/revision', () => REV.view());
+route('POST', '/api/revision', async (_, b) => REV.answer(b.qid, b.answer));
+
 route('POST', '/api/timer', (_, b) => { const t = P.timer(b.action === 'start' ? 'start' : 'stop'); FOCUS.watch(); return t; });
 
 route('GET', '/api/git', async () => B.repoStatus());
@@ -237,7 +242,7 @@ route('POST', '/api/git/sync', async (_, b) => {
 
 route('GET', '/api/config', () => publicConfig());
 route('POST', '/api/config', (_, b) => {
-  const allowed = ['schedule', 'notify', 'assess', 'mentor', 'user', 'github', 'repo', 'contentgen'];
+  const allowed = ['schedule', 'notify', 'assess', 'revision', 'mentor', 'user', 'github', 'repo', 'contentgen'];
   const patch = Object.fromEntries(Object.entries(b || {}).filter(([k]) => allowed.includes(k)));
   if (patch.repo !== undefined && (typeof patch.repo !== 'string' || !fs.existsSync(patch.repo))) throw Object.assign(new Error('repo folder does not exist'), { status: 400 });
   if (patch.notify?.telegram) delete patch.notify.telegram.token; // tokens only via /api/telegram/connect
@@ -431,6 +436,7 @@ mentor.on('event', (ev) => {
 });
 
 const sseClients = new Set();
+const AT_THE_DOOR = new Set(['/api/state', '/api/health', '/api/revision', '/api/fuel']); // what an open window may ask while the door is shut
 /** Send an event to every open Forge window, or only to window `to` when it is connected. Returns how many got it. */
 function broadcast(ev, to = null) {
   const data = `data: ${JSON.stringify(ev)}\n\n`;
@@ -468,6 +474,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (pathname.startsWith('/api/')) {
+      // until the Mentor's questions are answered a Forge window gets nothing else; scripts and the Mentor itself (no sec-fetch-site) still work
+      if (site && !AT_THE_DOOR.has(pathname) && REV.locked()) return send(res, 423, { error: 'Answer the Mentor\u2019s questions first' });
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = pathname.match(r.re);

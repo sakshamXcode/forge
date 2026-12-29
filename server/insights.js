@@ -1,6 +1,7 @@
 // What the learner's own record says: focused time, strength by topic, what is coming back for review, and every note.
 import * as P from './progress.js';
 import * as F from './focus.js';
+import * as REV from './revision.js';
 import { getDay } from './curriculum.js';
 import { findQuestion } from './assess.js';
 import { statePath } from './config.js';
@@ -55,7 +56,7 @@ export function insights() {
   const sessions = F.status();
   return {
     totals: { days: P.completedCount(), lessons: lessonsDone, answered, roundsPassed, firstTry, focusMinutes: Math.round((Object.values(p.focus).reduce((a, b) => a + b, 0) + (running.running ? Date.now() - running.since : 0)) / 60000), notes: notes.length },
-    focus, sessions: sessions.recent.slice(0, 8), review, missed: recentMissed, notes,
+    focus, sessions: sessions.recent.slice(0, 8), review, door: REV.recent(), missed: recentMissed, notes,
     topics: [...topics.values()].map((t) => ({ ...t, percent: Math.round((100 * t.score) / t.asked) })).sort((a, b) => a.percent - b.percent || b.asked - a.asked),
   };
 }
