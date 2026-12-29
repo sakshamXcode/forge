@@ -24,10 +24,10 @@ if (want.includes('progress')) { // same sample history the tutorial uses
   new Function('fs', 'path', 'ROOT', `${src}; return demoHistory;`)(fs, path, ROOT)(state);
 }
 
-const door = want.includes('door'); // the Mentor's questions before Forge opens: only that scenario meets them
+const door = !want.length || want.includes('door'); // the Mentor's questions before Forge opens: only that scenario switches them on
 {
   const at = (f) => path.join(state, f); const read = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8')); const cfg = read('config.json');
-  fs.writeFileSync(at('config.json'), JSON.stringify({ ...cfg, revision: { everyDays: door ? 1 : 0 } }));
+  fs.writeFileSync(at('config.json'), JSON.stringify({ ...cfg, revision: { everyDays: 0 } }));
   if (door) {
     const old = new Date(Date.now() - 5 * 86400000).toISOString(); const p = read('progress.json');
     const day = (p.days[1] ||= { lessons: {}, steps: {}, checks: {}, manual: {}, waived: {}, mentor: null, rounds: {} });
@@ -159,6 +159,7 @@ const S = {
   // The door: nothing works until the questions are right. Wrong first, to see the explanation; then the answers from the lesson pack.
   async door() {
     const p = await tab({ theme: process.env.THEME || 'light' }); const bad = (m) => errors.push(`door: ${m}`);
+    const ask = (everyDays) => fetch(`${BASE}/api/config`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: JSON.stringify({ revision: { everyDays } }) }); await ask(1);
     const pack = JSON.parse(fs.readFileSync(path.join(ROOT, 'curriculum', 'days', 'day-01.json'), 'utf8')).assessment.rounds.flatMap((r) => r.questions);
     await open(p, '/learn', 1500); await shot(p, 'door-1');
     if (!(await p.$('.door'))) { bad('it is not there'); return; }
@@ -182,6 +183,7 @@ const S = {
     await shot(p, 'door-4-in'); await p.keyboard.press('Enter'); await sleep(620); await shot(p, 'door-5-opens'); await sleep(1700); await shot(p, 'door-6-inside');
     if (await p.$('.door')) bad('it did not open'); if (!(await p.$('main .lesson'))) bad('the lesson did not appear');
     if (await p.evaluate(() => [...document.body.children].some((x) => x.inert))) bad('the page is still blocked');
+    await ask(0);
   },
   // The Mentor bar takes your own words: a question, or instructions for any ready-made action. Nothing reaches Claude here.
   async ask() {
@@ -219,8 +221,8 @@ try {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* starting */ } await sleep(250); }
   for (const f of ['/api/state', '/api/plan', '/app.css', '/img/marble.webp']) await fetch(BASE + f).then((r) => r.arrayBuffer()).catch(() => {}); // warm up before timing anything
   const names = want.length ? want : Object.keys(S).filter((n) => !['mentor', 'progress'].includes(n));
-  const serial = names.filter((n) => n === 'fuel'); // fuel flips the shared auto-play setting, so it runs alone
-  await Promise.all(names.filter((n) => n !== 'fuel').map((n) => S[n]().catch((e) => errors.push(`${n}: ${e.message.split('\n')[0]}`))));
+  const ALONE = ['fuel', 'door']; const serial = names.filter((n) => ALONE.includes(n)); // they change a setting every window sees
+  await Promise.all(names.filter((n) => !ALONE.includes(n)).map((n) => S[n]().catch((e) => errors.push(`${n}: ${e.message.split('\n')[0]}`))));
   for (const n of serial) await S[n]().catch((e) => errors.push(`${n}: ${e.message.split('\n')[0]}`));
 } finally { await browser.close(); server.kill(); await sleep(300); fs.rmSync(state, { recursive: true, force: true }); }
 console.log(errors.length ? `PROBLEMS\n${[...new Set(errors)].join('\n')}` : 'no errors', `\nscreenshots in ${OUT}`);
