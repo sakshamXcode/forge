@@ -1,4 +1,4 @@
-// The Mentor at the door: once a study day, before Forge opens, a few questions from the last lectures. A question that was
+// The Mentor at the door: once a study day, before Forge opens, a few questions from the lectures so far. A question that was
 // answered wrong comes back until it is right, so there is always a way in. Works without Claude: a used-up limit must not lock anybody out.
 import crypto from 'node:crypto';
 import { loadConfig, statePath } from './config.js';
@@ -24,23 +24,36 @@ function passed(today) {
     .filter(([, r]) => r.passed && r.passedAt).map(([level, r]) => ({ day: Number(n), level, date: programDate(new Date(r.passedAt)) })))
     .filter((r) => r.date < today).sort((a, b) => b.day - a.day);
 }
-/** Questions of the last few of those days, as {day, level, q}. */
+/** The questions of those rounds as {day, level, date, q}: of every finished day, or only of the last few. */
 function pool(rounds, lastDays) {
-  const days = [...new Set(rounds.map((r) => r.day))].slice(0, lastDays);
-  return rounds.filter((r) => days.includes(r.day)).flatMap((r) => (getDay(r.day)?.assessment?.rounds.find((x) => x.level === r.level)?.questions || []).map((q) => ({ day: r.day, level: r.level, q }))).filter(quick);
+  const days = [...new Set(rounds.map((r) => r.day))].slice(0, lastDays || undefined);
+  return rounds.filter((r) => days.includes(r.day)).flatMap((r) => (getDay(r.day)?.assessment?.rounds.find((x) => x.level === r.level)?.questions || []).map((q) => ({ ...r, q }))).filter(quick);
 }
-/** What to ask: missed questions whose time has come, but always one from the lectures themselves; then what was not asked for longest, day by day. */
+const lecture = (x) => `${x.day} ${x.q.topic}`; // a day teaches several: Python, React, the stack
+/**
+ * What to ask: first missed questions whose time has come, at most half of all. The rest goes through every lecture so far, one question each:
+ * in turn the lecture that was not seen for longest and the newest one that was never asked, so old days keep coming back and new ones need not wait.
+ */
 function choose(rounds, cfg, asked) {
-  const all = pool(rounds, cfg.lastDays);
-  const near = new Set(all.map((x) => x.day));
-  const due = A.dueNow().map((x) => x.f).filter(quick).sort((a, b) => near.has(b.day) - near.has(a.day));
-  const fresh = shuffle(all.filter((x) => !due.some((d) => d.q.id === x.q.id))).sort((a, b) => (asked[a.q.id] || '').localeCompare(asked[b.q.id] || ''));
-  const out = due.slice(0, Math.max(cfg.questions - 1, cfg.questions - fresh.length, 1));
-  for (let turn = 0; out.length < cfg.questions && fresh.length; turn++) {
-    const i = fresh.findIndex((x) => x.day === [...near][turn % near.size]);
-    if (i >= 0) out.push(...fresh.splice(i, 1));
+  const due = A.dueNow().map((x) => x.f).filter(quick);
+  const out = due.splice(0, Math.max(1, Math.floor(cfg.questions / 2)));
+  const all = new Map();
+  for (const x of shuffle(pool(rounds, cfg.lastDays).filter((x) => ![...out, ...due].some((d) => d.q.id === x.q.id)))) {
+    const l = all.get(lecture(x)) || { key: lecture(x), day: x.day, seen: '', asked: false, items: [] }; all.set(l.key, l);
+    const at = asked[x.q.id]; l.items.push(x);
+    if (at) { l.seen = l.asked && l.seen > at ? l.seen : at; l.asked = true; } else if (!l.asked && x.date > l.seen) l.seen = x.date;
   }
-  return out.map((x) => x.q.id);
+  const lectures = [...all.values()].sort((a, b) => a.seen.localeCompare(b.seen) || a.day - b.day);
+  for (const l of lectures) l.items.sort((a, b) => (asked[a.q.id] || '').localeCompare(asked[b.q.id] || ''));
+  let used = new Set(out.map(lecture));
+  for (let turn = 0; out.length < cfg.questions; turn++) {
+    let open = lectures.filter((l) => l.items.length && !used.has(l.key));
+    if (!open.length) { used = new Set(); open = lectures.filter((l) => l.items.length); } // fewer lectures than questions: once more round
+    if (!open.length) break;
+    const l = (turn % 2 && open.filter((x) => !x.asked).at(-1)) || open[0];
+    used.add(l.key); out.push(l.items.shift());
+  }
+  return [...out, ...due].slice(0, cfg.questions).map((x) => x.q.id);
 }
 const deal = (qid) => { const q = A.findQuestion(qid)?.q; return { qid, perm: q?.options ? shuffle(q.options.map((_, i) => i)) : null }; };
 const intact = ({ qid, perm }) => { const f = A.findQuestion(qid); return quick(f) && (perm?.length ?? 0) === (f.q.options?.length ?? 0); };

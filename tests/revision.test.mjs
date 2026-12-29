@@ -28,7 +28,7 @@ function history(days, srs = []) {
   for (const [n, d] of Object.entries(days)) for (const l of ['easy', 'medium', 'hard']) Object.assign(P.roundRec(Number(n), l), { passed: true, passedAt: ago(d) });
   P.save();
   fs.rmSync(path.join(state, 'revision.json'), { force: true }); fs.rmSync(path.join(state, 'revision.json.bak'), { force: true });
-  C.patchConfig({ revision: { everyDays: 1, questions: 3, lastDays: 3, startAfterDays: 3 } });
+  C.patchConfig({ revision: { everyDays: 1, questions: 3, lastDays: 0, startAfterDays: 3 } });
 }
 const due = (qid) => ({ qid, day: Number(qid.slice(1, 3)), level: 'easy', box: 1, due: today });
 /** What the page would send: the right or a wrong answer to the question as it is shown. */
@@ -50,19 +50,38 @@ test('it starts after the first days, rests on the chosen days, and never interr
   P.activityOn(today).lastAt = new Date(Date.now() - 2 * 3600_000).toISOString(); assert.equal(R.locked(), true, 'came back two hours later');
 });
 
-test('it asks quick questions of the last days: missed ones first, always one from the lectures, no answers in what the page gets', () => {
+const queue = () => JSON.parse(fs.readFileSync(path.join(state, 'revision.json'), 'utf8')).today.queue.map((x) => x.qid);
+const lecture = (qid) => `${findQuestion(qid).day} ${findQuestion(qid).q.topic}`;
+
+test('it asks quick questions: a missed one first, the others from the lectures, no answers in what the page gets', () => {
   const quick = (n) => getDay(n).assessment.rounds.flatMap((r) => r.questions).filter((q) => q.type !== 'code' && q.match !== 'regex').map((q) => q.id);
   const missed = quick(1).slice(0, 4);
   history({ 1: 9, 2: 6, 3: 5, 4: 4 }, missed.map(due));
   const v = R.view();
   assert.equal(v.total, 3); assert.equal(v.right, 0);
-  const ids = JSON.parse(fs.readFileSync(path.join(state, 'revision.json'), 'utf8')).today.queue.map((x) => x.qid);
+  const ids = queue();
   assert.equal(new Set(ids).size, 3);
-  assert.equal(ids.filter((x) => missed.includes(x)).length, 2);
-  assert.ok([2, 3, 4].includes(Number(ids[2].slice(1, 3))), `${ids[2]} is from the last three days`);
-  assert.equal(findQuestion(ids[2]).q.type !== 'code', true);
+  assert.deepEqual(ids.map((x) => missed.includes(x)), [true, false, false]);
+  assert.equal(new Set(ids.map(lecture)).size, 3, 'three different lectures');
+  for (const x of ids) assert.notEqual(findQuestion(x).q.type, 'code');
   for (const k of ['answer', 'answers', 'explain_md', 'solution']) assert.equal(k in v.question, false, k);
   assert.deepEqual(R.view(), v, 'a reload shows the same question in the same order');
+});
+
+test('every lecture so far gets its turn, old and new, before one returns; or only the last days if the learner wants that', () => {
+  const file = path.join(state, 'revision.json'); const days = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [i + 1, 20 - i]));
+  history(days);
+  const lectures = new Set(Object.keys(days).flatMap((n) => getDay(Number(n)).assessment.rounds.flatMap((r) => r.questions).filter((q) => q.type !== 'code' && q.match !== 'regex').map((q) => lecture(q.id))));
+  const asked = {}; const seen = []; const rounds = Math.ceil(lectures.size / 3);
+  for (let i = 0; i < rounds; i++) { // one door after another; the dates only have to grow
+    fs.writeFileSync(file, JSON.stringify({ today: null, asked, days: {} })); R.view();
+    const ids = queue(); const date = S.addDays(today, i - rounds);
+    if (!i) assert.deepEqual([Number(ids[0].slice(1, 3)), Number(ids[1].slice(1, 3)), Number(ids[2].slice(1, 3))], [1, 7, 1], 'the oldest, the newest, the next oldest');
+    for (const q of ids) { asked[q] = date; seen.push(lecture(q)); }
+  }
+  assert.equal(new Set(seen.slice(0, lectures.size)).size, lectures.size, 'nothing came twice before everything came once');
+  history(days); C.patchConfig({ revision: { lastDays: 3, questions: 7 } }); R.view();
+  for (const q of queue()) assert.ok([5, 6, 7].includes(Number(q.slice(1, 3))), q);
 });
 
 test('a wrong answer explains, comes back until it is right, and is reviewed again tomorrow; then the door opens for the day', async () => {

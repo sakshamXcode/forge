@@ -1,4 +1,4 @@
-// The Mentor at the door: the first time Forge opens on a study day, a few questions from the last lectures come before everything else.
+// The Mentor at the door: the first time Forge opens on a study day, a few questions from the lectures so far come before everything else.
 // The server decides (server/revision.js) and answers nothing else until they are right; this file only shows it.
 import { api } from '/router.js';
 import { cachedState, esc, setMd, highlight, halo, bust, count, TRACK_LABEL } from '/app.js';
@@ -43,7 +43,7 @@ async function show(s) {
 
   function ask() {
     const q = v.question;
-    lead.textContent = q.again ? 'Once more. You have just read why.' : v.right ? (v.total - v.right === 1 ? 'The last one, and Forge opens.' : `${v.total - v.right} more, and Forge opens.`) : `${NUMBER[v.total] || count(v.total, 'question')} from your last lectures. Get ${v.total === 1 ? 'it' : 'them'} right and Forge opens.`;
+    lead.textContent = q.again ? 'Once more. You have just read why.' : v.right ? (v.total - v.right === 1 ? 'The last one, and Forge opens.' : `${v.total - v.right} more, and Forge opens.`) : `${NUMBER[v.total] || count(v.total, 'question')} from the lectures you have finished. Get ${v.total === 1 ? 'it' : 'them'} right and Forge opens.`;
     marks();
     box.innerHTML = `<div class="card q"><div class="row between"><b>Day ${q.fromDay}. ${esc(q.dayTitle)}</b><span class="track">${esc(TRACK_LABEL[q.topic] || q.topic)}</span></div>
       <div class="md prompt"></div>${qInput(q)}

@@ -31,13 +31,14 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
   you read or switch to another window, to go easy on the battery.
 
 ## Questions before you come in
-- Once a study day, the first time you open Forge, the Mentor asks **three questions from your last lectures**. Forge opens when all
-  of them are right. It starts three days after the first round you pass.
-- Questions you missed before come first, then the ones you have not seen for longest, from your last three finished days.
+- Once a study day, the first time you open Forge, the Mentor asks **three questions from the lectures you have
+  finished**, old and new. Forge opens when all of them are right. It starts three days after the first round you pass.
+- One you missed before comes first. The others go through **all your lectures so far**: the one you have not seen for longest, then the
+  newest. The more days you finish, the more there is to go through, so choose five or seven questions later on.
 - **A wrong answer is no dead end.** You read why, and the same question returns before you go in. It also comes back in the next days.
 - Keys **1** to **6** choose, **Enter** answers. For an answer you type over several lines, use **Ctrl + Enter**.
 - It never interrupts you: nobody is asked in a Focus session, or within an hour of the last thing they did in Forge.
-- Change how often, how many and how far back in **Settings → Schedule**, or tell the Mentor, for example "ask me five questions every day".
+- Change how often, how many and which lectures in **Settings → Schedule**, or tell the Mentor, for example "ask me five questions every day".
 
 ## Fuel
 - **Fuel** is a full-screen show with **your own photos**: a line written for each picture, then verses, dialogues and short

@@ -50,8 +50,8 @@ const panes = {
         <h3>Questions before you come in <em>the Mentor asks, then Forge opens</em></h3>
         <div class="grid g2" id="rev"><label class="field">How often<select data-rev="everyDays">${picks([0, 1, 2, 3], rv.everyDays, (v) => (!v ? 'Never' : v === 1 ? 'Every day' : `Every ${v} days`))}</select></label>
         <label class="field">How many<select data-rev="questions">${picks([2, 3, 5, 7], rv.questions, (v) => count(v, 'question'))}</select></label>
-        <label class="field">From your last<select data-rev="lastDays">${picks([1, 2, 3, 5, 7], rv.lastDays, (v) => (v === 1 ? 'finished day' : `${v} finished days`))}</select></label></div>
-        <div class="muted small">Questions you missed come first. A wrong answer shows you why and returns until it is right. Nothing else opens before that.</div>
+        <label class="field">Which lectures<select data-rev="lastDays">${picks([0, 3, 7, 14], rv.lastDays, (v) => (!v ? 'All you have finished' : v === 1 ? 'The last finished day' : `The last ${v} finished days`))}</select></label></div>
+        <div class="muted small">What you missed comes first, then lectures you have not seen for longest. A wrong answer shows you why and returns until it is right. Nothing else opens before that.</div>
         <hr>
         <h3>Days off</h3>
         <div id="pauses">${(sc.pauses || []).map((p) => `<div class="row between"><span>${fmtDate(p.from)}${p.to !== p.from ? ` to ${fmtDate(p.to)}` : ''}${p.reason ? `, ${esc(p.reason)}` : ''}</span><button class="btn sm ghost" data-unpause="${p.from}">Remove</button></div>`).join('') || '<span class="muted">None planned.</span>'}</div>

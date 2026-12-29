@@ -92,7 +92,7 @@ curl -s -X POST $H $F/api/schedule/pause -d '{"from":"2026-12-25","to":"2026-12-
 curl -s -X POST $H $F/api/schedule/unpause -d '{"from":"2026-12-25"}'
 curl -s -X POST $H $F/api/schedule/rebase              # accept the delay: on track again from today
 curl -s -X POST $H $F/api/config -d '{"schedule":{"restWeekdays":[0]}}'  # Sundays off
-curl -s -X POST $H $F/api/config -d '{"revision":{"everyDays":1,"questions":3,"lastDays":3}}'  # the questions at the door; everyDays 0 = never. ONLY if the user asks
+curl -s -X POST $H $F/api/config -d '{"revision":{"everyDays":1,"questions":3,"lastDays":0}}'  # the questions at the door; everyDays 0 = never, lastDays 0 = all finished days. ONLY if the user asks
 curl -s -X POST $H $F/api/config -d '{"schedule":{"times":{"morning":"08:30"}}}'
 curl -s -X POST $H $F/api/jobs/run -d '{"job":"brief-preview"}'          # see the next morning brief
 curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"GitHub outage"}'  # ONLY if the user asks
@@ -136,7 +136,7 @@ curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"Gi
 5. Reply in chat in 2-4 lines.
 
 ## The door
-`server/revision.js` + `public/door.js`: once a study day Forge opens only after a few questions from the last passed rounds are answered right.
+`server/revision.js` + `public/door.js`: once a study day Forge opens only after a few questions from the passed rounds of all finished days are answered right.
 While it is shut the server answers browser windows with 423; your own curl calls still work. The questions come from the lesson packs, without you.
 `door` in /api/insights lists the last answers (`missed`: question ids that were wrong at the first try): use it in the nightly review.
 Do not answer for the learner, and do not open the door for them (`state/revision.json`) unless something is broken.
