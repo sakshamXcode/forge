@@ -132,6 +132,7 @@ export function buildShell(active) {
   head.className = 'pagehead';
   head.innerHTML = '<div class="crumbs"></div><div class="topstat" id="topstat"></div>';
   document.body.prepend(side, head);
+  new ResizeObserver(fitName).observe(head.lastChild);
   const tb = side.querySelector('#themeBtn');
   const paintTheme = () => { const p = window.forgeTheme?.get() || 'light'; tb.innerHTML = `${ICONS[p === 'system' ? 'monitor' : p === 'light' ? 'sun' : 'moon']}<span>${p === 'system' ? 'System theme' : p === 'light' ? 'Light theme' : 'Dark theme'}</span>`; };
   tb.onclick = () => { window.forgeTheme?.cycle(); paintTheme(); };
@@ -145,7 +146,7 @@ export function buildShell(active) {
       a.classList.toggle('active', on);
       if (on) { a.setAttribute('aria-current', 'page'); pill.style.transform = `translateY(${a.offsetTop}px)`; } else a.removeAttribute('aria-current');
     });
-    head.querySelector('.crumbs').textContent = NAV.flat().find(([h]) => h === at)?.[1] || '';
+    head.querySelector('.crumbs').textContent = NAV.flat().find(([h]) => h === at)?.[1] || ''; fitName();
   };
   pill.style.transition = 'none'; mark(active); void pill.offsetWidth; pill.style.transition = '';
   document.addEventListener('forge-page', (e) => mark(e.detail));
@@ -166,10 +167,16 @@ export function bust(cut, { head, x, y }) {
   const k = head / 300;
   return cut ? `<img src="${cut.src}" alt="" decoding="async" style="width:${(cut.w * k).toFixed(1)}px;left:calc(${x} - ${(cut.x * k).toFixed(1)}px);top:${(y - cut.y * k).toFixed(1)}px">` : '';
 }
+/** The page's name in the bar at the top gives way when the buttons on the right need its place. */
+function fitName() {
+  const bar = document.querySelector('.crumbs'); const stat = document.getElementById('topstat'); if (!bar || !stat) return;
+  const text = document.createRange(); text.selectNodeContents(bar);
+  bar.style.visibility = text.getBoundingClientRect().right + 12 > stat.getBoundingClientRect().left ? 'hidden' : '';
+}
 /** The same header on every page: where you are, the title, one line, the controls at the bottom left, and the learner in front of their 84 days. */
 export function pageHead({ eyebrow = '', title, line = '', ctl = '', name = '' }) {
   const s = shellState; const cut = s?.photos?.[location.pathname.slice(1).replace('admin', 'settings')]?.cut;
-  const bar = document.querySelector('.crumbs'); if (bar) bar.textContent = name || title;
+  const bar = document.querySelector('.crumbs'); if (bar) { bar.textContent = name || title; fitName(); }
   return `<header class="phero"><div class="eyebrow">${esc(eyebrow)}</div><h1 class="${title.length > 40 ? 'two' : ''}" style="--n:${Math.max(title.length, 16)}">${esc(title)}</h1>
     <p class="line" title="${esc(line)}">${esc(line)}</p><div class="ctl">${ctl}</div>
     ${s ? `<div class="who">${halo(s.completed, s.currentDay, s.total)}${bust(cut, { head: 140, x: 'var(--face)', y: 42 })}</div>` : ''}</header>`;
