@@ -49,13 +49,13 @@ class ApiMentor extends EventEmitter {
   history(n = 300) { return readJSONL(CHAT_LOG, n); }
   record(e) { appendJSONL(CHAT_LOG, { at: new Date().toISOString(), ...e }); }
 
-  send(text, { source = 'user', title = null, context = '' } = {}) {
+  send(text, { source = 'user', title = null, context = '', about } = {}) {
     if (!loadConfig().mentor.enabled) return Promise.reject(new Error('Mentor is disabled in settings'));
     return new Promise((resolve, reject) => {
       const item = { id: crypto.randomUUID(), text, source, title, context, resolve, reject };
       this.queue.push(item);
-      this.record({ role: 'user', source, title, text, id: item.id });
-      this.emit('event', { kind: 'queued', id: item.id, source, title, text });
+      this.record({ role: 'user', source, title, text, about, id: item.id });
+      this.emit('event', { kind: 'queued', id: item.id, source, title, text, about });
       this.pump();
     });
   }

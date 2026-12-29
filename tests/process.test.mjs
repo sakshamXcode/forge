@@ -97,7 +97,8 @@ test('a message sent while the old Claude process is closing goes to the next on
   };
   const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
   const answer = (c, text) => c.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', result: text })}\n`);
-  const one = mentor.send('one');
+  const one = mentor.send('one', { about: 'the selected words' });
+  assert.equal(mentor.history(5).at(-1).about, 'the selected words', 'the conversation remembers what "this" was');
   await tick();
   answer(made[0], 'first');
   assert.equal((await one).text, 'first');

@@ -323,7 +323,7 @@ route('POST', '/api/command', async (_, b) => {
   const guard = usageGuard();
   if (guard.limited && !b.force) return { blocked: true, guard };
   const context = CMD.screenContext(b.screen || {}, recentInstant.splice(0).slice(-6));
-  mentor.send(text, { source: 'user', context }).catch((e) => log('mentor', `turn failed: ${e.message}`));
+  mentor.send(text, { source: 'user', context, about: String(b.screen?.selection || '').trim().slice(0, 300) || undefined }).catch((e) => log('mentor', `turn failed: ${e.message}`));
   return { accepted: true, status: mentor.status() };
 });
 route('POST', '/api/ui', (_, b) => {

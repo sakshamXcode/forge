@@ -1,6 +1,7 @@
 // The Mentor bar: sits on top of every page and controls the whole app.
 // Direct commands run instantly on the server (no AI); anything else goes to Claude with what is on screen, and Claude can
 // drive the app back through POST /api/ui (arrives here as "ui" events).
+// Every ready-made action can be run as it is, or with instructions of the learner's own (see "actions" below).
 import { api, md, setMd, highlight, esc, toast, ICONS, paintTop, celebrate, startTour, go, fmtTime } from '/app.js';
 import { again, appear } from '/router.js';
 
@@ -8,14 +9,14 @@ const store = (k, v) => { try { if (v === undefined) return sessionStorage.getIt
 const CID = store('forge.cid') || (() => { const id = Math.random().toString(36).slice(2, 10); store('forge.cid', id); return id; })();
 const OPEN = 'forge.mentor.open';
 const PEEK = 'forge.mentor.peek';
-const EXAMPLES = ['Take tomorrow off', 'Start a 25 minute focus session', 'Explain venv like I\u2019m five', 'Am I on track?', 'Play the Greek stories', 'Review my code', 'Set the pace to 0.75'];
 const TOOL_TEXT = { Read: 'Reading', Edit: 'Editing', Write: 'Writing', Bash: 'Running', PowerShell: 'Running', Grep: 'Searching', Glob: 'Looking for', read_file: 'Reading', edit_file: 'Editing', write_file: 'Writing', run_command: 'Running', list_dir: 'Looking in', forge_api: 'Changing', WebSearch: 'Searching the web for', WebFetch: 'Reading' };
 
 let S = null; // app state
 let el = null;
-let input; let feed; let sug; let chips; let ctxRow; let peekBox;
+let input; let feed; let sug; let acts; let ctxRow; let peekBox; let taskBox; let goBtn;
 let busy = false; let live = null; let steps = null; let loaded = false; let sel = -1; let lastText = '';
-let selection = '';
+let selection = ''; // the text on the page that the next question is about
+let task = null; // {label, prompt}: an action that waits for instructions
 
 // ---------------- app control ----------------
 export async function runUI(commands = []) {
@@ -59,10 +60,17 @@ function screen() {
   for (const c of document.querySelectorAll('.lesson')) { const r = c.getBoundingClientRect(); if (r.top < innerHeight * 0.55 && r.bottom > 120) lesson = c.querySelector('h2')?.textContent || ''; }
   return { page: location.pathname + location.search, title: document.querySelector('main h1')?.textContent?.trim() || document.title, lesson, selection };
 }
+/** What is selected on the page right now. Reading it before a click into the bar matters: that click clears the selection. */
+function selected() {
+  const g = getSelection(); const t = String(g || '').trim();
+  return t.length > 5 && g.anchorNode?.parentElement?.closest('main') ? t.slice(0, 900) : '';
+}
+const clip = (t, n) => `${esc(t.slice(0, n))}${t.length > n ? '\u2026' : ''}`;
 function paintContext() {
   const s = screen();
-  ctxRow.innerHTML = `<span class="mb-ctx">${ICONS.eye || ICONS.search}<span>${esc((s.lesson || s.title || 'This page').slice(0, 60))}</span></span>${selection ? `<span class="mb-ctx sel"><span>\u201c${esc(selection.slice(0, 70))}${selection.length > 70 ? '\u2026' : ''}\u201d</span><button title="Forget the selection" data-unsel>\u2715</button></span>` : ''}`;
-  ctxRow.querySelector('[data-unsel]')?.addEventListener('click', () => { selection = ''; paintContext(); });
+  ctxRow.innerHTML = selection ? `<span class="mb-ctx sel"><span>About \u201c${clip(selection, 90)}\u201d</span><button title="Forget the selected text" aria-label="Forget the selected text" data-unsel>\u2715</button></span>`
+    : `<span class="mb-ctx">${ICONS.eye || ICONS.search}<span>I can see: ${clip(s.lesson || s.title || 'this page', 70)}</span></span>`;
+  ctxRow.querySelector('[data-unsel]')?.addEventListener('click', () => { selection = ''; paintContext(); paintActions(); input.focus(); });
 }
 
 // ---------------- conversation ----------------
@@ -74,7 +82,7 @@ function bubble(who, html, cls = '') {
   feed.appendChild(b);
   return b;
 }
-const userSays = (t) => { bubble('me', esc(t).replace(/\n/g, '<br>')); steps = null; scroll(); };
+const userSays = (t, about) => { bubble('me', `${about ? `<q>${clip(about, 160)}</q>` : ''}${esc(t).replace(/\n/g, '<br>')}`); steps = null; scroll(); };
 function mentorSays(text, { links, undo, instant } = {}) {
   const b = bubble('bot', '<div class="md"></div>', instant ? 'fast' : '');
   setMd(b.querySelector('.md'), text);
@@ -110,6 +118,8 @@ function step(e) {
   scroll();
 }
 function endSteps() { if (steps) { const n = steps.lastElementChild.children.length; steps.classList.add('done'); steps.querySelector('span').textContent = `${n} step${n === 1 ? '' : 's'}`; } }
+let first = null;
+const earlier = () => { first ||= loadHistory(); return first; };
 async function loadHistory(all = false) {
   loaded = true;
   const h = await api.get('/api/chat/history').catch(() => ({ entries: [], status: {} }));
@@ -120,7 +130,7 @@ async function loadHistory(all = false) {
   if (!shown.length) hello();
   for (const e of list) {
     if (e.role === 'user' && e.source === 'job') bubble('sys', `<details><summary>${esc(e.title || 'Scheduled job')} \u00b7 ${e.at ? fmtTime(e.at) : ''}</summary><pre>${esc(e.text.slice(0, 3000))}</pre></details>`);
-    else if (e.role === 'user') userSays(e.text);
+    else if (e.role === 'user') userSays(e.text, e.about);
     else if (e.role === 'assistant') { endSteps(); steps = null; mentorSays(e.text, { links: e.links, instant: e.instant }); }
     else if (e.role === 'tool') step(e);
     else if (e.role === 'error') bubble('bot', `<div class="md">${esc(e.text)}</div>`, 'err');
@@ -129,7 +139,7 @@ async function loadHistory(all = false) {
   scroll();
 }
 function hello() {
-  bubble('hello', `<h2>I run Forge for you.</h2><p>Ask me anything, or tell me what to do. I can open pages, change your plan, start a focus session, explain what you\u2019re reading, check your code, write new practice, even change how Forge itself works.</p>`);
+  bubble('hello', `<h2>I run Forge for you.</h2><p>Write anything in the box above, in your own words: a question about the lesson, a problem with your code, or something to change in your plan or in Forge itself.</p>`);
 }
 
 // ---------------- status, usage ----------------
@@ -137,9 +147,20 @@ function status(t) {
   el.classList.toggle('busy', busy);
   const line = el.querySelector('.mb-live');
   line.textContent = busy ? (t || line.textContent || 'Thinking') : '';
-  input.placeholder = busy && !el.classList.contains('open') ? '' : placeholder;
+  paintBox();
 }
-let placeholder = 'Ask, or tell me what to do';
+/** The message box says what will happen: a question, or the waiting action with or without instructions. */
+function paintBox() {
+  const isOpen = el.classList.contains('open'); const has = !!input.value.trim();
+  input.placeholder = !isOpen ? (busy ? '' : 'Ask me anything, or tell me what to do') : task ? 'Add your instructions here, or leave it empty to run it as is' : selection ? 'Ask your own question about the selected text' : 'Ask me anything, or tell me what to do';
+  goBtn.textContent = !task ? 'Ask' : has ? 'Do it with this' : 'Do it as is';
+  goBtn.disabled = !task && !has;
+  taskBox.hidden = !task;
+  if (task) taskBox.innerHTML = `<b>${esc(task.label)}</b>${task.prompt !== task.label ? `<span>${esc(task.prompt)}</span>` : ''}<button aria-label="Drop this action" title="Drop this action">\u2715</button>`;
+  if (task) taskBox.lastElementChild.onclick = () => { stage(null); };
+  acts.classList.toggle('typed', has); acts.hidden = !!task;
+  acts.querySelector('p').textContent = has ? 'Or use your text as instructions for:' : 'Or pick one. Press + to add your own instructions to it.';
+}
 function paintUsage(u) {
   const w = u?.unifiedWindows?.five_hour;
   const p = w ? w.utilization : S?.guard?.utilization;
@@ -164,41 +185,68 @@ const ACTIONS = ['Start a 25 minute focus session', 'Play today\u2019s fuel', 'R
 function paintSuggestions() {
   const q = input.value.trim().toLowerCase();
   sel = -1;
-  const hits = q.length < 1 ? [] : [...places(), ...ACTIONS].filter((x) => x.l.toLowerCase().includes(q)).sort((a, b) => a.l.toLowerCase().indexOf(q) - b.l.toLowerCase().indexOf(q)).slice(0, 5);
+  const starts = (l) => ` ${l.toLowerCase()}`.indexOf(` ${q}`); // whole words from their beginning, so that a question does not turn up commands by accident
+  const hits = q.length < 2 || task ? [] : [...places(), ...ACTIONS].filter((x) => starts(x.l) >= 0).sort((a, b) => starts(a.l) - starts(b.l)).slice(0, 4);
   sug.innerHTML = hits.map((h, i) => `<button data-i="${i}"><b>${h.k}</b><span>${esc(h.l)}</span></button>`).join('');
   sug.hidden = !hits.length;
   sug.querySelectorAll('button').forEach((b, i) => { b.onmousedown = (e) => { e.preventDefault(); pick(hits[i]); }; });
   sug.hits = hits;
+  paintBox();
 }
 function pick(h) { input.value = ''; paintSuggestions(); if (h.k === 'Open') close(); h.f(); }
-function pageChips() {
-  const p = location.pathname;
-  const L = {
-    '/': ['What\u2019s next', 'How am I doing', 'Plan my evening', 'Take tomorrow off'],
-    '/learn': ['Explain this simpler', 'Give me a real example', 'Quiz me on this', 'What do I need for the mission'],
-    '/build': ['I\u2019m stuck, give me a hint', 'Review my code', 'Why is my check failing', 'Run the checks'],
-    '/assess': ['Explain my last mistake', 'More practice on my weak spot', 'Start the next round'],
-    '/plan': ['Make a realistic plan with me', 'Slow down', 'Speed up', 'When do I finish'],
-    '/codemap': ['How does data flow here', 'What should I refactor'],
-    '/progress': ['What should I revise first', 'Quiz me on my weakest topic', 'Summarise my notes'],
-    '/fuel': ['Play today\u2019s fuel', 'Play the Gita', 'Play the Greek stories'],
-  }[p] || ['What can you do', 'How am I doing', 'What\u2019s next'];
-  chips.innerHTML = L.map((x) => `<button class="chip">${esc(x)}</button>`).join('');
-  chips.querySelectorAll('.chip').forEach((c) => { c.onclick = () => send(c.textContent); });
+
+// ---------------- actions: ready-made requests, as they are or with instructions of your own ----------------
+// [what the button says, what the Mentor is told]. One text for both: a plain question or a direct command.
+const product = () => S?.program?.product || 'my project';
+const DO = {
+  explain: () => ['Explain', 'Explain this in simple words, with a tiny example.'],
+  example: () => ['Example', `Give me a realistic example of this from ${product()}.`],
+  quiz: () => ['Quiz me', 'Ask me one short question to check I understood this. Wait for my answer.'],
+};
+const same = (t) => [t, t];
+function pageActions() {
+  if (selection) return [DO.explain(), DO.example(), DO.quiz(), ['Summarise', 'Summarise this in one or two sentences I can remember.']];
+  return {
+    '/': [same('What\u2019s next'), same('How am I doing'), ['Plan my evening', 'Plan my evening with me: what to do first, how long each part takes, and what to leave out if I run late.'], same('Take tomorrow off')],
+    '/learn': [DO.explain(), DO.example(), DO.quiz(), ['What the mission needs', 'What from this lesson do I need for today\u2019s mission?']],
+    '/build': [['Give me a hint', 'I\u2019m stuck on the mission. Look at my code and give me a hint that lets me find it myself, not the solution.'], ['Review my code', 'Review my code for today\u2019s mission: what is good, what to fix, and why.'], ['Why does it fail', 'Why is my check failing? Look at my code and the check\u2019s output.'], ['Explain the mission', 'Explain today\u2019s mission in simple words: what I am building and why.'], same('Run the checks')],
+    '/assess': [['Explain my mistake', 'Explain my last mistake, and how to spot it next time.'], ['More practice', 'Give me more practice on my weak spot.'], same('Start the next round')],
+    '/plan': [['Realistic plan', 'Make a realistic plan with me.'], same('Slow down'), same('Speed up'), same('When do I finish')],
+    '/codemap': [['Explain the data flow', 'How does data flow through my project?'], ['What to refactor', 'What should I refactor first, and why?']],
+    '/progress': [['What to revise', 'What should I revise first?'], ['Quiz my weak topic', 'Quiz me on my weakest topic, one question at a time.'], ['Summarise my notes', 'Summarise my notes.']],
+    '/fuel': [same('Play today\u2019s fuel'), same('Play the Gita'), same('Play the Greek stories')],
+  }[location.pathname] || [same('What can you do'), same('How am I doing'), same('What\u2019s next')];
 }
+function paintActions() {
+  const list = pageActions();
+  acts.innerHTML = `<p></p>${list.map(([l], i) => `<span class="mb-act"><button data-run="${i}">${esc(l)}</button><button data-add="${i}" aria-label="Add instructions to: ${esc(l)}" title="Add your instructions">+</button></span>`).join('')}`;
+  acts.querySelectorAll('[data-run]').forEach((x) => { x.onclick = () => run(list[x.dataset.run]); });
+  acts.querySelectorAll('[data-add]').forEach((x) => { x.onclick = () => { const [label, prompt] = list[x.dataset.add]; stage({ label, prompt }); }; });
+  paintBox();
+}
+/** An action with the text of the box as its instructions; an empty box means as it is. */
+function run([label, prompt], note = input.value) {
+  note = String(note).trim(); task = null;
+  if (note) send(`${prompt}\nMy instructions: ${note}`, { ai: true });
+  else send(prompt, { ai: label !== prompt }); // direct commands are answered here, without Claude
+}
+/** Put an action into the box and wait: Enter runs it as it is, text before that becomes its instructions. */
+export function stage(t) { task = t; sug.hidden = true; paintBox(); input.focus(); }
+const submit = () => { if (task) run([task.label, task.prompt]); else send(input.value); };
 
 // ---------------- sending ----------------
 export async function send(text, { ai = false, force = false } = {}) {
   text = String(text ?? '').trim();
   if (!text) return;
-  lastText = text;
+  lastText = text; task = null;
   input.value = ''; paintSuggestions();
-  if (!el.classList.contains('open')) open(false);
-  if (!loaded) await loadHistory();
+  const seen = screen(); // before anything moves: what the question is about
+  if (!el.classList.contains('open')) open(); else input.focus(); // ready for the next question
+  await earlier(); // it redraws the conversation, so it has to be done before anything is added
   feed.querySelector('.hello')?.remove();
-  if (!force) userSays(text);
+  if (!force) userSays(text, seen.selection);
   try {
-    const r = await api.post('/api/command', { text, ai, force, cid: CID, screen: screen() });
+    const r = await api.post('/api/command', { text, ai, force, cid: CID, screen: seen });
     if (r.instant) {
       const leaving = r.ui.some((c) => c.action === 'open'); const moves = leaving || r.ui.some((c) => c.action === 'refresh');
       if (moves) store(PEEK, JSON.stringify({ reply: r.reply, links: r.links, undo: r.undo })); // read by the next window if this turns into a full load
@@ -215,9 +263,9 @@ export async function send(text, { ai = false, force = false } = {}) {
       b.appendChild(x);
       return;
     }
-    selection = ''; paintContext();
+    selection = ''; paintContext(); paintActions();
     busy = true; status('Thinking');
-  } catch (e) { bubble('bot', `<div class="md">${esc(e.message)}</div>`, 'err'); scroll(); }
+  } catch (e) { bubble('bot', `<div class="md">${esc(e.message)}</div>`, 'err'); scroll(); if (!input.value) { input.value = text; paintBox(); } } // nothing you wrote is lost
 }
 function onEvent(e) {
   if (e.kind === 'hello') { busy = !!e.status?.busy; paintUsage(e.status?.usage); status(busy ? 'Working' : ''); return; }
@@ -226,7 +274,7 @@ function onEvent(e) {
   if (e.kind === 'day_completed') { celebrate(e.day); return; }
   if (e.kind === 'usage') { paintUsage(e.usage); return; }
   if (e.kind === 'instant') { if (e.cid !== CID && loaded) { userSays(e.text); mentorSays(e.reply, { links: e.links, instant: true }); } return; }
-  if (e.kind === 'queued') { if (e.text !== lastText && loaded) { if (e.source === 'job') bubble('sys', `<span>${esc(e.title || 'Scheduled job')}</span>`); else userSays(e.text); } lastText = ''; return; }
+  if (e.kind === 'queued') { if (e.text !== lastText && loaded) { if (e.source === 'job') bubble('sys', `<span>${esc(e.title || 'Scheduled job')}</span>`); else userSays(e.text, e.about); } lastText = ''; return; }
   if (e.kind === 'turn_start') { busy = true; status('Thinking'); return; }
   if (e.kind === 'delta') {
     if (!live) { endSteps(); steps = null; live = bubble('bot', '<div class="md" style="white-space:pre-wrap"></div>', 'live'); }
@@ -261,42 +309,55 @@ const hidePeek = () => peekBox.classList.remove('on');
 export async function open(focusInput = true) {
   hidePeek();
   el.classList.add('open'); store(OPEN, '1');
-  paintContext(); pageChips(); status();
+  if (!selection) selection = selected();
+  paintContext(); paintActions(); status();
   if (focusInput) input.focus();
-  if (!loaded) await loadHistory(); else scroll();
+  await earlier(); scroll();
 }
-export function close() { el.classList.remove('open'); store(OPEN, null); input.blur(); sug.hidden = true; status(); }
-export async function ask(text, sel2 = '') { if (sel2) selection = sel2; await open(); if (text) send(text, { ai: true }); }
+export function close() { task = null; el.classList.remove('open'); store(OPEN, null); input.blur(); sug.hidden = true; status(); }
+/** A button on a page that asks the Mentor something: shown in the box first, so instructions can be added. */
+export async function ask(prompt, label = 'Ask') { await open(); stage({ label, prompt }); }
 
 // ---------------- "ask about this" on selected text ----------------
-function selectionPill() {
-  const pill = document.createElement('div');
-  pill.className = 'mb-sel';
-  pill.innerHTML = '<button data-q="Explain this in simple words, with a tiny example.">Explain</button><button data-q="Give me a realistic example of this from StackScout.">Example</button><button data-q="Ask me one short question to check I understood this. Wait for my answer.">Quiz me</button><button data-q="">Ask\u2026</button>';
-  document.body.appendChild(pill);
-  let text = '';
+function selectionMenu() {
+  const box = document.createElement('div');
+  box.className = 'mb-sel'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Ask the Mentor about the selected text');
+  box.innerHTML = '<form><input aria-label="Your question or instructions" placeholder="Ask about this, or add instructions" autocomplete="off" maxlength="2000"><button class="btn primary sm" disabled>Ask</button></form><div></div>';
+  document.body.appendChild(box);
+  const note = box.querySelector('input'); const go1 = box.querySelector('form button'); const row = box.lastElementChild;
+  let text = ''; const marks = globalThis.CSS?.highlights;
+  const hide = () => { box.classList.remove('on'); note.value = ''; go1.disabled = true; marks?.delete('mentor'); };
+  const using = () => document.activeElement === note || !!note.value; // you are writing in it: it must not vanish
+  const fire = (f) => { const t = text; const n = note.value; hide(); getSelection()?.removeAllRanges(); selection = t; f(n); };
   document.addEventListener('mouseup', (e) => {
     if (e.target.closest('.mb, .mb-sel, textarea, input, .code-ed')) return;
     setTimeout(() => {
-      const s = getSelection();
-      text = String(s || '').trim();
-      if (text.length < 6 || !s.rangeCount || !s.anchorNode?.parentElement?.closest('main')) { pill.classList.remove('on'); return; }
-      const r = s.getRangeAt(0).getBoundingClientRect();
-      pill.style.left = `${Math.min(innerWidth - 300, Math.max(10, r.left + r.width / 2 - 140))}px`;
-      pill.style.top = `${Math.max(70, r.top - 50)}px`;
-      pill.classList.add('on');
+      const t = selected();
+      if (!t) { if (!note.value) hide(); return; }
+      text = t;
+      const range = getSelection().getRangeAt(0); const r = range.getBoundingClientRect();
+      if (marks) marks.set('mentor', new Highlight(range.cloneRange())); // keeps the text marked while you write
+      row.innerHTML = [DO.explain(), DO.example(), DO.quiz()].map(([l]) => `<button>${l}</button>`).join('');
+      [...row.children].forEach((b, i) => { b.onclick = () => fire((n) => run([DO.explain, DO.example, DO.quiz][i](), n)); });
+      const h = box.offsetHeight; const w = box.offsetWidth;
+      box.style.left = `${Math.min(innerWidth - w - 16, Math.max(16, r.left + r.width / 2 - w / 2))}px`;
+      box.style.top = `${r.top - h - 12 > 64 ? r.top - h - 12 : Math.min(innerHeight - h - 16, r.bottom + 12)}px`;
+      box.classList.add('on');
     }, 10);
   });
-  document.addEventListener('scroll', () => pill.classList.remove('on'), true);
-  pill.addEventListener('mousedown', (e) => e.preventDefault());
-  pill.querySelectorAll('button').forEach((b) => { b.onclick = () => { pill.classList.remove('on'); getSelection()?.removeAllRanges(); ask(b.dataset.q, text.slice(0, 900)); }; });
+  note.oninput = () => { go1.disabled = !note.value.trim(); };
+  box.querySelector('form').onsubmit = (e) => { e.preventDefault(); if (note.value.trim()) fire((n) => send(n, { ai: true })); };
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); hide(); } });
+  box.addEventListener('mousedown', (e) => { if (e.target !== note) e.preventDefault(); });
+  document.addEventListener('scroll', (e) => { if (e.target !== note && !using()) hide(); }, true);
+  document.addEventListener('forge-page', hide);
 }
 
 // ---------------- mount ----------------
 /** A page has just been opened: what is on screen, and so the chips, changed. `question` comes from links like /admin?ask=... */
 export function pageShown(question) {
   selection = '';
-  if (el.classList.contains('open')) { pageChips(); paintContext(); setTimeout(paintContext, 600); } // the title is known once the page has drawn itself
+  if (el.classList.contains('open')) { paintActions(); paintContext(); setTimeout(paintContext, 600); } // the title is known once the page has drawn itself
   if (question) { history.replaceState(history.state, '', location.pathname); ask(question); } // asked once, not again after F5
 }
 export function mountMentor(state) {
@@ -307,14 +368,18 @@ export function mountMentor(state) {
   el.setAttribute('role', 'search');
   el.innerHTML = `<div class="mb-shade"></div><div class="mb-panel">
       <div class="mb-bar"><span class="mb-orb" aria-hidden="true"><i></i><i></i><i></i></span>
-        <input class="mb-in" aria-label="Ask or tell the Mentor" autocomplete="off" maxlength="6000" spellcheck="false"><span class="mb-live"></span>
-        <button class="mb-stop" title="Stop">Stop</button>
-        <button class="mb-use" hidden><i></i><span></span></button><kbd>Ctrl K</kbd><button class="mb-x" aria-label="Close">\u2715</button></div>
-      <div class="mb-body"><div class="mb-sug" hidden></div><div class="mb-feed"></div><div class="mb-foot"><div class="mb-row"></div><div class="mb-chips"></div></div></div>
+        <div class="mb-task" hidden></div>
+        <textarea class="mb-in" rows="1" aria-label="Ask or tell the Mentor" autocomplete="off" maxlength="6000" spellcheck="false"></textarea>
+        <button class="btn primary mb-go">Ask</button>
+        <div class="mb-under"><div class="mb-row"></div><span class="mb-live"></span><button class="mb-stop" title="Stop">Stop</button><button class="mb-use" hidden><i></i><span></span></button></div>
+        <kbd>Ctrl K</kbd><button class="mb-x" aria-label="Close">\u2715</button></div>
+      <div class="mb-body"><div class="mb-sug" hidden></div><div class="mb-acts"><p></p></div><div class="mb-feed"></div></div>
     </div><div class="mb-peek"></div>`;
   document.body.appendChild(el);
-  input = el.querySelector('.mb-in'); feed = el.querySelector('.mb-feed'); sug = el.querySelector('.mb-sug'); chips = el.querySelector('.mb-chips'); ctxRow = el.querySelector('.mb-row'); peekBox = el.querySelector('.mb-peek');
-  input.placeholder = placeholder;
+  input = el.querySelector('.mb-in'); feed = el.querySelector('.mb-feed'); sug = el.querySelector('.mb-sug'); acts = el.querySelector('.mb-acts'); ctxRow = el.querySelector('.mb-row'); peekBox = el.querySelector('.mb-peek'); taskBox = el.querySelector('.mb-task'); goBtn = el.querySelector('.mb-go');
+  paintBox();
+  el.addEventListener('pointerdown', () => { if (!el.classList.contains('open')) selection = selected() || selection; }, true);
+  goBtn.onclick = submit;
 
   input.addEventListener('focus', () => { if (!el.classList.contains('open')) open(false); });
   input.addEventListener('input', paintSuggestions);
@@ -323,7 +388,7 @@ export function mountMentor(state) {
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
     else if (e.key === 'ArrowDown' && n && !sug.hidden) { e.preventDefault(); sel = (sel + 1) % n; mark(); }
     else if (e.key === 'ArrowUp' && n && !sug.hidden) { e.preventDefault(); sel = (sel - 1 + n) % n; mark(); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (sel >= 0) pick(sug.hits[sel]); else send(input.value); }
+    else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (sel >= 0) pick(sug.hits[sel]); else submit(); }
   });
   const mark = () => sug.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === sel));
   el.querySelector('.mb-shade').onclick = close;
@@ -343,12 +408,10 @@ export function mountMentor(state) {
     const a = e.target.closest('a[href*="ask="], [data-ask]');
     if (!a) return;
     e.preventDefault(); e.stopPropagation();
-    ask(a.dataset.ask || new URL(a.href, location.href).searchParams.get('ask'));
+    ask(a.dataset.ask || new URL(a.href, location.href).searchParams.get('ask'), a.textContent.replace(/[\u2192\s]+$/, '').trim());
   }, true);
-  let ex = 0;
-  setInterval(() => { if (busy || el.classList.contains('open') || document.hidden) return; placeholder = EXAMPLES[ex++ % EXAMPLES.length]; input.classList.add('swap'); setTimeout(() => { input.placeholder = placeholder; input.classList.remove('swap'); }, 220); }, 4200);
 
-  selectionPill();
+  selectionMenu();
   paintUsage(state.mentor?.usage);
   // One live stream for as long as the window is visible, whatever page it shows. Browsers allow only 6 connections per site,
   // so a window that is closed, cached for "back" or hidden for a minute must let go of its stream.

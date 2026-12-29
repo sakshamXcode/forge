@@ -145,6 +145,21 @@ const S = {
     await go('/plan?day=41'); await is('/plan', 'deep link'); await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => /Day 41/.test(document.querySelector('#card')?.innerText), { timeout: 6000 }).catch(() => bad('F5 on /plan?day=41 lost the day'));
     await p.evaluate(() => { window.whole = 1; }); await nav('/learn'); await is('/learn', 'after F5'); await shot(p, 'router-3-learn');
   },
+  // The Mentor bar takes your own words: a question, or instructions for any ready-made action. Nothing reaches Claude here.
+  async ask() {
+    const p = await tab(); const sent = []; const bad = (m) => errors.push(`ask: ${m}`); const is = (want, what) => { if (sent.at(-1)?.text !== want) bad(`${what}: sent ${JSON.stringify(sent.at(-1)?.text)}`); };
+    await p.setRequestInterception(true);
+    p.on('request', (r) => { if (!r.url().endsWith('/api/command')) { r.continue(); return; } sent.push(JSON.parse(r.postData())); r.respond({ status: 200, contentType: 'application/json', body: '{"accepted":true}' }); });
+    const explain = 'Explain this in simple words, with a tiny example.';
+    await open(p, '/learn', 2000); await say(p, 'Why is a list mutable?', 500); is('Why is a list mutable?', 'own question');
+    if (!(await p.$eval('.mb-feed', (f) => f.innerText)).includes('Why is a list mutable?')) bad('my question is not in the conversation');
+    await p.click('[data-run="0"]'); await sleep(300); is(explain, 'an action as it is');
+    await p.click('[data-add="0"]'); await sleep(200); const n = sent.length; await p.keyboard.type('in two lines'); await sleep(100); if (sent.length !== n) bad('+ did not wait for instructions'); await shot(p, 'ask-1-instructions'); await p.keyboard.press('Enter'); await sleep(300); is(`${explain}\nMy instructions: in two lines`, '+ with instructions');
+    await p.keyboard.type('about sets'); await p.click('[data-run="0"]'); await sleep(300); is(`${explain}\nMy instructions: about sets`, 'text first, then an action');
+    await p.keyboard.press('Escape'); await sleep(400);
+    await p.evaluate(() => { const e = document.querySelector('main p'); const r = document.createRange(); r.selectNodeContents(e); getSelection().removeAllRanges(); getSelection().addRange(r); e.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }); await sleep(400);
+    await p.click('.mb-sel input'); await p.keyboard.type('Is this true?'); await shot(p, 'ask-2-selected'); await p.keyboard.press('Enter'); await sleep(500); is('Is this true?', 'question about selected text'); if (!sent.at(-1).screen.selection) bad('the selected text was not sent');
+  },
   // Uses Claude (a little plan usage), so it only runs when asked for by name.
   async mentor() {
     const p = await tab(); await open(p, '/build', 2200);

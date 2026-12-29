@@ -87,13 +87,13 @@ class Mentor extends EventEmitter {
   }
 
   /** Queue a message. Resolves with {text, cost, isError} when the turn finishes. */
-  send(text, { source = 'user', title = null, context = '' } = {}) {
+  send(text, { source = 'user', title = null, context = '', about } = {}) { // about: the selected text a question is about, shown in the conversation
     if (!loadConfig().mentor.enabled) return Promise.reject(new Error('Mentor is disabled in settings'));
     return new Promise((resolve, reject) => {
       const item = { id: crypto.randomUUID(), text, source, title, context, resolve, reject, queuedAt: new Date().toISOString() };
       this.queue.push(item);
-      this.record({ role: 'user', source, title, text, id: item.id });
-      this.emit('event', { kind: 'queued', id: item.id, source, title, text, position: this.queue.length });
+      this.record({ role: 'user', source, title, text, about, id: item.id });
+      this.emit('event', { kind: 'queued', id: item.id, source, title, text, about, position: this.queue.length });
       this.pump();
     });
   }

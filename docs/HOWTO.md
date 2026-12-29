@@ -90,13 +90,20 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - It starts empty and fills in as you build.
 
 ## The Mentor bar
-- The bar at the top of every page runs the whole app. Click it, or press **Ctrl + K** (or **/**), and type what you want.
+- The bar at the top of every page runs the whole app. Click it, or press **Ctrl + K** (or **/**), and write anything in the box:
+  a question in your own words, or something to do. **Enter** or **Ask** sends it, **Shift + Enter** starts a new line.
+- **Ready-made actions** (Explain, Example, Quiz me, Review my code...) sit under the box. Click one to run it as it is.
+  Press its **+** to add your own instructions first, for example Explain + "compare it with JavaScript". If you already
+  wrote something, clicking an action uses your text as its instructions.
 - **Direct commands happen instantly and are free:** "open the plan", "day 5", "focus for 25 minutes", "take tomorrow off",
   "pace 0.75", "slow down", "play the Greek stories", "run the checks", "start the next round", "commit and push",
   "am I on track", "what's next", "when do I finish", "dark mode". Changes come with an **Undo**.
 - **Anything else goes to Claude**, who sees the page you are on: "explain this simpler", "why is my check failing",
   "make a realistic plan with me", "add five practice questions on closures", "make the plan page show weekends in grey".
-- **Select any text** on a page to get Explain, Example, Quiz me or your own question about exactly that text.
+- **Select any text** on a page and a small box opens beside it. Write your own question about it and press Enter, or click
+  Explain, Example or Quiz me. Anything you wrote goes along as instructions.
+- Buttons on the pages that ask the Mentor (a hint for a failed check, "Plan it with me") show the request in the box first.
+  Press Enter to send it as it is, or add your instructions.
 - Close the bar and keep working while it thinks. It shows what it is doing, and the answer slides out under the bar.
 - The small percentage is how much of your Claude session is used. Forge stops AI work at 85% (change it in
   Settings → AI and limits), so you never spill into paid credits. Direct commands keep working.
