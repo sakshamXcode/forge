@@ -30,6 +30,15 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - Behind every page is a live Earth: white land, golden water. It keeps turning while you move between pages, and slows down when
   you read or switch to another window, to go easy on the battery.
 
+## Questions before you come in
+- Once a study day, the first time you open Forge, the Mentor asks **three questions from your last lectures**. Forge opens when all
+  of them are right. It starts three days after the first round you pass.
+- Questions you missed before come first, then the ones you have not seen for longest, from your last three finished days.
+- **A wrong answer is no dead end.** You read why, and the same question returns before you go in. It also comes back in the next days.
+- Keys **1** to **6** choose, **Enter** answers. For an answer you type over several lines, use **Ctrl + Enter**.
+- It never interrupts you: nobody is asked in a Focus session, or within an hour of the last thing they did in Forge.
+- Change how often, how many and how far back in **Settings → Schedule**, or tell the Mentor, for example "ask me five questions every day".
+
 ## Fuel
 - **Fuel** is a full-screen show with **your own photos**: a line written for each picture, then verses, dialogues and short
   stories from the Bhagavad Gita, the Upanishads, the Mahabharata, the Ramayana and the Greeks, each with one line about today's work.
@@ -114,7 +123,7 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - It keeps running when you change pages, and your focused minutes count on Today and Progress. A break rings too, but it does not count.
 
 ## Settings
-Schedule (pace, rest days, pauses, reminder times), Alerts (Telegram), AI and limits, GitHub, Daily jobs, Publish Forge and
+Schedule (pace, rest days, pauses, reminder times, questions before you come in), Alerts (Telegram), AI and limits, GitHub, Daily jobs, Publish Forge and
 System (start with your computer, restart, logs). You can also just tell the Mentor.
 
 ## Phone alerts (Telegram)
@@ -147,6 +156,7 @@ System (start with your computer, restart, logs). You can also just tell the Men
 - **A check fails but you think it should pass** - open the check's details on Build; the failing test name and
   message are shown. Ask the mentor if you're stuck.
 - **No questions for a day yet** - Forge writes upcoming days every morning at 05:00; the mentor can write one now.
+- **Forge only shows a question** - that is the Mentor at the door. Answer it (guessing is fine, the explanation follows) and Forge opens.
 - **Telegram stopped** - Settings → Alerts → Send test; reconnect if the token changed.
 - Logs live in the Forge folder under `state/logs/forge.log`.
 - **After a power cut** - nothing to do: Forge saves every change safely, repairs a damaged file from its last good copy, and keeps

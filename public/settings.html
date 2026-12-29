@@ -33,6 +33,7 @@ const panes = {
     const sc = cfg.schedule;
     const paces = [...new Set([0.5, 0.75, 1, 1.25, 1.5, 2, sc.pace])].sort((x, y) => x - y);
     const word = (p) => (p === 1 ? 'one day of the plan every day' : p < 1 ? `${p}: about ${Math.round(p * 7 * 10) / 10} plan days a week` : `${p}: ${Math.round(p * 7 * 10) / 10} plan days a week`);
+    const rv = cfg.revision; const picks = (list, now, say) => [...new Set([...list, now])].sort((x, y) => x - y).map((v) => `<option value="${v}" ${v === now ? 'selected' : ''}>${say(v)}</option>`).join('');
     const finish = state.today.projectedFinish ? fmtDate(state.today.projectedFinish) : null;
     pane.innerHTML = `
       <div class="stack">
@@ -45,6 +46,12 @@ const panes = {
         <h3>Times <em>when Forge speaks up</em></h3>
         <div class="grid g2">${['morning', 'evening', 'finalCall', 'sync', 'review'].map((k) => `<label class="field">${{ morning: 'Morning brief', evening: 'Evening nudge', finalCall: 'Final call', sync: 'Save to GitHub', review: 'Mentor review' }[k]}<input type="time" data-time="${k}" value="${sc.times[k]}"></label>`).join('')}</div>
         <button class="btn primary" id="sSave" style="justify-self:start">Save the schedule</button>
+        <hr>
+        <h3>Questions before you come in <em>the Mentor asks, then Forge opens</em></h3>
+        <div class="grid g2" id="rev"><label class="field">How often<select data-rev="everyDays">${picks([0, 1, 2, 3], rv.everyDays, (v) => (!v ? 'Never' : v === 1 ? 'Every day' : `Every ${v} days`))}</select></label>
+        <label class="field">How many<select data-rev="questions">${picks([2, 3, 5, 7], rv.questions, (v) => count(v, 'question'))}</select></label>
+        <label class="field">From your last<select data-rev="lastDays">${picks([1, 2, 3, 5, 7], rv.lastDays, (v) => (v === 1 ? 'finished day' : `${v} finished days`))}</select></label></div>
+        <div class="muted small">Questions you missed come first. A wrong answer shows you why and returns until it is right. Nothing else opens before that.</div>
         <hr>
         <h3>Days off</h3>
         <div id="pauses">${(sc.pauses || []).map((p) => `<div class="row between"><span>${fmtDate(p.from)}${p.to !== p.from ? ` to ${fmtDate(p.to)}` : ''}${p.reason ? `, ${esc(p.reason)}` : ''}</span><button class="btn sm ghost" data-unpause="${p.from}">Remove</button></div>`).join('') || '<span class="muted">None planned.</span>'}</div>
@@ -62,6 +69,9 @@ const panes = {
         cfg = await api.post('/api/config', { schedule: { startDate: pane.querySelector('#sStart').value, pace: Number(pane.querySelector('#sPace').value), dayStartHour: Number(pane.querySelector('#sHour').value), restWeekdays, times } });
         toast('The schedule is saved', 'ok'); await refreshState(); panes.schedule();
       } catch (e) { toast(e.message, 'err'); }
+    };
+    pane.querySelector('#rev').onchange = async (e) => {
+      try { cfg = await api.post('/api/config', { revision: { [e.target.dataset.rev]: Number(e.target.value) } }); toast('Saved', 'ok'); } catch (x) { toast(x.message, 'err'); }
     };
     pane.querySelector('#pAdd').onclick = async () => {
       const from = pane.querySelector('#pFrom').value;
