@@ -3,7 +3,7 @@
 //   node tools/export-public.mjs [destFolder] [--with-reference]
 // - copies only files git tracks (state/, node_modules etc. are never included)
 // - replaces local paths and the learner's name with placeholders
-// - leaves out day packs built from the learner's resume (they are regenerated from state/profile.md)
+// - leaves out day packs built from the learner's resume, or linking to their own stories (they are regenerated from state/profile.md)
 // - leaves out curriculum/overrides (follow-ups written from the learner's own mistakes)
 // - leaves out curriculum/reference (solutions) unless --with-reference
 // - fails if any personal marker survives
@@ -24,7 +24,7 @@ const WITH_REF = args.includes('--with-reference');
 // Personal markers live in state/export-markers.json (local only) so this tool contains nothing personal.
 const MK = JSON.parse(fs.readFileSync(path.join(FORGE, 'state', 'export-markers.json'), 'utf8'));
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const PERSONAL_DAY = new RegExp(MK.personalDay, 'i');
+const PERSONAL_DAY = new RegExp(`${MK.personalDay}|\\]\\(/(?:resume|interview)\\?`, 'i'); // a lesson that links to the learner's own story is about their own work
 const SUBS = MK.subs.map(([from, to]) => [new RegExp(esc(from), 'g'), to]);
 const GATE = new RegExp(MK.gate, 'i');
 const GATE_EXEMPT = new Set(['LICENSE', 'README.md']);
