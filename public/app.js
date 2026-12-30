@@ -417,12 +417,13 @@ function bootActions(p) {
 const TOUR_KEY = 'forge.tour';
 const TOUR_SEEN = 'forge.tour.seen';
 const TOUR = [
-  { page: '/', sel: null, title: 'Welcome to Forge', text: 'Every day has three parts. You <b>learn</b> something, <b>build</b> it into your project, and answer questions that open the next day. Eight short steps show you around.' },
+  { page: '/', sel: null, title: 'Welcome to Forge', text: 'Every day has three parts. You <b>learn</b> something, <b>build</b> it into your project, and answer questions that open the next day. Nine short steps show you around.' },
   { page: '/', sel: '.mb-bar', title: 'The Mentor runs everything', text: 'This bar is on every page. Ask it anything in your own words, or tell it what to do (<b>open the plan</b>, <b>take tomorrow off</b>). Under the box are ready-made actions: the <b>+</b> adds your own instructions. <b>Ctrl K</b> opens it.' },
   { page: '/', sel: ['.stage .go', '.stage .txt'], title: 'Start here every evening', text: 'The gold button always leads to the next thing to do. Above it runs the time until the day closes.' },
   { page: '/learn', sel: ['#lessons .lesson', 'main .card'], title: 'Learn', text: 'Read, run the code right on the page, and watch the first video if you want more. The button under each lesson marks it done and takes you on.' },
   { page: '/build', sel: ['#runAll', '#checks'], card: true, title: 'Build', text: 'Follow the steps in your own editor, then press <b>Run the checks</b>. Forge tests your code and sees whether you committed and pushed it.' },
   { page: '/assess', sel: ['.stepper', 'main'], title: 'Assess', text: 'Three rounds, easy to hard. A question you miss comes back after a few days until you have it. Passing all three opens the next day.' },
+  { page: '/resume', sel: ['#pick', 'main .card'], title: 'Ready to explain', text: 'Every line of your resume opens its story: the one-minute answer, how it was done, and what people will ask. <b>Interview</b> asks you a few questions a day, and <b>Commits</b> helps you tell the work behind it.' },
   { page: '/plan', sel: ['.voyage .txt', 'main'], title: 'Around the world', text: 'Every finished day takes you to the next city. Drag the Earth to spin it, or point at a stop to see its day.' },
   { page: '/howto', sel: '.nav-item[href="/howto"]', title: 'Help lives here', text: 'A short video, the guide, and answers to any question about Forge. This tour starts from here too.' },
 ];

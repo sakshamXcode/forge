@@ -66,7 +66,7 @@ async function history(repo) {
 }
 function read(repo) { // two windows asking at once read a repository once
   if (!reading.has(repo.path)) reading.set(repo.path, history(repo).finally(() => reading.delete(repo.path)));
-  return reading.get(repo.path).then((list) => { const known = notes().bank?.skills.map((s) => s.name) || []; return list.map((c) => { const files = c.files.map(([p, plus, minus]) => ({ path: p, plus, minus })); return { repo: repo.id, sha: c.sha, at: c.at, subject: c.subject, body: c.body, helped: c.helped, files: c.n, plus: c.plus, minus: c.minus, area: area(files.map((f) => f.path)), skills: skillsOf(`${c.subject} ${c.body}`, files, known), story: repo.story || '' }; }); });
+  return reading.get(repo.path).then((list) => { const known = notes().bank?.skills.map((s) => s.name) || []; return list.map((c) => { const files = c.files.map(([p, plus, minus]) => ({ path: p, plus, minus })); return { repo: repo.id, sha: c.sha, at: c.at, subject: c.subject, body: c.body, helped: c.helped, paths: files.map((f) => f.path), files: c.n, plus: c.plus, minus: c.minus, area: area(files.map((f) => f.path)), skills: skillsOf(`${c.subject} ${c.body}`, files, known), story: repo.story || '' }; }); });
 }
 const stories = () => readJSON(STORIES, () => ({}));
 const told = (s) => !!s && FIELDS.filter((f) => String(s[f] || '').trim().length > 8).length >= 3;
@@ -90,7 +90,7 @@ function fromNotes() {
 
 export async function overview() {
   const list = repos(); const all = (await Promise.all(list.map(read))).flat().sort((a, b) => b.at.localeCompare(a.at)); const mine = stories();
-  const commits = all.map((c) => ({ ...c, body: undefined, told: told(mine[c.repo]?.[c.sha]), begun: !!mine[c.repo]?.[c.sha] }));
+  const commits = all.map((c) => ({ ...c, body: undefined, paths: undefined, told: told(mine[c.repo]?.[c.sha]), begun: !!mine[c.repo]?.[c.sha] }));
   const small = (c) => c.files === 0 || c.plus + c.minus < 6; // nothing much to tell
   const next = commits.find((c) => !c.told && !small(c)) || null;
   return {
@@ -98,6 +98,13 @@ export async function overview() {
     repos: list.map((r) => { const own = commits.filter((c) => c.repo === r.id); return { ...r, count: own.length, told: own.filter((c) => c.told).length, last: own[0]?.at || null }; }),
     totals: { commits: commits.length, told: commits.filter((c) => c.told).length, plus: commits.reduce((t, c) => t + c.plus, 0), minus: commits.reduce((t, c) => t + c.minus, 0), days: new Set(commits.map((c) => c.at.slice(0, 10))).size },
   };
+}
+
+/** The learner's commits that changed one file of the project, for the Code Map. */
+export async function ofFile(file) {
+  const repo = repos().find((r) => r.fixed && same(r.path, loadConfig().repo)); if (!repo) return { commits: [] };
+  const want = String(file || '').replace(/\\/g, '/'); const mine = stories()[repo.id] || {};
+  return { commits: (await read(repo)).filter((c) => c.paths.includes(want)).slice(0, 8).map((c) => ({ repo: repo.id, sha: c.sha, at: c.at, subject: c.subject, told: told(mine[c.sha]) })) };
 }
 
 async function find(repoId, sha) {

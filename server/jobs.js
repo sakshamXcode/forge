@@ -12,6 +12,7 @@ import * as git from './git.js';
 import { notify } from './notify/index.js';
 import { mentor } from './ai/mentor.js';
 import { log } from './log.js';
+import { brief as resumeBrief } from './resume/index.js';
 
 const SCHED = statePath('scheduler.json');
 export const schedState = () => readJSON(SCHED, { done: {}, closed: {} });
@@ -141,6 +142,8 @@ export function morningBrief() {
     lines.push(`Learn: ${day.lessons.filter((l) => !l.optional).map((l) => l.title).join(' | ')}`);
     lines.push(`Build: ${day.mission.title}`);
     lines.push(`Assess: 3 rounds, easy -> hard (~${day.minutes?.assess || 20} min)`);
+    const r = resumeBrief();
+    if (r.ready) lines.push(`Interview: ${r.due ? `${count(r.due, 'question')} due, ` : ''}${count(r.perDay, 'question')} a day keep your resume ready (${r.done} of ${r.stories} lines are)`);
     lines.push(`Time: ~${(day.minutes?.learn || 60) + (day.minutes?.build || 75) + (day.minutes?.assess || 20)} min`);
   }
   const k = streak();

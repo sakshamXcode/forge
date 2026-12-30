@@ -364,6 +364,7 @@ route('POST', '/api/run', async (_, b) => KIT.runSnippet(b || {}));
 // ---------------- the resume: every line, every question about it, every commit behind it ----------------
 const asked = (req) => Object.fromEntries(new URL(req.url, 'http://x').searchParams);
 route('GET', '/api/resume', () => RESUME.view());
+route('GET', '/api/resume/today', async () => { const b = RESUME.brief(); return { ...b, commits: await COMMITS.lately().catch(() => null) }; });
 route('GET', '/api/resume/story/:id', ({ id }) => RESUME.full(id));
 route('GET', '/api/resume/number/:id', ({ id }) => RESUME.number(id));
 route('GET', '/api/resume/reference', () => RESUME.reference());
@@ -378,6 +379,7 @@ route('POST', '/api/resume/judge', (_, b) => COACH.judge(b));
 route('POST', '/api/resume/mock', (_, b) => COACH.mock(b));
 route('POST', '/api/resume/files', (_, b) => { const r = RESUME.bringIn(b); log('resume', `new notes: ${r.files.map((f) => f.what).join(', ')}`); return r; });
 route('GET', '/api/commits', () => COMMITS.overview());
+route('GET', '/api/commits/file', (_, __, req) => COMMITS.ofFile(asked(req).path));
 route('GET', '/api/commits/:repo/:sha', ({ repo, sha }) => COMMITS.commit(repo, sha));
 route('POST', '/api/commits/tell', (_, b) => COMMITS.tell(b));
 route('POST', '/api/commits/draft', (_, b) => COACH.story(b));
@@ -585,5 +587,5 @@ server.listen(PORT, '127.0.0.1', () => {
   setInterval(backupToday, 3600000);
   log('server', `Forge ${VERSION} listening on http://127.0.0.1:${PORT} (pid ${process.pid})`);
   console.log(`Forge listening on http://127.0.0.1:${PORT}`);
-  if (!process.env.FORGE_NO_SCHEDULER) startScheduler();
+  if (!process.env.FORGE_NO_SCHEDULER) { startScheduler(); setTimeout(() => COMMITS.overview().catch((e) => log('commits', e.message)), 15000); } // reads the history once, so that the Commits page opens at once
 });

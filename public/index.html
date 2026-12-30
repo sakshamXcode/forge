@@ -16,6 +16,7 @@
 import { page, setMd, esc, fmtMs, fmtDate, ICONS, odometer, bust, count, toast } from '/app.js';
 import { again } from '/router.js';
 import { cityOf, kmBetween } from '/journey-data.js';
+import { ring, readyLine, sayAloud } from '/prep.js';
 
 const { api, renderNav, every, wait, onLeave } = page();
 const s = await renderNav('/');
@@ -65,6 +66,7 @@ app.innerHTML = `
         <div class="track-rail" id="rail"><div class="rail"><i id="railFill"></i></div>
           ${[['Learn', '/learn', 'learn', e.learn.done, e.learn.total], ['Build', '/build', 'build', e.build.passed, e.build.total], ['Assess', '/assess', 'assess', e.assess.passed, 3]].map(([l, h, i, a, b], k) => `<a class="stn ${b && a >= b ? 'done' : ''}" href="${h}" style="left:${[8, 50, 92][k]}%"><span class="dot">${ICONS[i]}</span><span>${l} ${a} of ${b}</span></a>`).join('')}</div>
       </div>
+      <div class="card" id="cv" hidden></div>
       <div class="card">
         <div class="row between"><h3>Two weeks <em>of daily targets</em></h3><a class="small" href="/plan">Full plan</a></div>
         <div class="strip">${s.week.map((w) => `<div class="d ${w.today ? 'today' : ''} ${w.hit === true ? 'hit' : w.hit === false ? 'miss' : ''} ${!w.active ? 'off' : ''}" title="${w.label}${w.paused ? ' (day off)' : w.hit === true ? ', done' : w.hit === false ? ', missed' : ''}">${esc(w.label.split(' ')[0].replace(',', ''))}<b>${w.label.split(' ')[1]}</b></div>`).join('')}</div>
@@ -103,6 +105,16 @@ document.getElementById('accept')?.addEventListener('click', async () => {
 api.get('/api/plan').then((p) => {
   document.getElementById('heat').innerHTML = p.days.map((x) => `<i class="${x.status === 'done' ? 'l3' : x.status === 'current' ? 'cur' : ''}" title="Day ${x.day}: ${esc(x.title)}"></i>`).join('');
 });
+
+// ---- the resume: one line to explain, a few questions, one commit ----
+api.get('/api/resume/today').then((r) => {
+  if (!r.ready) return; const el = document.getElementById('cv'); const c = r.commits; el.hidden = false;
+  el.innerHTML = `<div class="row between"><h3>Ready to explain <em>your resume, a little every day</em></h3><span class="small muted">${r.done} of ${r.stories} lines ready</span></div>
+    ${r.line ? `<div class="lline">${ring(r.line.ready)}<p><b>${esc(r.line.title)}</b><br>${esc(r.line.text)}<br><span class="small muted">${readyLine(r.line.ready)}</span></p></div>` : ''}
+    <div class="row" style="margin-top:16px"><a class="btn primary" href="/interview?mode=today">${r.today ? 'Answer some more' : `Answer today\u2019s ${r.perDay === 5 ? 'five' : r.perDay}`}</a>${r.line ? `<a class="btn" href="/resume?line=${r.line.id}">Read the story</a>` : ''}${r.line ? '<button class="btn" data-say>Say it aloud</button>' : ''}</div>
+    ${c?.next ? `<a class="crow" style="margin-top:14px;border-top:1px solid var(--line);border-radius:0 0 var(--r) var(--r)" href="/commits?c=${encodeURIComponent(c.next.repo)}/${c.next.sha.slice(0, 12)}"><span class="mk none"></span><b>${esc(c.next.subject)}</b><small>Your next commit to explain. ${count(c.week, 'commit')} this week, ${c.totals.told} of ${c.totals.commits} told.</small></a>` : ''}`;
+  el.querySelector('[data-say]')?.addEventListener('click', async () => { const x = await api.get(`/api/resume/story/${r.line.id}`); sayAloud([{ story: x.id, title: x.title, line: x.lines[0], cues: x.cues }]); });
+}).catch(() => {});
 
 // ---- the clock and the day's rhythm ----
 const toMin = (hm) => { const [h, m] = hm.split(':').map(Number); return (h * 60 + m - endHour * 60 + 1440) % 1440; };

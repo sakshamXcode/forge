@@ -182,13 +182,15 @@ async function refreshGit() {
     const gs = await api.get('/api/git');
     if (!gs.exists) { card.innerHTML = `<h3>Git and GitHub</h3><p class="muted">There is no repository at <code>${esc(gs.repo)}</code> yet. Step 1 creates it.</p>`; return; }
     const web = (gs.remote || '').replace(/\.git$/, '');
+    const told = (c) => `/commits?c=${encodeURIComponent(gs.repo.split(/[\\/]/).filter(Boolean).pop())}/${esc(c.hash)}`;
     const row = (k, v) => `<div class="gitrow"><span>${k}</span><span>${v}</span></div>`;
     card.innerHTML = `<h3>Git and GitHub</h3>
       ${row('Branch', esc(gs.branch))}
       ${row('GitHub', gs.noUpstream ? 'not connected yet' : gs.ahead ? `${count(gs.ahead, 'commit')} to push` : web ? `<a href="${esc(web)}" target="_blank" rel="noopener">up to date</a>` : 'up to date')}
       ${row('Changes', gs.dirty ? `${count(gs.changedFiles, 'file')} not committed` : 'all committed')}
       ${row('Today', count(gs.commitsToday, 'commit'))}
-      ${gs.recent?.length ? `<details><summary class="arr small" style="padding:8px 0">Recent commits</summary><ul class="testlist" style="margin:0">${gs.recent.slice(0, 5).map((c) => `<li><span class="mono muted">${esc(c.hash)}</span> ${esc(c.subject)}</li>`).join('')}</ul></details>` : ''}
+      ${gs.recent?.length ? `<details><summary class="arr small" style="padding:8px 0">Recent commits</summary><ul class="testlist" style="margin:0">${gs.recent.slice(0, 5).map((c) => `<li><a href="${told(c)}">${esc(c.subject)}</a></li>`).join('')}</ul></details>` : ''}
+      ${gs.recent?.length ? `<a class="btn sm" style="width:100%;margin-top:8px" href="${told(gs.recent[0])}" title="${esc(gs.recent[0].subject)}">Explain your last commit</a>` : ''}
       <label class="field" style="margin-top:12px">Commit message<input id="cmsg" value="${esc(data?.day?.mission?.commit_message || '')}" placeholder="What did you change?"></label>
       <button class="btn" id="pushBtn" style="width:100%;margin-top:10px" ${data?.locked ? 'disabled' : ''}>Commit and push everything</button>
       <div class="tiny muted" style="margin-top:8px">Typing the git commands yourself is better practice. This is the shortcut.</div>`;

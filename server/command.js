@@ -7,6 +7,7 @@ import * as F from './focus.js';
 import { status as roundsOf } from './assess.js';
 import { count } from './words.js';
 import { duration } from './tonight.js';
+import { lookUp } from './resume/index.js';
 
 const PAGES = {
   '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/progress': 'Progress', '/settings': 'Settings', '/howto': 'How to', '/resume': 'Resume', '/interview': 'Interview', '/commits': 'Commits',
@@ -16,6 +17,7 @@ const WORDS = [
   [/^(build|mission|today'?s mission|project)$/, '/build'], [/^(assess|assessments?|tests?|quiz(?:zes)?|rounds?|exam)$/, '/assess'],
   [/^(plan|roadmap|programme|program|schedule overview|calendar)$/, '/plan'], [/^(code ?map|map|graph)$/, '/codemap'],
   [/^(progress|insights?|stats|statistics|analytics)$/, '/progress'], [/^(notes|notebook)$/, '/progress#notes'], [/^(weak spots?|weaknesses|strengths?)$/, '/progress#topics'],
+  [/^(resume|cv|my (?:resume|cv)|every line|resume lines?)$/, '/resume'], [/^(?:resume )?numbers$/, '/resume?view=numbers'], [/^(?:my )?skills$/, '/resume?view=skills'], [/^(interviews?|interview practice|interview questions?)$/, '/interview'], [/^(commits?|commit stories)$/, '/commits'],
   [/^(settings|admin|preferences|config)$/, '/settings'], [/^(schedule|pauses|pace settings|schedule settings)$/, '/settings#schedule'], [/^(alerts?|telegram|notifications?)(?: settings)?$/, '/settings#notify'],
   [/^(github|git)(?: settings)?$/, '/settings#github'], [/^(changes|publish(?:ing)?|change queue)$/, '/settings#changes'], [/^(ai|engine|model)(?: settings)?$/, '/settings#ai'],
   [/^(jobs)$/, '/settings#jobs'], [/^(logs?|system)$/, '/settings#system'], [/^(how ?to|guide|help|manual|tutorial video|tutorial)$/, '/howto'],
@@ -81,6 +83,20 @@ export function instant(raw, vm, api = {}) {
   if ((m = t.match(/^(?:(?:open|go to|goto|go back to|show me|show|take me to|switch to|bring up|launch|see) )?(?:the |my )?(.+?)(?: page| tab| screen)?$/))) {
     const hit = WORDS.find(([re]) => re.test(m[1]));
     if (hit) return open(hit[1]);
+  }
+  // the resume and the interview
+  if (/^(?:attack|test|check|challenge) (?:me on )?my numbers$/.test(t)) return open('/interview?mode=numbers', 'Defend your numbers. Say where each one comes from.');
+  if ((m = t.match(/^(?:start |begin |do |give me |run )?(?:a |an )?(?:(\d{2}) ?(?:min(?:ute)?s?) )?mock(?: interview)?(?: (?:for |of )?(\d{2}) ?(?:min(?:ute)?s?)?)?(?: (?:for |as )?(?:a |an )?(backend|front ?end|full ?stack|ai)(?: engineer| developer| role)?)?$/))) {
+    const len = [15, 30, 45].reduce((a, b) => (Math.abs(b - (Number(m[1] || m[2]) || 30)) < Math.abs(a - (Number(m[1] || m[2]) || 30)) ? b : a)); const role = (m[3] || 'fullstack').replace(' ', '');
+    return open(`/interview?mode=mock&minutes=${len}&role=${role}`, `**${len} minutes.** The answers stay hidden until the end.`);
+  }
+  if (/^(?:quick )?revision of everything$|^(?:say )?every line(?: in (?:one|a) minute)?(?: aloud)?$/.test(t)) return open('/interview?mode=say', 'Every line, one minute each. Speak aloud.');
+  if (/^(?:interview me|ask me interview questions?|today'?s (?:interview )?questions|start today'?s five)$/.test(t)) return open('/interview?mode=today', 'Today\u2019s questions.');
+  if (/^(?:explain|tell) (?:the |my )?(?:next|last|latest) commit$/.test(t)) return open('/commits', 'Choose a commit, or press **Explain the next one**.');
+  if ((m = t.match(/^(teach me|(?:open|show me|read me) (?:the )?story(?: of)?|grill me (?:on|about)|interview me (?:on|about)|practi[cs]e|say) (.+)$/))) {
+    const hit = lookUp(m[2]); const reading = /^(?:teach|open|show|read)/.test(m[1]); // anything not certain goes to Claude, as before
+    if (hit?.story) return open(reading ? `/resume?line=${hit.story}` : `/interview?mode=line&id=${hit.story}`, `${reading ? 'The story of' : 'Questions about'} **${hit.title}**.`);
+    if (hit?.skill && !reading) return open(`/interview?mode=skill&id=${encodeURIComponent(hit.skill)}`, `Questions about **${hit.title}**.`);
   }
   // look and feel
   if ((m = t.match(/^(?:turn on |switch to |use |go |enable |make it )?(dark|light|white|system)(?: mode| theme)?$/))) {

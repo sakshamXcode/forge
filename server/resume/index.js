@@ -174,6 +174,23 @@ export function view() {
     next: lineOfTheDay(n, p), perDay: loadConfig().resume.perDay, mocks: p.mocks.slice(-8).reverse(),
   };
 }
+/** The few numbers other pages and the morning brief show. */
+export function brief() {
+  const n = notes(); if (!n.bank) return { ready: false };
+  const p = record(); const day = today(); const marks = [...n.questions.keys()].map((id) => p.marks[id]).filter(Boolean); const stories = n.bank.sections.filter(isStory).map((s) => ready(s.id, p));
+  const line = n.bank.sections.find((s) => s.id === lineOfTheDay(n, p));
+  return { ready: true, version: n.bank.version, line: line && { id: line.id, title: line.title, text: line.lines[0] || '', ready: ready(line.id, p) }, due: marks.filter((m) => m.due <= day).length, today: marks.filter((m) => m.day === day).length, perDay: loadConfig().resume.perDay, done: stories.filter((r) => r.state === 'ready').length, stories: stories.length };
+}
+/** What somebody means by "B2", "the teams bot" or "redis": a story, a skill, or nothing certain. */
+export function lookUp(text) {
+  const n = notes(); if (!n.bank) return null;
+  const t = plain(text).toLowerCase().replace(/^(?:the |my |line |section |story )+/, '').trim(); if (!t) return null;
+  const s = n.bank.sections.find((x) => x.id.toLowerCase() === t); if (s) return { story: s.id, title: s.title };
+  const k = n.bank.skills.find((x) => names(x).includes(t) || x.name.toLowerCase() === t); if (k) return { skill: k.name, title: k.name };
+  const words = t.split(/[^a-z\d.%+#]+/).filter((w) => w.length > 1 && !['and', 'the', 'for', 'with', 'of', 'to'].includes(w)); if (!words.length || t.length < 4) return null;
+  const hits = n.bank.sections.filter(isStory).filter((x) => { const own = ` ${x.title.toLowerCase()} `; return words.every((w) => own.includes(w)); });
+  return hits.length === 1 ? { story: hits[0].id, title: hits[0].title } : null;
+}
 export function full(id) {
   const n = need(); const s = story(id); const p = record(); const order = n.bank.sections.map((x) => x.id); const k = order.indexOf(s.id);
   const near = (d) => { const x = n.bank.sections[k + d]; return x ? { id: x.id, title: x.title } : null; };

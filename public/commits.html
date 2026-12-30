@@ -33,7 +33,7 @@ function yearGrid(commits) { // one square a day, the last 53 weeks, darker mean
   for (let i = 0; i < 53 * 7; i++) {
     const d = new Date(from); d.setDate(from.getDate() + i); const k = iso(d); const n = by.get(k) || 0;
     if (i % 7 === 0 && d.getMonth() !== last && d.getDate() <= 7) { last = d.getMonth(); if (i / 7 < 51) months.push(`<span style="left:${((i / 7) * 100) / 53}%">${d.toLocaleDateString('en-IN', { month: 'short' })}</span>`); }
-    cells.push(d > today ? '<i class="out"></i>' : `<i${n ? ` class="l${n > 9 ? 3 : n > 3 ? 2 : 1}" data-d="${k}" data-c="${n}" tabindex="0" role="button" aria-label="${count(n, 'commit')} on ${fmtDate(k)}"` : ''}></i>`);
+    cells.push(d > today ? '<i class="hid"></i>' : `<i${n ? ` class="l${n > 9 ? 3 : n > 3 ? 2 : 1}" data-d="${k}" data-c="${n}" tabindex="0" role="button" aria-label="${count(n, 'commit')} on ${fmtDate(k)}"` : ''}></i>`);
   }
   return `<div class="year">${cells.join('')}</div><div class="year-m">${months.join('')}</div>`;
 }

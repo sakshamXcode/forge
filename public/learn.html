@@ -15,6 +15,7 @@
 <script type="module">
 import { page, setMd, esc, toast, ytThumb, daySelector, TRACK_LABEL, qs, pageHead, count, go, api as always } from '/app.js';
 import { runnable } from '/runnable.js';
+import { askBlock } from '/prep.js';
 
 const post = always.post; // a note is saved even when you have already left the page
 
@@ -141,6 +142,10 @@ async function load() {
     list.appendChild(c); seen.observe(c);
   }
   paintCount();
+  const at = n; api.get(`/api/resume/day/${n}`).then((mine) => { // where this lesson stands on the resume, and what they would ask
+    if (at !== n) return;
+    for (const l of d.lessons) { const x = mine[l.id]; const c = document.getElementById(`lesson-${l.id}`); if (!x?.questions.length || !c) continue; const box = document.createElement('div'); box.className = 'onres'; box.innerHTML = `<h3>On your resume</h3>${askBlock(x)}`; c.insertBefore(box, c.querySelector('.notes')); }
+  }).catch(() => {});
 }
 load().catch((e) => { app.innerHTML = `<div class="card warn">${esc(e.message)}</div>`; });
 </script>

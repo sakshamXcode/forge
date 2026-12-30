@@ -1,5 +1,5 @@
 // What Resume, Interview and Commits share: how ready something is, the marks of an answer, and "say it aloud".
-import { api, esc, halo, bust, toast, count, cachedState } from '/app.js';
+import { api, esc, md, halo, bust, toast, count, cachedState } from '/app.js';
 
 export const LEVEL = { warm: 'Warm-up', explain: 'Explain it', deep: 'In depth', attack: 'Under pressure' };
 export const MARK = { got: ['Got it', 'ok', '\u2713'], partly: ['Partly', 'part', '\u00bd'], again: ['Not yet', 'bad', '\u2715'] };
@@ -75,3 +75,13 @@ export function sayAloud(list, onSaved) {
 /** The three marks. pick(mark) is called at a click, or with the keys 1, 2 and 3 where the page listens for them. */
 export const markRow = (now) => `<div class="marks" role="group" aria-label="How did it go">${Object.entries(MARK).map(([m, [name, cls, sign]], i) => `<button data-mark="${m}" class="${now === m ? 'on' : ''}"><span class="mk ${cls}">${sign}</span>${name}<kbd>${i + 1}</kbd></button>`).join('')}</div>`;
 export const scoreLine = (n) => `<span class="score" style="--v:${n / 5}"><i></i></span><b>${n} of 5</b>`;
+
+// ---------------- today's lesson and the resume ----------------
+const line1 = (text) => md(text).replace(/^<p>|<\/p>\s*$/g, '');
+const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] || '');
+/** Where the learner used what a lesson teaches, and up to three questions somebody could ask about it. x: one answer of /api/resume/day/:n */
+export function askBlock(x) {
+  const used = x.stories.map((s) => `<a href="/resume?line=${s.id}">${esc(s.title)}</a>`); const ids = encodeURIComponent(x.questions.map((q) => q.id).join(','));
+  return `<p style="margin:0 0 6px">${x.direct ? `This lesson is about your own work: ${and(used)}.` : `${and(x.skills.map((k) => `<b>${esc(k)}</b>`))} ${x.skills.length > 1 ? 'are' : 'is'} on your resume${used.length ? `. You used ${x.skills.length > 1 ? 'them' : 'it'} in ${and(used)}` : ''}.`} Could you answer ${x.questions.length === 1 ? 'this' : 'these'}?</p>
+    <div class="qtoc">${x.questions.map((q) => `<a href="/interview?mode=pick&amp;ids=${encodeURIComponent(q.id)}">${markDot(q.last?.mark)}<span>${line1(q.q)}</span></a>`).join('')}</div><a class="btn" style="margin-top:12px" href="/interview?mode=pick&amp;ids=${ids}">Answer ${x.questions.length === 1 ? 'it' : 'them'} now</a>`;
+}

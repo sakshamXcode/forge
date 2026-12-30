@@ -52,8 +52,8 @@ const open = async (p, u, ms = 1900) => { const from = p.url().replace(BASE, '')
 const say = async (p, t, ms = 900) => { await p.click('.mb-in'); await p.keyboard.type(t); await p.keyboard.press('Enter'); await sleep(ms); };
 
 const S = {
-  async pages() { const p = await tab(); for (const u of ['/', '/learn', '/build', '/assess', '/plan', '/codemap', '/progress', '/settings', '/howto', '/fuel']) { await open(p, u, 1700); await p.waitForNetworkIdle({ idleTime: 400, timeout: 4000 }).catch(() => {}); if (!(await p.waitForSelector('.earth.on', { timeout: 5000 }).catch(() => null))) errors.push(`${u}: the planet did not appear`); await shot(p, `page${u.replace(/\W/g, '-')}`); } },
-  async dark() { const p = await tab({ theme: 'dark' }); for (const u of ['/', '/learn', '/settings']) { await open(p, u, 1700); await shot(p, `dark${u.replace(/\W/g, '-')}`); } },
+  async pages() { const p = await tab(); for (const u of ['/', '/learn', '/build', '/assess', '/resume', '/interview', '/commits', '/plan', '/codemap', '/progress', '/settings', '/howto', '/fuel']) { await open(p, u, 1700); await p.waitForNetworkIdle({ idleTime: 400, timeout: 4000 }).catch(() => {}); if (!(await p.waitForSelector('.earth.on', { timeout: 5000 }).catch(() => null))) errors.push(`${u}: the planet did not appear`); await shot(p, `page${u.replace(/\W/g, '-')}`); } },
+  async dark() { const p = await tab({ theme: 'dark' }); for (const u of ['/', '/learn', '/resume', '/settings']) { await open(p, u, 1700); await shot(p, `dark${u.replace(/\W/g, '-')}`); } },
   async today() {
     const p = await tab(); await open(p, '/', 2600); await shot(p, 'today-1');
     await p.evaluate(() => scrollTo(0, innerHeight - 60)); await sleep(4000); await shot(p, 'today-2');
@@ -117,7 +117,7 @@ const S = {
       window.fetch = async (u, o) => { const r = await get(u, o); if (window.slow && /api\/(day|plan|insights)/.test(u)) await new Promise((ok) => setTimeout(ok, 700)); return r; };
     });
     // something only that page has: the address changes at the click, while the page before is still there
-    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.lesson', '/build': '#checks .chk', '/assess': '.stepper', '/plan': '#card h2', '/progress': '.pg', '/codemap': '.cmap, main .empty-map', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
+    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.lesson', '/build': '#checks .chk', '/assess': '.stepper', '/resume': '#paper, .dropz', '/interview': '#mock, .empty', '/commits': '#list', '/plan': '#card h2', '/progress': '.pg', '/codemap': '.cmap, main .empty-map', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
     const nav = (u) => p.click(`.nav-item[href="${u}"]`);
     const is = async (u, how) => { // the right page is there, whole, in the same window
       await p.waitForFunction((path, sel) => location.pathname === path && document.querySelector(`main ${sel}`), { timeout: 6000 }, u, HAS[u]).catch(() => {});

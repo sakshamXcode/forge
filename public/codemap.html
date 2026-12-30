@@ -147,7 +147,8 @@ async function select(id) {
     ${Object.entries(groups).map(([t, list]) => `<div class="nav-label">${t[0].toUpperCase()}${t.slice(1)}s</div>${list.map((s) => `<div class="small mono" style="padding:2px 0"><a href="#" data-line="${s.line}">${esc(s.name)}</a> <span class="muted">${s.line}</span></div>`).join('')}`).join('') || '<div class="muted small">Nothing defined at the top level.</div>'}
     <div class="nav-label">Uses (${n.imports.length})</div>${n.imports.map(link).join('<br>') || '<span class="muted small">nothing of yours</span>'}
     <div class="nav-label">Used by (${n.importedBy.length})</div>${n.importedBy.map(link).join('<br>') || '<span class="muted small">nothing yet</span>'}
-    <div class="nav-label">Source</div><div class="md"><pre style="max-height:420px"><code class="language-${n.kind === 'py' ? 'python' : 'typescript'}">Loading</code></pre></div>`;
+    <div id="fc"></div><div class="nav-label">Source</div><div class="md"><pre style="max-height:420px"><code class="language-${n.kind === 'py' ? 'python' : 'typescript'}">Loading</code></pre></div>`;
+  api.get(`/api/commits/file?path=${encodeURIComponent(id)}`).then((r) => { if (selected !== id || !r.commits.length) return; det.querySelector('#fc').innerHTML = `<div class="nav-label">Your commits (${r.commits.length})</div>${r.commits.map((c) => `<div class="small" style="padding:2px 0"><a href="/commits?c=${encodeURIComponent(c.repo)}/${c.sha.slice(0, 12)}">${esc(c.subject)}</a>${c.told ? ' <span class="muted">told</span>' : ''}</div>`).join('')}`; }).catch(() => {});
   det.querySelectorAll('[data-go]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); select(a.dataset.go); }; });
   try {
     const f = await api.get(`/api/codemap/file?path=${encodeURIComponent(id)}`);

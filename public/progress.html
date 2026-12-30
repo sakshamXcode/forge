@@ -14,11 +14,12 @@
 <main id="app"></main>
 <script type="module">
 import { page, esc, fmtDate, TRACK_LABEL, pageHead, halo, count } from '/app.js';
+import { readyLine } from '/prep.js';
 
 const { api, renderNav } = page();
 const s = await renderNav('/progress');
 const app = document.getElementById('app');
-const d = await api.get('/api/insights');
+const [d, cv] = await Promise.all([api.get('/api/insights'), api.get('/api/resume').catch(() => ({}))]);
 const T = d.totals;
 const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`);
 const name = (t) => TRACK_LABEL[t] || t[0].toUpperCase() + t.slice(1);
@@ -30,7 +31,7 @@ const total14 = d.focus.reduce((a, b) => a + b.minutes, 0);
 const weak = d.topics.find((t) => t.percent < 75 && t.asked >= 3);
 
 app.innerHTML = `
-  ${pageHead({ eyebrow: 'Progress', title: 'What you have built up', line: T.days ? `${count(T.days, 'day')} done, ${count(s.streak, 'day')} in a row, ${dur(T.focusMinutes)} of focus.` : 'It fills in by itself from your first lesson on.', name: 'Progress', ctl: `<a class="btn" href="#focus">Focus</a><a class="btn" href="#topics">Topics</a><a class="btn" href="#missed">Missed</a><a class="btn" href="#notes">Notes</a>` })}
+  ${pageHead({ eyebrow: 'Progress', title: 'What you have built up', line: T.days ? `${count(T.days, 'day')} done, ${count(s.streak, 'day')} in a row, ${dur(T.focusMinutes)} of focus.` : 'It fills in by itself from your first lesson on.', name: 'Progress', ctl: `<a class="btn" href="#focus">Focus</a><a class="btn" href="#topics">Topics</a><a class="btn" href="#missed">Missed</a>${cv.ready ? '<a class="btn" href="#resume">Resume</a>' : ''}<a class="btn" href="#notes">Notes</a>` })}
   <div class="pg">
     <section class="card dial w5"><div class="ringwrap">${halo(s.completed, s.currentDay, s.total)}<div class="mid"><b>${s.completed}</b><span>of ${s.total} days</span></div></div>
       <div class="sum"><span><b>${T.lessons}</b>lessons done</span><span><b>${dur(T.focusMinutes)}</b>of focus</span><span><b>${T.answered}</b>questions answered</span><span><b>${T.roundsPassed ? `${T.firstTry} of ${T.roundsPassed}` : 'none yet'}</b>rounds passed at first try</span></div></section>
@@ -48,6 +49,9 @@ app.innerHTML = `
       <a class="card note" style="display:block;margin:0 0 6px;box-shadow:none;padding:14px 18px" href="/assess#warmup"><b>${d.review.due ? `${count(d.review.due, 'question')} to review now` : 'Nothing to review today'}</b><div class="small muted">${d.review.upcoming.filter((u) => u.count).map((u) => `${u.count} on ${fmtDate(u.date)}`).join(', ') || 'A missed question returns after 1, 3, 7 and 14 days, until you have it for good.'}</div></a>
       ${d.door.length ? `<p class="small muted" style="margin:10px 0 0">At the door this week: ${d.door.map((x) => `${fmtDate(x.date).replace(/,.*/, '')} ${x.asked - x.missed.length} of ${x.asked}`).reverse().join(', ')} right at the first try.</p>` : ''}
       ${d.missed.length ? `<div class="ql">${d.missed.map((m) => `<a href="/learn?day=${m.day || 1}">${esc(m.prompt)}<span>${esc(name(m.topic))}, day ${m.day}, ${esc(m.level)}</span></a>`).join('')}</div>` : `<div class="empty">${T.answered ? 'None. Clean sheet so far.' : 'They will be listed here, with a link back to the lesson.'}</div>`}</section>
+    ${cv.ready ? `<section class="card wide" id="resume"><div class="row between"><h3>Your resume <em>${cv.totals.ready} of ${cv.totals.stories} lines ready to explain</em></h3><a class="btn sm" href="/interview">Practise</a></div>
+      <div class="muted" style="margin-bottom:16px">${cv.totals.seen ? `${count(cv.totals.seen, 'question')} tried, ${cv.totals.got} answered well.${cv.totals.due ? ` ${cv.totals.due} due today.` : ''}` : 'Not started yet. Five questions a day are enough.'}${cv.mocks.find((m) => m.score != null) ? ` Last mock interview: ${cv.mocks.find((m) => m.score != null).score} of 5.` : ''}</div>
+      <div class="gbar c3">${cv.stories.map((x) => `<a href="/resume?line=${x.id}" title="${esc(readyLine(x.ready))}"><span>${esc(x.title)}</span><span>${Math.round(x.ready.part * 100)}%</span><div class="bar"><i style="--v:${x.ready.part}"></i></div></a>`).join('')}</div></section>` : ''}
     <section class="card wide" id="notes"><div class="row between"><h3>My notes</h3>${d.notes.length ? '<input id="nq" type="search" placeholder="Search my notes" style="width:260px">' : ''}</div><div class="nb" id="nb"></div></section>
   </div><div class="tipbox" role="status"></div>`;
 

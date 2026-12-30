@@ -176,12 +176,12 @@ function paintUsage(u) {
 
 // ---------------- suggestions while typing (and page-aware chips) ----------------
 function places() {
-  const list = [['Today', '/'], ['Fuel', '/fuel'], ['Learn', '/learn'], ['Build', '/build'], ['Assess', '/assess'], ['Plan', '/plan'], ['Code Map', '/codemap'], ['Progress', '/progress'], ['My notes', '/progress#notes'], ['Settings', '/settings'], ['How to', '/howto'],
+  const list = [['Today', '/'], ['Fuel', '/fuel'], ['Learn', '/learn'], ['Build', '/build'], ['Assess', '/assess'], ['Resume', '/resume'], ['Resume: numbers', '/resume?view=numbers'], ['Resume: say it right', '/resume?view=care'], ['Interview', '/interview'], ['Mock interview', '/interview#mock'], ['Commits', '/commits'], ['Plan', '/plan'], ['Code Map', '/codemap'], ['Progress', '/progress'], ['My notes', '/progress#notes'], ['Settings', '/settings'], ['How to', '/howto'],
     ['Settings: schedule and pauses', '/settings#schedule'], ['Settings: AI engine', '/settings#ai'], ['Settings: alerts', '/settings#notify'], ['Settings: GitHub', '/settings#github'], ['Settings: publish changes', '/settings#changes'], ['Settings: start-up and logs', '/settings#system']];
   const days = S ? Array.from({ length: Math.min(S.total, S.currentDay + 2) }, (_, i) => S.currentDay + 2 - i).filter((d) => d > 0 && d <= S.total).map((d) => [`Day ${d}`, `/learn?day=${d}`]) : [];
   return [...list, ...days].map(([l, to]) => ({ l, k: 'Open', f: () => go(to) }));
 }
-const ACTIONS = ['Start a 25 minute focus session', 'Play today\u2019s fuel', 'Run the checks', 'Start the next round', 'Take tomorrow off', 'How am I doing', 'What\u2019s next', 'Commit and push', 'Dark mode', 'Light mode', 'Take the tour'].map((l) => ({ l, k: 'Do', f: () => send(l) }));
+const ACTIONS = ['Start a 25 minute focus session', 'Play today\u2019s fuel', 'Run the checks', 'Start the next round', 'Take tomorrow off', 'How am I doing', 'What\u2019s next', 'Attack my numbers', 'Every line in one minute', 'Commit and push', 'Dark mode', 'Light mode', 'Take the tour'].map((l) => ({ l, k: 'Do', f: () => send(l) }));
 function paintSuggestions() {
   const q = input.value.trim().toLowerCase();
   sel = -1;
@@ -211,6 +211,9 @@ function pageActions() {
     '/learn': [DO.explain(), DO.example(), DO.quiz(), ['What the mission needs', 'What from this lesson do I need for today\u2019s mission?']],
     '/build': [['Give me a hint', 'I\u2019m stuck on the mission. Look at my code and give me a hint that lets me find it myself, not the solution.'], ['Review my code', 'Review my code for today\u2019s mission: what is good, what to fix, and why.'], ['Why does it fail', 'Why is my check failing? Look at my code and the check\u2019s output.'], ['Explain the mission', 'Explain today\u2019s mission in simple words: what I am building and why.'], same('Run the checks')],
     '/assess': [['Explain my mistake', 'Explain my last mistake, and how to spot it next time.'], ['More practice', 'Give me more practice on my weak spot.'], same('Start the next round')],
+    '/resume': [['Teach me this line', 'Teach me the resume line I have open, from zero, in small steps. Ask me one question after each step and wait.'], ['Grill me on it', 'Be the interviewer and grill me on the resume line I have open: one question at a time, then say what was missing in my answer.'], ['What must I not say', 'What must I be careful about on this line? Which wording is honest and which is not?'], same('Every line in one minute')],
+    '/interview': [['Ask me one', 'Be the interviewer: ask me one question about my resume, wait for my answer, then say what was missing.'], ['Weakest line', 'Which resume line am I weakest at, and what should I do about it today?'], same('Attack my numbers'), same('Mock interview 30 minutes')],
+    '/commits': [['Explain this commit', 'Explain the commit I have open in simple words: what was the problem, what changed, and why this way.'], ['Ask me about it', 'Ask me one interview question about the commit I have open. Wait for my answer.'], ['My week', 'Look at my commits of the last seven days and tell me the story of my week in five sentences I could say in an interview.']],
     '/plan': [['Realistic plan', 'Make a realistic plan with me.'], same('Slow down'), same('Speed up'), same('When do I finish')],
     '/codemap': [['Explain the data flow', 'How does data flow through my project?'], ['What to refactor', 'What should I refactor first, and why?']],
     '/progress': [['What to revise', 'What should I revise first?'], ['Quiz my weak topic', 'Quiz me on my weakest topic, one question at a time.'], ['Summarise my notes', 'Summarise my notes.']],

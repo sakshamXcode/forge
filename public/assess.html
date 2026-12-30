@@ -14,6 +14,7 @@
 <main id="app"></main>
 <script type="module">
 import { page, setMd, esc, toast, daySelector, qs, highlight, pageHead, count, fmtDate, TRACK_LABEL } from '/app.js';
+import { askBlock } from '/prep.js';
 import { qInput, inlineMd, valueOf, isEmpty, gapHtml, typedHtml } from '/question.js';
 
 const { api, renderNav, onPage, onLeave, every } = page();
@@ -73,7 +74,15 @@ function render(active = null) {
   box.id = 'round';
   box.className = 'round'; box.style.marginTop = active ? 0 : 'var(--gap)';
   app.appendChild(box);
-  if (!active) renderWarmup();
+  if (!active) { renderWarmup(); interview(); }
+}
+/** What an interviewer could ask about the same topics: practice, not part of the three rounds. */
+async function interview() {
+  const at = n; const mine = Object.values(await api.get(`/api/resume/day/${n}`).catch(() => ({}))).filter((x) => x.questions.length); if (!mine.length || at !== n || document.querySelector('#round .card, #iv')) return;
+  const first = mine.find((x) => x.direct) || mine[0]; const all = mine.flatMap((x) => x.questions); const uniq = (list) => [...new Map(list.map((x) => [x.id || x, x])).values()];
+  const el = document.createElement('div'); el.id = 'iv'; el.className = 'card'; el.style.cssText = 'margin-top:var(--gap);max-width:var(--read)';
+  el.innerHTML = `<h3>In an interview <em>the same topics, not graded</em></h3>${askBlock(first.direct ? first : { direct: false, skills: uniq(mine.flatMap((x) => x.skills)).slice(0, 3), stories: uniq(mine.flatMap((x) => x.stories)).slice(0, 2), questions: uniq(all).slice(0, 4) })}`;
+  app.append(el);
 }
 
 /** A break is only a suggestion: the round can be taken again at any moment. The line counts down and goes when the time is over. */
