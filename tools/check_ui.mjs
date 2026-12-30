@@ -1,5 +1,5 @@
 // node tools/check_ui.mjs <output folder> [scenario ...] - opens a throwaway copy of Forge in headless Edge/Chrome, walks the UI,
-// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn dark router door
+// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn resume dark router door
 import fs from 'node:fs';
 import { tmpDir } from '../tests/tmp.mjs';
 import os from 'node:os';
@@ -11,7 +11,7 @@ import puppeteer from 'puppeteer-core';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'forge-ui'));
 const want = process.argv.slice(3);
-const PORT = 8781 + Math.floor(Math.random() * 8);
+const PORT = 8600 + Math.floor(Math.random() * 150); // several parts may run side by side
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXE = process.env.BROWSER_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => fs.existsSync(p));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,6 +24,10 @@ if (want.includes('progress')) { // same sample history the tutorial uses
   new Function('fs', 'path', 'ROOT', `${src}; return demoHistory;`)(fs, path, ROOT)(state);
 }
 
+if (want.includes('resume') && !fs.existsSync(path.join(state, 'resume', 'bank.md'))) { // no notes on this computer: the example from the documentation
+  fs.mkdirSync(path.join(state, 'resume'), { recursive: true });
+  fs.writeFileSync(path.join(state, 'resume', 'bank.md'), /^````markdown\r?\n([\s\S]*?)^````/m.exec(fs.readFileSync(path.join(ROOT, 'docs', 'RESUME_BANK.md'), 'utf8'))[1]);
+}
 const door = !want.length || want.includes('door'); // the Mentor's questions before Forge opens: only that scenario switches them on
 {
   const at = (f) => path.join(state, f); const read = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8')); const cfg = read('config.json');
@@ -52,7 +56,7 @@ const open = async (p, u, ms = 1900) => { const from = p.url().replace(BASE, '')
 const say = async (p, t, ms = 900) => { await p.click('.mb-in'); await p.keyboard.type(t); await p.keyboard.press('Enter'); await sleep(ms); };
 
 const S = {
-  async pages() { const p = await tab(); for (const u of ['/', '/learn', '/build', '/assess', '/resume', '/interview', '/commits', '/plan', '/codemap', '/progress', '/settings', '/howto', '/fuel']) { await open(p, u, 1700); await p.waitForNetworkIdle({ idleTime: 400, timeout: 4000 }).catch(() => {}); if (!(await p.waitForSelector('.earth.on', { timeout: 5000 }).catch(() => null))) errors.push(`${u}: the planet did not appear`); await shot(p, `page${u.replace(/\W/g, '-')}`); } },
+  async pages() { await Promise.all([['/', '/learn', '/build', '/assess', '/resume', '/interview', '/commits'], ['/plan', '/codemap', '/progress', '/settings', '/howto', '/fuel']].map(async (list) => { const p = await tab(); for (const u of list) { await open(p, u, 1700); await p.waitForNetworkIdle({ idleTime: 400, timeout: 4000 }).catch(() => {}); if (!(await p.waitForSelector('.earth.on', { timeout: 5000 }).catch(() => null))) errors.push(`${u}: the planet did not appear`); await shot(p, `page${u.replace(/\W/g, '-')}`); } })); },
   async dark() { const p = await tab({ theme: 'dark' }); for (const u of ['/', '/learn', '/resume', '/settings']) { await open(p, u, 1700); await shot(p, `dark${u.replace(/\W/g, '-')}`); } },
   async today() {
     const p = await tab(); await open(p, '/', 2600); await shot(p, 'today-1');
@@ -81,7 +85,7 @@ const S = {
   async progress() { // sample answers, notes and focus time in the throwaway copy
     const p = await tab();
     for (const [l, t] of [['py', 'venv = one private toolbox per project.\nActivate it before pip install, every time.'], ['react', 'const by default. let only when it really changes. Never var.'], ['stack', 'git add chooses, git commit saves, git push shares.']]) await fetch(`${BASE}/api/notes/1`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: JSON.stringify({ lesson: l, text: t }) });
-    await open(p, '/progress', 2200); await p.hover('.cols button:nth-of-type(10)'); await sleep(300);
+    await open(p, '/progress', 2200); await p.waitForSelector('.cols button', { timeout: 6000 }).catch(() => shot(p, 'progress-empty')); await p.hover('.cols button:nth-of-type(10)'); await sleep(300);
     await p.screenshot({ path: path.join(OUT, 'progress-full.png'), fullPage: true });
   },
   async bar() {
@@ -191,7 +195,7 @@ const S = {
     await p.setRequestInterception(true);
     p.on('request', (r) => { if (!r.url().endsWith('/api/command')) { r.continue(); return; } sent.push(JSON.parse(r.postData())); r.respond({ status: 200, contentType: 'application/json', body: '{"accepted":true}' }); });
     const explain = 'Explain this in simple words, with a tiny example.';
-    await open(p, '/learn', 2000); await say(p, 'Why is a list mutable?', 500); is('Why is a list mutable?', 'own question');
+    await open(p, '/learn', 2000); await say(p, 'Why is a list mutable?', 900); is('Why is a list mutable?', 'own question');
     if (!(await p.$eval('.mb-feed', (f) => f.innerText)).includes('Why is a list mutable?')) bad('my question is not in the conversation');
     await p.click('[data-run="0"]'); await sleep(300); is(explain, 'an action as it is');
     await p.click('[data-add="0"]'); await sleep(200); const n = sent.length; await p.keyboard.type('in two lines'); await sleep(100); if (sent.length !== n) bad('+ did not wait for instructions'); await shot(p, 'ask-1-instructions'); await p.keyboard.press('Enter'); await sleep(300); is(`${explain}\nMy instructions: in two lines`, '+ with instructions');
@@ -210,6 +214,18 @@ const S = {
     await p.waitForFunction(() => !document.querySelector('.mb').classList.contains('busy') && document.querySelectorAll('.mb-m.bot').length > 0, { timeout: 100000 }).catch(() => errors.push('mentor: no answer'));
     await sleep(500); await shot(p, 'mentor-2-answer');
     console.log(`mentor answered in ${Math.round((Date.now() - t0) / 1000)}s:`, await p.$$eval('.mb-m.bot', (b) => b.at(-1)?.innerText));
+  },
+  async resume() { // from a line of the resume to its story, its questions, a mock interview left halfway, and a commit put into words
+    const p = await tab(); const text = (q) => p.$eval(q, (e) => e.textContent.trim()).catch(() => ''); const press = async (q, ms = 700) => { const el = await p.waitForSelector(q, { timeout: 5000 }).catch(() => null); if (!el) { errors.push(`resume: ${q} is missing on ${await p.evaluate(() => location.pathname + location.search)}`); return false; } await el.evaluate((e) => { e.scrollIntoView({ block: 'center' }); e.click(); }); await sleep(ms); return true; };
+    await open(p, '/resume', 1500); await press('#paper .pl:nth-of-type(1)'); await shot(p, 'resume-1');
+    await press('#pick [data-say]', 1200); if (!(await p.$('.sa'))) errors.push('resume: the speaking screen did not open'); await shot(p, 'resume-2-aloud'); await p.keyboard.press('Escape'); await sleep(600); if (await p.$('.sa')) errors.push('resume: Escape does not close the speaking screen');
+    await press('#pick .btn.primary', 1500); if (!(await p.$('#sLine'))) errors.push('resume: the story did not open'); await shot(p, 'resume-3-story');
+    await open(p, '/interview?mode=today', 1300); await p.type('.ask-a', 'My own words.'); await press('[data-show]'); if (!(await text('#ans'))) errors.push('interview: no answer is shown'); await shot(p, 'interview-1');
+    const q = await text('.ask-q'); await press('[data-mark="got"]', 1300); if (q === await text('.ask-q')) errors.push('interview: it does not go on after a mark');
+    await open(p, '/interview?mode=mock&minutes=15', 1300); await p.type('.ask-a', 'First answer.'); await press('[data-next]'); const second = await text('.ask-q'); await p.type('.ask-a', 'Half an answer');
+    await press('.ctl a[href="/interview"]', 1500); await press('a[href*="go=1"]', 1500); if (second !== await text('.ask-q') || await p.$eval('.ask-a', (e) => e.value) !== 'Half an answer') errors.push('interview: a mock interview left halfway does not go on where it stopped');
+    await press('#stop', 1200); if (!(await p.$('#all details'))) errors.push('interview: no review at the end'); await shot(p, 'interview-2-review');
+    await open(p, '/commits', 800); if (await p.waitForSelector('#list a, #list .empty', { timeout: 15000 }).then((e) => e.evaluate((x) => x.tagName === 'A')).catch(() => errors.push('commits: the list did not load'))) { await press('#list a', 1800); for (const f of ['problem', 'change', 'reason']) await p.type(`[data-f="${f}"]`, `This is the ${f} in my own words.`); await sleep(1500); if (!/Told/.test(await text('#ok'))) errors.push('commits: the story is not saved'); await shot(p, 'commits-1'); }
   },
   async learn() {
     const p = await tab(); await open(p, '/learn', 2200);
