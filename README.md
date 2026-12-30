@@ -1,3 +1,5 @@
+<a href="https://sakshamxcode.github.io"><picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/sakshamXcode/sakshamXcode/main/assets/forge-phone.webp"><img src="https://raw.githubusercontent.com/sakshamXcode/sakshamXcode/main/assets/forge.webp" alt="A toy hammers a day of learning into gold: Forge" width="100%"></picture></a>
+
 # Forge
 
 **A local AI mentor that turns "I want to build X and master the stack behind it" into a daily
