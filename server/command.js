@@ -9,7 +9,7 @@ import { count } from './words.js';
 import { duration } from './tonight.js';
 
 const PAGES = {
-  '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/progress': 'Progress', '/settings': 'Settings', '/howto': 'How to',
+  '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/progress': 'Progress', '/settings': 'Settings', '/howto': 'How to', '/resume': 'Resume', '/interview': 'Interview', '/commits': 'Commits',
 };
 const WORDS = [
   [/^(today|home|dashboard|main page|today page)$/, '/'], [/^fuel$/, '/fuel'], [/^(learn|lessons?|today'?s lessons?|learning)$/, '/learn'],

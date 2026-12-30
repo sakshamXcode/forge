@@ -27,6 +27,9 @@ import * as CODEMAP from './codemap.js';
 import * as CMD from './command.js';
 import * as FOCUS from './focus.js';
 import * as KIT from './learnkit.js';
+import * as RESUME from './resume/index.js';
+import * as COACH from './resume/coach.js';
+import * as COMMITS from './commits.js';
 import { usageGuard } from './guard.js';
 import { insights } from './insights.js';
 import { CACHE, SAFE, sendFile, inside, buildId } from './files.js';
@@ -83,7 +86,7 @@ const VENDOR = {
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
   '/fonts/jbmono-600.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-600-normal.woff2'),
 };
-const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html', '/progress': 'progress.html' };
+const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html', '/progress': 'progress.html', '/resume': 'resume.html', '/interview': 'interview.html', '/commits': 'commits.html' };
 
 function serveStatic(req, res, pathname, versioned) {
   const page = PAGES[pathname];
@@ -358,6 +361,29 @@ FOCUS.setOnCut(() => { log('focus', 'the clock stopped at the last sign of life 
 route('GET', '/api/notes/:day', ({ day }) => KIT.notesFor(Number(day)));
 route('POST', '/api/notes/:day', ({ day }, b) => KIT.saveNote(Number(day), b.lesson, b.text));
 route('POST', '/api/run', async (_, b) => KIT.runSnippet(b || {}));
+// ---------------- the resume: every line, every question about it, every commit behind it ----------------
+const asked = (req) => Object.fromEntries(new URL(req.url, 'http://x').searchParams);
+route('GET', '/api/resume', () => RESUME.view());
+route('GET', '/api/resume/story/:id', ({ id }) => RESUME.full(id));
+route('GET', '/api/resume/number/:id', ({ id }) => RESUME.number(id));
+route('GET', '/api/resume/reference', () => RESUME.reference());
+route('GET', '/api/resume/text/:id', ({ id }, _, req) => ({ text: RESUME.text(id, asked(req).part) })); // for the Mentor: one part of one story
+route('GET', '/api/resume/practice', (_, __, req) => { const q = asked(req); return RESUME.practice({ ...q, ids: q.ids?.split(',') }); });
+route('GET', '/api/resume/day/:n', ({ n }) => RESUME.forLessons(getDay(Number(n))?.lessons));
+route('POST', '/api/resume/mark', (_, b) => RESUME.mark(b));
+route('POST', '/api/resume/said', (_, b) => RESUME.said(b));
+route('POST', '/api/resume/note', (_, b) => RESUME.note(b));
+route('POST', '/api/resume/update', (_, b) => RESUME.update(b));
+route('POST', '/api/resume/judge', (_, b) => COACH.judge(b));
+route('POST', '/api/resume/mock', (_, b) => COACH.mock(b));
+route('POST', '/api/resume/files', (_, b) => { const r = RESUME.bringIn(b); log('resume', `new notes: ${r.files.map((f) => f.what).join(', ')}`); return r; });
+route('GET', '/api/commits', () => COMMITS.overview());
+route('GET', '/api/commits/:repo/:sha', ({ repo, sha }) => COMMITS.commit(repo, sha));
+route('POST', '/api/commits/tell', (_, b) => COMMITS.tell(b));
+route('POST', '/api/commits/draft', (_, b) => COACH.story(b));
+route('POST', '/api/commits/follow', (_, b) => COMMITS.follow(b));
+route('POST', '/api/commits/unfollow', (_, b) => COMMITS.unfollow(b));
+
 route('GET', '/api/fuel', () => KIT.fuelState());
 route('POST', '/api/fuel', (_, b) => KIT.setFuel(b || {}));
 
@@ -484,13 +510,14 @@ const server = http.createServer(async (req, res) => {
         const m = pathname.match(r.re);
         if (!m) continue;
         const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]));
-        const body = req.method === 'POST' ? await readBody(req, pathname === '/api/setup/resume' ? 14_000_000 : 2_000_000) : {};
+        const body = req.method === 'POST' ? await readBody(req, ['/api/setup/resume', '/api/resume/files'].includes(pathname) ? 14_000_000 : 2_000_000) : {};
         const out = await r.handler(params, body, req);
         return send(res, 200, out ?? { ok: true });
       }
       return send(res, 404, { error: 'unknown endpoint' });
     }
     const versioned = url.searchParams.has('v');
+    if (pathname === '/resume.pdf') return REV.locked() ? send(res, 423, 'Answer the Mentor\u2019s questions first') : await sendFile(req, res, RESUME.pdfFile(), CACHE.check);
     if (pathname.startsWith('/media/')) return await sendFile(req, res, inside(HELP.MEDIA, pathname.slice(7)), versioned ? CACHE.fixed : CACHE.check);
     return await serveStatic(req, res, pathname, versioned);
   } catch (e) {

@@ -41,6 +41,8 @@ export const DEFAULTS = {
   },
   assess: { cooldownMinutes: 10, warmupSize: 3 },
   revision: { everyDays: 1, questions: 3, lastDays: 0, startAfterDays: 3 }, // questions before Forge opens (everyDays 0 = never), from every finished day (lastDays 0) or only the last few
+  resume: { perDay: 5 }, // interview questions a day
+  commits: { repos: [], author: '' }, // more repositories to follow on the Commits page: [{path, story}]; author: whose commits (empty = the first name in user.name)
   contentgen: {
     enabled: true,
     lookahead: 8, // keep the next 8 days ready
