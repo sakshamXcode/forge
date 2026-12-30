@@ -27,6 +27,7 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - If you miss a day, Today says how many days you are behind. **Accept the delay** counts from today again (your finish date moves),
   **Plan it with me** asks the Mentor for a way to catch up.
 
+- **Ready to explain** shows the resume line of the day, the interview questions that are due, and your commits of the last week.
 - Behind every page is a live Earth: white land, golden water. It keeps turning while you move between pages, and slows down when
   you read or switch to another window, to go easy on the battery.
 
@@ -55,6 +56,7 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
   videos to watch, resources to read and a short practice.
 - **Run the code in the lesson:** Python and JavaScript examples have a **Run** button. Click the code to change it and run it again;
   **Reset** brings the original back.
+- **On your resume** at the end of a lesson shows where you used this yourself, and up to three questions an interviewer would ask about it.
 - **My notes** under each lesson saves as you type.
 - **Mark as done. Next lesson** at the end of each lesson ticks it off and takes you on. The list at the right shows your progress,
   and **Continue** at the top jumps to the first unfinished lesson.
@@ -70,6 +72,7 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - **Git and GitHub** shows your branch and recent commits. Typing the git commands yourself is better practice;
   **Commit and push everything** is the shortcut.
 - When all checks pass, **Take round 1** appears right there.
+- **Explain your last commit** opens the newest commit, so you can put it into words while you still remember it.
 - **Request review** asks the mentor to read your code and judge each criterion; the verdict appears on the page.
 
 ## Assess
@@ -87,6 +90,37 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - **Review** brings back questions you missed after 1, 3, 7 and 14 days, one at a time. It is not graded.
 - Passing all three rounds plus the build checks qualifies you for the next day.
 
+## Resume
+- **Resume** shows your resume the way others see it. **Click any line**: beside it you get the one-minute answer, and **Open the full story** has
+  how it works, why it was built that way, what went wrong, your own part, the honest limits, and every question people may ask about it.
+- The ring beside a line shows how ready you are. A line is ready when you answer 7 of 10 of its questions well and have said it aloud.
+- **Say it aloud** opens a full screen with a clock and a few cue words. Speak for a minute, then tick what you said. Nothing is recorded.
+- The buttons at the top: **Numbers** has the working behind every figure (how it was counted, and what to say when somebody doubts it), **Say it right** lists wordings
+  that need an honest explanation and old claims you should never use again, **Skills** has every technology with your own example of it, and **Big picture** shows how everything fits together.
+- In a story, **Newer than the notes** keeps a fact that changed after the notes were written, and **In my words** keeps the version you would really say.
+- New version of your notes? Drop the files into the box on the Resume page, or press **Choose files**: the question bank (`.md`), the number workings (`.html`), the resume
+  (`.docx`, and the `.pdf` to look at). Your marks stay with every question that is still in it, and the version before is kept.
+
+## Interview
+- **Interview** asks you the questions from your own notes. **Start today's five** brings back what is due and adds new ones about the line of the day.
+- Write the answer or say it aloud first, press **Show the answer**, compare, and mark yourself: **Got it**, **Partly** or **Not yet** (keys **1** to **3**).
+  A question you know comes back after 1, 3, 7, 14 and 30 days. One you missed comes back tomorrow.
+- **Let the Mentor judge it** compares your answer with your notes and shows what was right, what was missing, a better way to say it and the next question
+  they would ask. It also warns you when an answer claims more than your notes do. This uses a little of your Claude session; everything else here is free.
+- **Attack my numbers** asks where each figure comes from. **Every line in one minute** goes through the whole resume aloud. **What you missed** collects the weak ones.
+- **Mock interview**: 15, 30 or 45 minutes, for full stack, backend, frontend or AI engineer. The answers stay hidden until the end. Then the Mentor can review all of them at once, or
+  you compare them yourself. If you leave halfway, you can go on where you stopped, within 12 hours.
+- **Find a question** searches every question and every answer.
+
+## Commits
+- **Commits** collects the commits you made in all your projects and helps you to explain each one: what was the problem, what you changed, why this way, and how you checked it.
+- Open a commit to see its files and changes, and answer the four short questions under **Tell it**. Three of them count as told.
+- **Draft it for me** lets the Mentor read the commit and suggest how to tell it. The draft stands beside your words and never replaces them. It comes from the code itself, not
+  from the message, and says what only you can know.
+- Choose a repository, a day in the year, or **Not told yet**. **At work** collects the commits that your notes mention from projects that are not on this computer.
+- **Add or remove a repository** follows another project folder and can connect it to a line of your resume. Forge only reads it.
+- Forge recognises your commits by the author name. It uses your first name from the setup; change it with `commits.author` in `state/config.json`, or ask the Mentor.
+
 ## Plan
 - **Plan** is your trip around the world: one city for every study day, eastward from Mumbai until you are home again. Finish a day
   and you travel to the next city. Your photo marks where you are, a solid line shows where you have been, dots show the way ahead.
@@ -97,11 +131,13 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 ## Progress
 - **Progress** shows your focused minutes for the last two weeks, how you score by topic (from your real answers, weakest
   first), the questions coming back for review, and **every note you have written**, searchable, with a link to its lesson.
+- **Your resume** shows how ready you are for each line. Click one to open its story.
 - Ask the Mentor bar "what should I revise first" on this page: it reads the same data and your notes.
 
 ## Code Map
 - **Code Map** draws your project's files and how they import each other, so you can see how data flows.
   Today's mission files are highlighted. Click a file to see its functions and code.
+- **Your commits** beside a file shows when and why you changed it, with a link to the full story.
 - It starts empty and fills in as you build.
 
 ## The Mentor bar
@@ -113,6 +149,8 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - **Direct commands happen instantly and are free:** "open the plan", "day 5", "focus for 25 minutes", "take tomorrow off",
   "pace 0.75", "slow down", "play the Greek stories", "run the checks", "start the next round", "commit and push",
   "am I on track", "what's next", "when do I finish", "dark mode". Changes come with an **Undo**.
+- **For interviews:** "interview me", "attack my numbers", "mock interview 30 minutes backend", "every line in one minute", "explain my last commit",
+  "practise redis", or a line by its number, for example "teach me B2" and "grill me on E1".
 - **Anything else goes to Claude**, who sees the page you are on: "explain this simpler", "why is my check failing",
   "make a realistic plan with me", "add five practice questions on closures", "make the plan page show weekends in grey".
 - **Select any text** on a page and a small box opens beside it. Write your own question about it and press Enter, or click
@@ -148,7 +186,7 @@ System (start with your computer, restart, logs). You can also just tell the Men
 
 ## Shortcuts
 - **Ctrl + K** or **/** opens the Mentor bar. **Esc** closes it.
-- **Ctrl + Enter** runs the lesson code you are editing.
+- **Ctrl + Enter** runs the lesson code you are editing. In Interview it shows the answer, then the next question. **1** to **3** mark your answer.
 - **Ctrl + Alt + F** opens Forge from anywhere (desktop shortcut).
 - The theme button at the bottom of the sidebar switches Light, Dark or System.
 
@@ -163,6 +201,8 @@ System (start with your computer, restart, logs). You can also just tell the Men
   message are shown. Ask the mentor if you're stuck.
 - **No questions for a day yet** - Forge writes upcoming days every morning at 05:00; the mentor can write one now.
 - **Forge only shows a question** - that is the Mentor at the door. Answer it (guessing is fine, the explanation follows) and Forge opens.
+- **"has no sections with questions that Forge can read"** when you add your notes - the file is not in the expected format. `docs/RESUME_BANK.md` in the Forge folder shows it with an example.
+- **A commit is missing on Commits** - it was made with another name or email, or the project is not followed yet. Add the repository on the Commits page.
 - **Telegram stopped** - Settings → Alerts → Send test; reconnect if the token changed.
 - Logs live in the Forge folder under `state/logs/forge.log`.
 - **After a power cut** - nothing to do: Forge saves every change safely, repairs a damaged file from its last good copy, and keeps
@@ -171,6 +211,7 @@ System (start with your computer, restart, logs). You can also just tell the Men
   hardware acceleration switched off. Everything else works the same.
 
 ## Privacy
+Your resume, the question bank and everything you practise stay in `state/`, which is never committed or published.
 Everything runs locally on 127.0.0.1 - other devices can't open Forge. Your keys and tokens are stored in
 `state/secrets.json` and never shown in the pages. Only your project code (to your GitHub) and alerts (to your
 Telegram) leave the computer, plus requests to Claude for the mentor and content.

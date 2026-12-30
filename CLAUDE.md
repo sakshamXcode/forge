@@ -17,7 +17,7 @@ The first sentence is often a ready-made button ("Explain this in simple words..
 added themselves. Those instructions win wherever the two differ.
 ```bash
 F=${FORGE_URL:-http://127.0.0.1:8770}; H='-H x-forge:1 -H content-type:application/json'
-curl -s -X POST $H $F/api/ui -d '{"action":"open","to":"/build?day=1"}'       # / /fuel /learn /build /assess /plan /codemap /progress /settings#tab /howto
+curl -s -X POST $H $F/api/ui -d '{"action":"open","to":"/build?day=1"}'       # / /fuel /learn /build /assess /resume /interview /commits /plan /codemap /progress /settings#tab /howto
 curl -s -X POST $H $F/api/ui -d '{"action":"highlight","target":"#gitCard","text":"Your commits are here"}'
 curl -s -X POST $H $F/api/ui -d '{"action":"focus","minutes":25,"label":"text.py"}'   # also: focus-stop, fuel {"deck":"today|Greek|..."}, theme {"value":"dark"}, tour, toast {"text"}, refresh
 curl -s -X POST $H $F/api/ui -d '{"commands":[{"action":"toast","text":"Pace is 0.75x"},{"action":"refresh"}]}'
@@ -26,7 +26,7 @@ curl -s -X POST $H $F/api/ui -d '{"commands":[{"action":"toast","text":"Pace is 
   `open` then `highlight` over describing where to click. Do not move the learner to another page if they only asked a question.
 - Simple commands ("open plan", "take tomorrow off", "pace 0.75", "focus 25") are handled by `server/command.js` without you.
 - Keep answers short: they appear in a small panel over the page. Lead with the answer. Long material goes into a file or a lesson.
-- Useful selectors: Today `.dayclock` `#flow` `#fuelCard`; Learn `#lesson-<id>` `#toc`; Build `#steps` `#checks` `#gitCard`; Assess `.stepper`; Plan `.tile.current` `.tile[data-day="5"]`; Settings `#pane`.
+- Useful selectors: Today `.dayclock` `#flow` `#fuelCard`; Learn `#lesson-<id>` `#toc`; Build `#steps` `#checks` `#gitCard`; Assess `.stepper`; Resume `#paper`; Interview `#mock` `#find`; Commits `#list`; Plan `.tile.current` `.tile[data-day="5"]`; Settings `#pane`.
 - **Usage:** they never want to spill into paid credits. Forge stops starting your turns at `mentor.maxFiveHourUtilization` (default 85%).
   Do not launch subagents or long multi-file jobs unless they ask; read only what you need.
 
@@ -67,7 +67,7 @@ or change a feature, update `docs/HOWTO.md` (and the tour/video script if the UI
   `assess.js`, `build.js` + `checks.js` (mission checks), `jobs.js` + `scheduler.js` (daily jobs),
   `claude.js` (this session), `notify/` (Telegram bot API - the user's chosen channel - and Windows toasts; WhatsApp was removed at the user's request), `schedule.js` (pace maths).
 - `server/store.js` - every save (temporary file, flushed, renamed; `.bak` and `state/backups/<date>/` are the nets after a power cut). Write state only through it. `server/proc.js` - every program Forge starts (time limits, clean stop). `server/files.js` - static files, caching, video ranges, the `build` value in `/api/state`.
-- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Plan, Code Map, Settings, How to; `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `focus.js` (Focus mode), `fuel.js` (stories).
+- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Resume, Interview, Commits, Plan, Progress, Code Map, Settings, How to; `prep.js` (shared by the interview pages, with the 60-second speaking screen), `runnable.js` (code boxes that run); `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `focus.js` (Focus mode), `fuel.js` (stories).
 - `media/` - graded background scenes (`tools/media/scenes.py`) and the tutorial video; personal, never committed.
 - `state/focus.json`, `state/notes.json` (the learner's lesson notes: read them to see how they understand a topic), `state/fuel.json`.
 - `curriculum/roadmap.json` - the 84-day plan (titles, tracks, missions, contracts). `curriculum/days/day-NN.json`
@@ -117,7 +117,7 @@ curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"Gi
   What is next, done or off comes from `state.tonight` (`server/tonight.js`), never worked out again on a page.
 - Page scripts run inside one window (`public/router.js`): only `import { ... } from '...'` at the start of a line, no exports, and the script
   begins with `const { api, renderNav, every, ... } = page();`, so timers and listeners stop when the learner leaves the page.
-- UI changes: `node tools/check_ui.mjs <folder> pages dark`, then `router`, `bar focus`, `fuel`, `today plan learn tour` (each under a minute) walks a throwaway copy, saves screenshots and fails on script errors.
+- UI changes: `node tools/check_ui.mjs <folder> pages dark`, then `resume`, `router`, `bar focus`, `fuel`, `today plan learn tour` (each under a minute) walks a throwaway copy, saves screenshots and fails on script errors.
 - Server code changes: keep them small, run `node --check server/<file>.js`, then
   `curl -s -X POST $H $F/api/admin/restart` as your LAST action of the turn (the launcher restarts Forge in
   ~3 s; this chat resumes automatically on the next message).
@@ -133,12 +133,35 @@ curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"Gi
 3. If questions on a topic were missed, add a short `remedial_md` (2-4 targeted exercises) to today's override
    file (merge with existing fields, don't drop them).
 4. If the learner is 2+ days behind, propose (do not apply) a catch-up plan in the review.
-5. Reply in chat in 2-4 lines.
+5. If they practised for interviews that day (`/api/resume/today`, `/api/resume/practice?mode=missed`), one line about the weakest answer. Never quote the notes in the review: its
+   last line goes to Telegram.
+6. Reply in chat in 2-4 lines.
 
 ## The second look
 `server/secondlook.js` + `server/gap.js`: after a round that was not passed, a separate Claude call judges the typed answers again; `gap.js` names small slips without Claude.
 In `state/progress.json` a wrong result keeps `given` (what was typed) and `look` (`counts`, `difference`, `why`); `accepted` holds answers that count from then on. Use `given` in your
 nightly review: it shows whether a miss was a slip or a misunderstanding. Do not write `look` or `accepted` yourself.
+
+## Resume, Interview and Commits
+The learner's own interview notes live in `state/resume/` (`bank.md`, `workings.html`, `resume.docx`, `resume.pdf`; format: `docs/RESUME_BANK.md`),
+their marks, spoken runs, notes and mocks in `state/resume-practice.json`, the commits they told in `state/commit-stories.json`. All of it is **private**: never copy
+any of it into a tracked file, a commit message, StackScout or anything that leaves this PC. The bank is long, so never read the file whole; ask for one part:
+```bash
+curl -s $F/api/resume/today                                  # line of the day, questions due, commits of the last week
+curl -s "$F/api/resume/text/B2?part=say"                     # one story: say basics how build where why wrong numbers mine limits questions checks (no part: the short version)
+curl -s "$F/api/resume/practice?mode=search&text=redis"      # find questions; also mode=today | line&id=B2 | skill&id=<name> | numbers | missed
+curl -s $F/api/commits ; curl -s $F/api/commits/<repo>/<sha> # their commits, and one with its changes
+curl -s -X POST $H $F/api/resume/mark -d '{"id":"<question id>","mark":"got|partly|again","answer":"what they said","via":"mentor"}'   # after you asked it in the chat
+curl -s -X POST $H $F/api/resume/update -d '{"id":"F1","text":"what is true now"}'   # something newer than the notes; shown above the story. ONLY if the user tells you or it is a fact you checked
+```
+- **Only facts from the notes.** Never add a number, a reason, a file or a result that is not there; say "that is not in your notes" instead. What the notes list as retired
+  must never come back, not even in an example. What they call weak, a teammate's or not built stays exactly that. An honest "I don't remember, this is how I would check"
+  is a better answer than a guess, and tell them so.
+- When they want to be interviewed in the chat: one question at a time, wait for the answer, then what was right, what was missing, one better sentence, and the follow-up
+  a real interviewer would ask. Start with a warm-up question, then go deeper, and include one attack on a number. Mark each question through the API so it comes back on its day.
+- For a whole session send them to the page (`open` `/interview?mode=line&id=B2`, `?mode=mock&minutes=30&role=backend`, `/resume?line=B2`, `/commits?c=<repo>/<sha>`): it keeps the marks by itself.
+- A commit is explained from its diff, not from its message. If the reason is not visible, ask them for it. If an assistant helped to write it, that is fine to say; they still have to be able to explain every part.
+- `server/resume/parse.js` reads the notes, `index.js` keeps the practice, `coach.js` makes the three Claude calls (one answer, one mock, one commit), `server/commits.js` reads git and never writes to a repository.
 
 ## The door
 `server/revision.js` + `public/door.js`: once a study day Forge opens only after a few questions from the passed rounds of all finished days are answered right.
