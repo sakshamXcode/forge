@@ -2,19 +2,48 @@
 
 # Forge
 
-**A local AI mentor that turns "I want to build X and master the stack behind it" into a daily
-Learn → Build → Assess routine — and keeps you honest about it.**
+**Learn to code by writing the code yourself.** AI can build your app in an afternoon. Then it breaks, and you cannot
+fix it, because you never learned what is underneath. Forge is for that moment. You name something you want to build,
+and for 30 to 84 days it teaches you the basics while **you** write it, one real part a day.
 
-Forge runs on your own machine. Every day it gives you three short lessons, one mission on a real product
-you are building (verified by automated checks against your repo), and a three-round assessment
-(easy → medium → hard) that unlocks the next day. It tracks a schedule, tells you when you miss a target,
-pushes your project to GitHub every night, and puts a persistent Claude Code mentor in a bar on top of every page
-that can change the plan, review your code and write upcoming lessons.
+**A day with Forge**
+
+1. **Learn.** Three short lessons on what today's part needs, with code you can run and change.
+2. **Build.** You write that part in your own editor, in your own project. Forge runs real tests on your files
+   (pytest, Vitest, git) and tells you what is still wrong. The mentor gives hints before it gives solutions.
+3. **Prove it.** Three rounds of questions, from easy to hard, also with code to write. Pass, and the next day opens.
+   What you missed comes back after 1, 3, 7 and 14 days, until it sticks.
+
+**It is for you if** you finished ten tutorials and still freeze in front of an empty file, or if AI writes your code and
+you can no longer explain it.
+
+Forge runs on your own machine. It keeps the schedule, tells you when you fall behind, pushes your project to GitHub
+every night, and has a Claude Code mentor in a bar on top of every page that can change the plan, review your code and
+write the next lessons.
 
 The included programme, **Forge 84**, takes a developer from Python + React fundamentals to a production AI
-product in 84 days: [StackScout](https://github.com/sakshamXcode/stackscout), an AI job matcher with
+product in 84 days: **StackScout**, an AI job matcher with
 evidence for every claim (FastAPI, React 19/TypeScript, Postgres, Redis, Celery, MongoDB, SSE, LLM pipelines,
 evals, MCP, Next.js, Docker, CI).
+
+## How it works
+
+You write the code yourself. Forge checks it, every day.
+
+<a href=".github/flow.svg"><picture><source media="(max-width: 600px)" srcset=".github/flow-phone.svg"><img src=".github/flow.svg" width="100%" alt="How Forge works: Name a project, then Writes the plan, then Learn three basics, then Write the code, then Runs your code, then Tests you, then Next day opens, then Nudges you"></picture></a>
+
+<details><summary>The same steps in words, with the files that do them</summary>
+
+1. **Name a project.** Your level, your hours, your deadline. <sub>you</sub> [`setup.js`](server/setup.js)
+2. **Writes the plan.** Claude, 30 to 84 days, in one roadmap file. <sub>AI</sub> [`contentgen.js`](server/contentgen.js)
+3. **Learn three basics.** Short lessons, code you can run. <sub>you</sub> [`curriculum.js`](server/curriculum.js)
+4. **Write the code.** In your own editor, for your own project. <sub>you</sub> [`build.js`](server/build.js)
+5. **Runs your code.** Pytest, Vitest and git checks. <sub>check</sub> [`checks.js`](server/checks.js) → step 4 (not yet: a hint)
+6. **Tests you.** Easy, medium, hard, also with code to write. <sub>check</sub> [`assess.js`](server/assess.js)
+7. **Next day opens.** Misses come back after 1, 3, 7, 14 days. <sub>data</sub> [`progress.js`](server/progress.js) → step 3 (tomorrow)
+8. **Nudges you.** Desktop and Telegram, saves to GitHub nightly. <sub>server</sub> [`scheduler.js`](server/scheduler.js)
+
+</details>
 
 ## What you get
 | Page | What it does |
