@@ -69,19 +69,19 @@ test('it asks quick questions: a missed one first, the others from the lectures,
 });
 
 test('every lecture so far gets its turn, old and new, before one returns; or only the last days if the learner wants that', () => {
-  const file = path.join(state, 'revision.json'); const days = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [i + 1, 20 - i]));
+  const file = path.join(state, 'revision.json'); const have = Array.from({ length: 84 }, (_, i) => i + 1).filter((n) => getDay(n).assessment).slice(0, 7); const days = Object.fromEntries(have.map((n, i) => [n, 20 - i])); // a copy without the lessons about the learner's own work has no day 7
   history(days);
   const lectures = new Set(Object.keys(days).flatMap((n) => getDay(Number(n)).assessment.rounds.flatMap((r) => r.questions).filter((q) => q.type !== 'code' && q.match !== 'regex').map((q) => lecture(q.id))));
   const asked = {}; const seen = []; const rounds = Math.ceil(lectures.size / 3);
   for (let i = 0; i < rounds; i++) { // one door after another; the dates only have to grow
     fs.writeFileSync(file, JSON.stringify({ today: null, asked, days: {} })); R.view();
     const ids = queue(); const date = S.addDays(today, i - rounds);
-    if (!i) assert.deepEqual([Number(ids[0].slice(1, 3)), Number(ids[1].slice(1, 3)), Number(ids[2].slice(1, 3))], [1, 7, 1], 'the oldest, the newest, the next oldest');
+    if (!i) assert.deepEqual([Number(ids[0].slice(1, 3)), Number(ids[1].slice(1, 3)), Number(ids[2].slice(1, 3))], [have[0], have.at(-1), have[0]], 'the oldest, the newest, the next oldest');
     for (const q of ids) { asked[q] = date; seen.push(lecture(q)); }
   }
   assert.equal(new Set(seen.slice(0, lectures.size)).size, lectures.size, 'nothing came twice before everything came once');
   history(days); C.patchConfig({ revision: { lastDays: 3, questions: 7 } }); R.view();
-  for (const q of queue()) assert.ok([5, 6, 7].includes(Number(q.slice(1, 3))), q);
+  for (const q of queue()) assert.ok(have.slice(-3).includes(Number(q.slice(1, 3))), q);
 });
 
 test('a wrong answer explains, comes back until it is right, and is reviewed again tomorrow; then the door opens for the day', async () => {
