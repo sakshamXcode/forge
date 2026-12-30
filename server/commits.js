@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig, patchConfig, checkPatch, statePath, ROOT } from './config.js';
 import { readJSON, writeJSON } from './store.js';
-import { git, isRepo } from './git.js';
+import { git as run, isRepo } from './git.js';
 import { programDate } from './schedule.js';
 import { touch, save as saveProgress } from './progress.js';
 import { scrub } from './log.js';
@@ -15,6 +15,7 @@ const STORIES = statePath('commit-stories.json'); // {repo: {sha: {problem, chan
 const FIELDS = ['problem', 'change', 'reason', 'proof'];
 const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 const nameOf = (p) => path.basename(path.resolve(p));
+const git = (dir, args, o) => run(dir, ['-c', 'core.quotepath=off', ...args], o); // names with accents as they are, not as "\303\244"
 
 export function repos() {
   const cfg = loadConfig(); const list = [];
@@ -45,7 +46,7 @@ function skillsOf(subject, files, known) {
 // ---------------- reading ----------------
 // What git says about a commit never changes, so it is read once and kept in state/cache/commits.json; later only the new ones are read.
 const CACHE = statePath('cache', 'commits.json');
-const V = 1; let kept = null; const reading = new Map();
+const V = 2; let kept = null; const reading = new Map();
 const raw = (out) => out.split('\x1e').filter(Boolean).map((block) => {
   const [meta, stat = ''] = block.split('\x1d'); const [sha, at, subject, body = ''] = meta.split('\x1f');
   const own = stat.split('\n').map((l) => l.split('\t')).filter((x) => x.length === 3 && !NOISE.test(x[2])).map(([p, m, f]) => [f, Number(p) || 0, Number(m) || 0]);
