@@ -169,7 +169,7 @@ export function view() {
     ready: true, version: b.version, updated: b.updated, pdf: n.pdf, paper: n.paper, groups: b.groups.map(({ id, title }) => ({ id, title })), stories,
     more: b.sections.filter((s) => !isStory(s)).map((s) => card(s, p)),
     skills: b.skills.map((k) => ({ name: k.name, group: k.group, section: k.section, total: k.questions.length, got: k.questions.filter((x) => p.marks[x]?.mark === 'got').length })),
-    numbers: n.numbers.map(({ id, title, line, backed, story: s }) => ({ id, title, line, backed, story: s })), careful: b.careful, retired: b.retired,
+    numbers: n.numbers.map(({ id, title, line, backed, story: s, questions }) => ({ id, title, line, backed, story: s, asks: questions.length })), careful: b.careful, retired: b.retired,
     totals: { questions: all.length, seen: marks.length, got: marks.filter((m) => m.mark === 'got').length, due: marks.filter((m) => m.due <= day).length, today: marks.filter((m) => m.day === day).length, ready: stories.filter((s) => s.ready.state === 'ready').length, stories: stories.length },
     next: lineOfTheDay(n, p), perDay: loadConfig().resume.perDay, mocks: p.mocks.slice(-8).reverse(),
   };

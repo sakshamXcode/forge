@@ -92,7 +92,7 @@ test('files are checked before anything is replaced, and the version before is k
   assert.equal(r.files.length, 4); assert.equal(r.version, 'v3');
   const v = R.view(); assert.equal(v.ready, true); assert.equal(v.stories.length, 1); assert.equal(v.totals.questions, 3 + 1 + 4 + 1); assert.deepEqual(v.skills.map((s) => s.name), ['Python', 'Redis', 'TypeScript']);
   assert.deepEqual(v.paper.map((p) => p.kind), ['name', 'sub', 'contact', 'head', 'job', 'line', 'line']); assert.deepEqual(v.paper[5].stories, ['A1']); assert.deepEqual(v.paper[6].stories, []); assert.equal(v.paper[4].right, '2024 - 2026');
-  assert.equal(v.numbers[0].story, 'A1'); assert.match(R.number('n0').md, /\| 1 \| 4 < 5 \|/);
+  assert.equal(v.numbers[0].story, 'A1'); assert.equal(v.numbers[0].asks, 1); assert.match(R.number('n0').md, /\| 1 \| 4 < 5 \|/);
   const bank = fs.readFileSync(path.join(state, 'resume', 'bank.md'), 'utf8');
   assert.throws(() => bring(['new.md', BANK.replace('v3', 'v4')], ['cv.docx', 'broken']), /not a Word document/);
   assert.throws(() => bring(['new.md', '# nothing in it']), /RESUME_BANK/); assert.throws(() => bring(['x.exe', 'x']), /question bank/); assert.throws(() => bring(['x.pdf', 'x']), /not a PDF/); assert.throws(() => R.bringIn({ files: [] }), /at least one/);
