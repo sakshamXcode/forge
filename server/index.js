@@ -248,9 +248,10 @@ route('POST', '/api/git/sync', async (_, b) => {
 
 route('GET', '/api/config', () => publicConfig());
 route('POST', '/api/config', (_, b) => {
-  const allowed = ['schedule', 'notify', 'assess', 'revision', 'mentor', 'user', 'github', 'repo', 'contentgen'];
+  const allowed = ['schedule', 'notify', 'assess', 'revision', 'mentor', 'user', 'github', 'repo', 'contentgen', 'resume', 'commits'];
   const patch = Object.fromEntries(Object.entries(b || {}).filter(([k]) => allowed.includes(k)));
   if (patch.repo !== undefined && (typeof patch.repo !== 'string' || !fs.existsSync(patch.repo))) throw Object.assign(new Error('repo folder does not exist'), { status: 400 });
+  if (patch.commits) patch.commits = { author: patch.commits.author }; // repositories only via /api/commits/follow, which looks at the folder first
   if (patch.notify?.telegram) delete patch.notify.telegram.token; // tokens only via /api/telegram/connect
   patchConfig(checkPatch(patch));
   J.reviseVerdicts();

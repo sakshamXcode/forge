@@ -93,6 +93,7 @@ export function checkPatch(patch) {
   const out = fit(DEFAULTS, patch, no);
   const s = out.schedule || {};
   for (const [k, min, max] of [['everyDays', 0, 7], ['questions', 1, 10], ['lastDays', 0, 84], ['startAfterDays', 0, 30]]) { const v = out.revision?.[k]; if (v !== undefined && !(Number.isInteger(v) && v >= min && v <= max)) no(`revision.${k}`, `must be a whole number from ${min} to ${max}`); }
+  const n = out.resume?.perDay; if (n !== undefined && !(Number.isInteger(n) && n >= 1 && n <= 20)) no('resume.perDay', 'must be a whole number from 1 to 20');
   if (s.pace !== undefined && !(s.pace >= 0.25 && s.pace <= 3)) no('pace', 'must be between 0.25 and 3');
   if (s.dayStartHour !== undefined && !(Number.isInteger(s.dayStartHour) && s.dayStartHour >= 0 && s.dayStartHour <= 12)) no('schedule.dayStartHour', 'must be a whole hour from 0 to 12');
   if (s.restWeekdays && (s.restWeekdays.some((d) => !Number.isInteger(d) || d < 0 || d > 6) || new Set(s.restWeekdays).size > 6)) no('schedule.restWeekdays', 'must be weekdays from 0 (Sunday) to 6, and not all of them');

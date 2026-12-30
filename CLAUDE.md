@@ -154,6 +154,8 @@ curl -s $F/api/commits ; curl -s $F/api/commits/<repo>/<sha> # their commits, an
 curl -s -X POST $H $F/api/resume/mark -d '{"id":"<question id>","mark":"got|partly|again","answer":"what they said","via":"mentor"}'   # after you asked it in the chat
 curl -s -X POST $H $F/api/resume/update -d '{"id":"F1","text":"what is true now"}'   # something newer than the notes; shown above the story. ONLY if the user tells you or it is a fact you checked
 ```
+- Settings: questions a day `-d '{"resume":{"perDay":5}}'` (1 to 20) and whose commits count `-d '{"commits":{"author":"Ada"}}'` go to `/api/config`. A repository is followed with
+  `/api/commits/follow` (`{"path":"C:/code/shop","name":"Shop","story":"A1"}`, name and story optional) and left with `/api/commits/unfollow` (`{"path":...}`).
 - **Only facts from the notes.** Never add a number, a reason, a file or a result that is not there; say "that is not in your notes" instead. What the notes list as retired
   must never come back, not even in an example. What they call weak, a teammate's or not built stays exactly that. An honest "I don't remember, this is how I would check"
   is a better answer than a guess, and tell them so.

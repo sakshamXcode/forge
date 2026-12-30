@@ -190,6 +190,8 @@ test('the pages get their data, the PDF is served, and behind the closed door th
   assert.equal((await post('/api/resume/mark', { id, mark: 'got' })).status, 200); assert.equal((await post('/api/resume/mark', { id, mark: 'got' }, {})).status, 403, 'only the pages of Forge may write');
   assert.equal((await get('/api/resume/story/Z9')).status, 404); assert.equal((await post('/api/resume/files', { files: [{ name: 'a.md', base64: b64('x') }] })).status, 400);
   assert.equal((await post('/api/resume/files', { files: [{ name: 'big.md', base64: b64(BANK + ' '.repeat(3_000_000)) }] })).status, 200, 'large notes are welcome');
+  assert.equal((await post('/api/config', { resume: { perDay: 8 }, commits: { author: 'Ada', repos: [{ path: st }] } })).status, 200); assert.equal((await post('/api/config', { resume: { perDay: 0 } })).status, 400);
+  const saved = JSON.parse(fs.readFileSync(path.join(st, 'config.json'), 'utf8')); assert.deepEqual([saved.resume.perDay, saved.commits], [8, { repos: [], author: 'Ada' }]);
   srv.kill(); await new Promise((r) => srv.once('exit', r)); srv = await start(true);
   // a browser window, as the door sees it
   const page = (method, p, b) => new Promise((ok, no) => { const r = http.request({ host: '127.0.0.1', port: PORT, method, path: p, headers: { 'sec-fetch-site': 'same-origin', ...(b ? { 'x-forge': '1' } : {}) } }, (res) => { res.resume(); res.on('end', () => ok(res.statusCode)); }); r.on('error', no); r.end(b && JSON.stringify(b)); }); // fetch would not let us set sec-fetch-site

@@ -119,7 +119,7 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
   from the message, and says what only you can know.
 - Choose a repository, a day in the year, or **Not told yet**. **At work** collects the commits that your notes mention from projects that are not on this computer.
 - **Add or remove a repository** follows another project folder and can connect it to a line of your resume. Forge only reads it.
-- Forge recognises your commits by the author name. It uses your first name from the setup; change it with `commits.author` in `state/config.json`, or ask the Mentor.
+- Forge recognises your commits by the author name. It uses your first name from the setup; tell the Mentor if you use another name.
 
 ## Plan
 - **Plan** is your trip around the world: one city for every study day, eastward from Mumbai until you are home again. Finish a day
