@@ -56,7 +56,8 @@ const table = (text) => lf(text).split('\n').filter((l) => /^\s*\|/.test(l)).map
 const topics = (text) => [...String(text).matchAll(/\b([A-Z]\d)\b/g)].map((m) => m[1]);
 
 /** What a speaker may keep in sight while talking: how each sentence of the spoken answer begins. */
-export const cues = (say) => plain(say).split(/(?<=[.!?])["\u201d]?\s+(?=[A-Z"\u201c])/).map((x) => x.replace(/^["\u201c]/, '').split(' ')).filter((w) => w.length > 2).map((w) => `${w.slice(0, w.length > 7 ? 5 : 3).join(' ').replace(/[,;:]$/, '')}\u2026`).slice(0, 12);
+export const cues = (say) => plain(say).split(/(?<=[.!?])["\u201d]?\s+(?=[A-Z"\u201c])/).map((x) => x.replace(/^["\u201c]/, '')).filter((x) => x.split(' ').length > 2)
+  .map((x) => { const w = x.split(' '); return { cue: `${w.slice(0, w.length > 7 ? 5 : 3).join(' ').replace(/[,;:]$/, '')}\u2026`, full: x }; }).slice(0, 14);
 const quoted = (t) => t.split('\n').map((l) => l.replace(/^>\s?/, '')).join('\n').replace(/^["\u201c]|["\u201d]$/g, '').trim();
 const says = (t) => t.replace(/^\s*["\u201c]/, '').replace(/["\u201d]\s*(?=\n\s*\n|\s*$)/, '').trim();
 

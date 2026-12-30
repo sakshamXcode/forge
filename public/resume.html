@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · Resume</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+<script src="/vendor/hljs.js"></script>
+<script src="/theme.js"></script>
+<script type="module" src="/shell.js" blocking="render"></script>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+import { page, setMd, esc, toast, qs, pageHead, count, go, api as always } from '/app.js';
+import { runnable } from '/runnable.js';
+import { ring, readyLine, markDot, LEVEL, sayAloud, day } from '/prep.js';
+
+const post = always.post; // what is typed is saved even when you have already left the page
+
+const { api, renderNav, onLeave } = page();
+await renderNav('/resume');
+const app = document.getElementById('app');
+const VIEWS = [['', 'My resume'], ['numbers', 'Numbers'], ['care', 'Say it right'], ['skills', 'Skills'], ['picture', 'Big picture']];
+let v = await api.get('/api/resume');
+const inline = (el, text) => { setMd(el, text); el.innerHTML = el.innerHTML.replace(/^<p>|<\/p>\s*$/g, ''); };
+const story = (id) => v.stories.find((x) => x.id === id) || v.more.find((x) => x.id === id);
+const group = (id) => v.groups.find((g) => g.id === id)?.title || '';
+
+/** Bring in new notes: choose the files or drop them. Everything stays on this computer. */
+function filesBox(el) {
+  el.innerHTML = `<div class="dropz"><b>${v.ready ? 'Bring in a new version' : 'Bring in your notes'}</b><span>Drop the files here: question bank (.md), number workings (.html), resume (.docx and .pdf). One or all of them. Your answers and marks stay.</span><label class="btn sm" style="justify-self:start">Choose files<input type="file" multiple accept=".md,.html,.htm,.docx,.pdf" hidden></label><span class="saved" role="status"></span></div>`;
+  const box = el.firstChild; const say = box.querySelector('.saved');
+  const take = async (files) => {
+    if (!files.length) return; say.textContent = 'Reading';
+    try {
+      const list = await Promise.all([...files].map(async (f) => ({ name: f.name, base64: await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(r.error); r.readAsDataURL(f); }) })));
+      const r = await api.post('/api/resume/files', { files: list });
+      toast(`Read ${r.files.map((f) => f.what).join(', ')}${r.before && r.added ? `. ${Math.abs(r.added)} questions ${r.added > 0 ? 'more' : 'fewer'} than before` : ''}`, 'ok');
+      v = await api.get('/api/resume'); show();
+    } catch (e) { say.textContent = e.message; }
+  };
+  box.querySelector('input').onchange = (e) => take(e.target.files);
+  box.ondragover = (e) => { e.preventDefault(); box.classList.add('over'); }; box.ondragleave = () => box.classList.remove('over');
+  box.ondrop = (e) => { e.preventDefault(); box.classList.remove('over'); take(e.dataTransfer.files); };
+}
+
+function head(view) {
+  const t = v.totals;
+  return pageHead({ eyebrow: `Resume ${v.version}, ${v.updated}. ${t.ready} of ${t.stories} lines ready`, title: 'Every line, ready to explain', line: 'Choose a line, read its story, say it aloud, then answer what they will ask.', name: 'Resume',
+    ctl: `<div class="seg" role="tablist">${VIEWS.map(([k, l]) => `<button role="tab" aria-selected="${k === view}" data-view="${k}" class="${k === view ? 'on' : ''}">${l}</button>`).join('')}</div>` });
+}
+
+// ---------------- the resume itself, every line a door to its story ----------------
+const runs = (p) => p.runs.map((r) => (r.b ? `<b>${esc(r.t)}</b>` : esc(r.t))).join('');
+function paper() {
+  const html = []; let place = '';
+  for (const p of v.paper) {
+    if (p.kind === 'name') html.push(`<div class="pn">${esc(p.text)}</div>`);
+    else if (p.kind === 'sub') html.push(`<div class="ps">${esc(p.text)}</div>`);
+    else if (p.kind === 'contact') html.push(`<div class="pc">${esc(p.text)}</div>`);
+    else if (p.kind === 'head') { place = p.text; html.push(`<div class="ph">${esc(p.text)}</div>`); }
+    else if (p.kind === 'job') html.push(`<div class="pj"><span>${runs(p)}</span><span>${esc(p.right || '')}</span></div>`);
+    else if (p.kind === 'line' && p.stories?.length) { const s = p.stories.map(story).filter(Boolean); html.push(`<button class="pl" data-s="${s.map((x) => x.id).join(' ')}">${ring({ ...s[0].ready, part: s.reduce((t, x) => t + x.ready.part, 0) / s.length, state: s.every((x) => x.ready.state === 'ready') ? 'ready' : 'learning' })}<span>${runs(p)}</span></button>`); }
+    else html.push(`<p class="pt">${runs(p)}${p.right ? ` <span class="muted">${esc(p.right)}</span>` : ''}</p>`);
+  }
+  return html.join('') || v.stories.map((s) => `${s.group !== place ? `<div class="ph">${esc(group(place = s.group))}</div>` : ''}<button class="pl" data-s="${s.id}">${ring(s.ready)}<span>${esc(s.lines[0])}</span></button>`).join('');
+}
+function showPaper() {
+  const t = v.totals;
+  app.insertAdjacentHTML('beforeend', `<div class="grid side"><div class="card sheetp" id="paper">${paper()}</div><div class="stack rail"><section class="card" id="pick" aria-live="polite"></section>
+    <section class="card"><div class="row between"><h3>How ready you are</h3><span class="small muted">${t.got} of ${t.questions}</span></div><div class="gbar">${v.groups.map((g) => { const own = v.stories.filter((s) => s.group === g.id); return own.length ? `<button data-g="${own.find((s) => s.ready.state !== 'ready')?.id || own[0].id}"><span>${esc(g.title)}</span><span>${own.filter((s) => s.ready.state === 'ready').length} of ${own.length}</span><div class="bar"><i style="--v:${own.reduce((a, s) => a + s.ready.part, 0) / own.length}"></i></div></button>` : ''; }).join('')}</div>
+      <p class="small muted" style="margin:16px 0 0">A line is ready when you answer 7 of 10 of its questions well and have said it aloud.</p></section>
+    <section class="card note"><div class="row" style="margin-bottom:14px">${v.pdf ? '<a class="btn sm" href="/resume.pdf" target="_blank" rel="noopener">Open the PDF</a>' : ''}<a class="btn sm ghost" href="/commits">My commits</a></div><div id="files"></div></section></div></div>`);
+  filesBox(app.querySelector('#files'));
+  const pick = app.querySelector('#pick'); const lines = [...app.querySelectorAll('.pl')];
+  const choose = (id) => {
+    const btn = lines.find((b) => b.dataset.s.split(' ').includes(id)); const ids = btn ? btn.dataset.s.split(' ') : [id]; const s = story(id); if (!s) return;
+    lines.forEach((b) => { b.classList.toggle('on', b === btn); b.setAttribute('aria-pressed', b === btn); });
+    pick.innerHTML = `${ids.length > 1 ? `<div class="seg" style="margin-bottom:14px">${ids.map((x) => `<button data-p="${x}" class="${x === id ? 'on' : ''}">${x}</button>`).join('')}</div>` : ''}
+      <div class="eyebrow">${id === v.next ? 'Next for you. ' : ''}${esc(s.id)}, ${esc(group(s.group))}</div><h3 style="margin:2px 0 4px">${esc(s.title)}</h3><p class="small muted">${readyLine(s.ready)}</p>
+      ${s.say ? '<div class="said md"></div>' : ''}<div class="stack" style="gap:8px;margin-top:16px"><a class="btn primary" href="/resume?line=${s.id}">Open the full story</a>${s.cues.length ? '<button class="btn" data-say>Say it aloud</button>' : ''}<a class="btn" href="/interview?mode=line&amp;id=${s.id}">Answer its questions</a></div>`;
+    if (s.say) setMd(pick.querySelector('.said'), s.say);
+    pick.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => choose(b.dataset.p); });
+    pick.querySelector('[data-say]')?.addEventListener('click', () => aloud(s, () => choose(id)));
+  };
+  lines.forEach((b) => { b.onclick = () => choose(b.dataset.s.split(' ')[0]); });
+  app.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { choose(b.dataset.g); lines.find((x) => x.classList.contains('on'))?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }; });
+  choose(v.next);
+}
+const aloud = (s, then) => sayAloud([{ story: s.id, title: s.title, line: s.lines[0], cues: s.cues }], async (id, r) => { const x = story(id); if (x) x.ready = r.story; then?.(r); });
+
+// ---------------- one story, from the spoken answer down to the code ----------------
+const ORDER = ['basics', 'how', 'why', 'wrong', 'numbers', 'mine', 'limits', 'more', 'where', 'build'];
+const SHORT = { basics: 'From zero', how: 'How it works', why: 'Why this way', wrong: 'What went wrong', numbers: 'The numbers', mine: 'My part', limits: 'Honest limits', where: 'Names in the code', build: 'Build it yourself' };
+async function showStory(id) {
+  const s = await api.get(`/api/resume/story/${encodeURIComponent(id)}`);
+  const parts = [...s.parts].sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99));
+  document.title = `Forge · ${s.title}`;
+  app.innerHTML = pageHead({ eyebrow: `Resume ${v.version}. ${s.id}, ${group(s.group)}`, title: s.title, line: readyLine(s.ready), name: `${s.id}: ${s.title}`,
+    ctl: `<a class="btn" href="/resume">All lines</a>${s.cues.length ? '<button class="btn primary" id="say">Say it aloud</button>' : ''}${s.questions.length ? `<a class="btn" href="/interview?mode=line&amp;id=${s.id}">Answer its questions</a>` : ''}` });
+  const toc = [['sLine', 'The line'], s.say && ['sSay', 'Say it in a minute'], s.careful.length && ['sCare', 'Say it right'], ...parts.map((p, i) => [`p${i}`, SHORT[p.key] || p.title.replace(/\s*\([^)]*\)$/, '')]), s.numbers.length && ['sNum', 'The working'], s.skills.length && ['sSkill', 'The skills'], s.questions.length && ['sQ', `Questions (${s.questions.length})`], ['sNote', 'In my words']].filter(Boolean);
+  const box = document.createElement('div'); box.className = 'grid side';
+  box.innerHTML = `<div class="stack">
+    <section class="card good lesson" id="sLine">${s.lines.map((l) => `<p class="quote">${esc(l)}</p>`).join('') || '<div class="md intro0"></div>'}${s.lines.length && s.intro ? '<div class="md" id="intro" style="margin-top:16px"></div>' : ''}
+      <details class="notes" ${s.update ? 'open' : ''}><summary class="arr">Newer than the notes<span role="status" data-ok></span></summary><p class="small muted" style="margin:10px 0">What changed after these notes were written, or what they get wrong. The Mentor and the interview practice use it too.</p><textarea id="upd" aria-label="Newer than the notes" placeholder="For example: the rest went live on 5 January.">${esc(s.update?.text || '')}</textarea></details></section>
+    ${s.say ? '<section class="card lesson" id="sSay"><h2>Say it in a minute</h2><div class="said md"></div></section>' : ''}
+    ${s.careful.length ? `<section class="card lesson" id="sCare"><h2>Say it right</h2><div class="care">${careRows(s.careful)}</div></section>` : ''}
+    ${parts.map((p, i) => `<section class="card lesson" id="p${i}"><h2>${esc(p.title.replace(/\s*\((?:names only|no code access)[^)]*\)/, ''))}</h2>${p.key === 'where' ? '<p class="muted">You do not need to open these. The names help when somebody asks where it lived.</p>' : ''}<div class="md body"></div></section>`).join('')}
+    ${s.numbers.length ? `<section class="card lesson" id="sNum"><h2>The working behind the numbers</h2>${s.numbers.map((x, i) => `<details class="qa" ${s.numbers.length === 1 ? 'open' : ''}><summary><span class="rdy" style="--v:1"></span><span>${esc(x.title)}</span><span class="tiny">${esc(x.backed)}</span></summary><div class="md" data-n="${i}"></div></details>`).join('')}</section>` : ''}
+    ${s.skills.length ? `<section class="card lesson" id="sSkill"><h2>The skills behind it</h2>${s.skills.map((x, i) => `<details class="qa" id="skill-${encodeURIComponent(x.name)}"><summary>${ring({ part: x.questions.length ? x.got / x.questions.length : 0, state: x.questions.length && x.got === x.questions.length ? 'ready' : 'learning' })}<span>${esc(x.name)}</span><span class="tiny">${x.got} of ${x.questions.length}</span></summary><div><div class="md" data-k="${i}"></div><a class="btn sm" href="/interview?mode=skill&amp;id=${encodeURIComponent(x.name)}">Answer its questions</a></div></details>`).join('')}</section>` : ''}
+    ${s.questions.length ? `<section class="card lesson" id="sQ"><div class="row between"><h2>What they will ask</h2><span class="muted">${s.ready.got} of ${s.ready.total} answered well</span></div>${s.questions.map((q, i) => `<details class="qa" data-q="${i}"><summary>${markDot(q.last?.mark)}<span class="qq"></span><span class="tiny">${LEVEL[q.level] || ''}</span></summary><div></div></details>`).join('')}</section>` : ''}
+    <section class="card lesson" id="sNote"><h2>In my words</h2><p class="muted">The version you would really say. It saves as you type.</p><textarea id="mine" aria-label="In my words" style="width:100%;min-height:180px;field-sizing:content" placeholder="Write it the way you talk.">${esc(s.note)}</textarea><p class="saved" role="status" data-ok style="margin:8px 0 0"></p></section>
+    <div class="row between">${s.previous ? `<a class="btn" href="/resume?line=${s.previous.id}">${esc(s.previous.title)}</a>` : '<span></span>'}${s.following ? `<a class="btn" href="/resume?line=${s.following.id}">${esc(s.following.title)}</a>` : ''}</div>
+  </div><div class="stack rail"><section class="card"><h3>In this story</h3><nav class="toc tight" aria-label="In this story">${toc.map(([k, l]) => `<a href="#${k}">${esc(l)}</a>`).join('')}</nav></section><section class="card note" id="work" hidden></section></div>`;
+  app.append(box);
+  if (s.say) setMd(box.querySelector('#sSay .said'), s.say);
+  if (box.querySelector('#intro')) setMd(box.querySelector('#intro'), s.intro); if (box.querySelector('.intro0')) setMd(box.querySelector('.intro0'), s.intro || s.groupText?.text || s.title);
+  parts.forEach((p, i) => { const el = box.querySelector(`#p${i} .body`); setMd(el, p.md); el.querySelectorAll('pre').forEach((x) => runnable(x, api)); });
+  const later = (d, fill) => d.addEventListener('toggle', () => { if (d.open && !d.dataset.full) { d.dataset.full = 1; fill(); } });
+  box.querySelectorAll('[data-n]').forEach((el) => { const fill = () => setMd(el, s.numbers[el.dataset.n].md); if (el.closest('details').open) fill(); else later(el.closest('details'), fill); });
+  box.querySelectorAll('[data-k]').forEach((el) => later(el.closest('details'), () => { setMd(el, s.skills[el.dataset.k].md); el.querySelectorAll('pre').forEach((x) => runnable(x, api)); }));
+  box.querySelectorAll('[data-q]').forEach((d) => {
+    const q = s.questions[d.dataset.q]; inline(d.querySelector('.qq'), q.q);
+    later(d, () => { const el = d.lastElementChild; el.innerHTML = `<div class="md"></div>${q.follow.map(() => '<details class="fup"><summary class="arr"></summary><div class="md"></div></details>').join('')}<a class="btn sm" href="/interview?mode=pick&amp;ids=${encodeURIComponent(q.id)}">Try it yourself</a>`; setMd(el.firstChild, q.points?.length ? `You should be able to say:\n\n${q.points.map((x) => `- ${x}`).join('\n')}` : q.a); q.follow.forEach((f, i) => { const x = el.querySelectorAll('.fup')[i]; inline(x.firstChild, f.q); setMd(x.lastChild, f.a); }); });
+  });
+  if (qs('skill')) { const d = document.getElementById(`skill-${encodeURIComponent(qs('skill'))}`); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } }
+  app.querySelector('#say')?.addEventListener('click', () => aloud(s, (r) => { app.querySelector('.phero .line').textContent = readyLine(r.story); }));
+  autosave(box.querySelector('#mine'), (text) => post('/api/resume/note', { id: s.id, text }), box.querySelector('#sNote [data-ok]')); autosave(box.querySelector('#upd'), (text) => post('/api/resume/update', { id: s.id, text }), box.querySelector('#sLine [data-ok]'));
+  const links = [...box.querySelectorAll('.toc a')]; const seen = new IntersectionObserver((all) => all.forEach((x) => { if (x.isIntersecting) links.forEach((a) => a.classList.toggle('on', a.hash === `#${x.target.id}`)); }), { rootMargin: '-20% 0px -70%' });
+  onLeave(() => seen.disconnect()); toc.forEach(([k]) => seen.observe(box.querySelector(`#${k}`)));
+  api.get('/api/commits').then((c) => { // the work behind the line, as far as it can be seen
+    const here = c.commits.filter((x) => x.story === s.id); const work = c.atWork.filter((x) => x.story === s.id); if (!here.length && !work.length) return;
+    const el = box.querySelector('#work'); el.hidden = false; el.innerHTML = `<h3>Commits behind it</h3>${here.length ? `<div class="ql">${here.slice(0, 4).map((x) => `<a href="/commits?c=${x.repo}/${x.sha.slice(0, 12)}">${esc(x.subject)}<span>${day(x.at)}${x.told ? ', told' : ''}</span></a>`).join('')}</div>${here.length > 4 ? `<a class="btn sm" style="margin-top:10px" href="/commits?line=${s.id}">All ${here.length}</a>` : ''}` : ''}${work.length ? `<div class="ql">${work.map((x) => `<div class="small" style="padding:10px 0">${x.sha ? `<b class="mono">${esc(x.sha)}</b>${x.when ? `, ${esc(x.when)}` : ''}<br>` : ''}<span class="muted">${esc(x.text)}</span></div>`).join('')}</div>` : ''}`;
+  }).catch(() => {});
+}
+function autosave(t, save, say) {
+  let timer = 0; const run = async () => { clearTimeout(timer); timer = 0; const x = t.value; try { await save(x); if (t.value === x) say.textContent = 'Saved'; } catch (e) { say.textContent = `Not saved: ${e.message}`; timer = setTimeout(run, 5000); } };
+  t.oninput = () => { say.textContent = 'Saving'; clearTimeout(timer); timer = setTimeout(run, 600); }; t.onblur = () => { if (timer) run(); };
+}
+
+// ---------------- numbers, careful wording, skills, the big picture ----------------
+const careRows = (list) => list.map((c) => `<div><b>${esc(c.wording)}</b><span class="muted">${esc(c.behind.replace(/\*\*/g, ''))}</span><div class="sayit"><b>Say:</b> ${esc(c.say.replace(/\*\*/g, ''))}</div></div>`).join('');
+function showNumbers() {
+  app.insertAdjacentHTML('beforeend', `<div class="stack"><div class="card note row between" style="flex-wrap:nowrap;gap:24px"><span>Every number on the resume, with the data it comes from and the sum. If you can redo the sum on paper, nobody can shake it.</span><a class="btn primary" href="/interview?mode=numbers">Attack my numbers</a></div><div id="one"></div>
+    <div class="numgrid">${v.numbers.map((n) => `<button class="card" data-n="${n.id}"><b>${esc(n.title)}</b><span>${esc(n.line)}</span><span class="pill plain" style="justify-self:start">${esc(n.backed)}</span></button>`).join('')}</div></div>`);
+  const open = async (id, jump = true) => {
+    const n = await api.get(`/api/resume/number/${encodeURIComponent(id)}`); const el = app.querySelector('#one'); history.replaceState(null, '', `/resume?view=numbers&n=${encodeURIComponent(id)}`);
+    el.innerHTML = `<div class="grid side lesson"><section class="card lesson good"><div class="row between"><div class="eyebrow">${esc(n.backed)}</div><button class="btn sm ghost" data-x>Close</button></div><h2>${esc(n.title)}</h2><p class="muted">${esc(n.line)}</p><div class="md body"></div></section><section class="card rail">${n.questions.length ? `<h3>They will ask</h3>${n.questions.map((q, i) => `<details class="qa" data-i="${i}"><summary>${markDot(q.last?.mark)}<span class="qq"></span><span></span></summary><div class="md"></div></details>`).join('')}` : ''}<div class="row" style="margin-top:18px">${n.questions.length ? `<a class="btn primary" href="/interview?mode=pick&amp;ids=${encodeURIComponent(n.questions.map((q) => q.id).join(','))}">Answer these</a>` : ''}${n.story ? `<a class="btn" href="/resume?line=${n.story}">Open the story</a>` : ''}</div></section></div>`;
+    setMd(el.querySelector('.body'), n.md); n.questions.forEach((q, i) => { const d = el.querySelector(`[data-i="${i}"]`); inline(d.querySelector('.qq'), q.q); setMd(d.lastElementChild, q.a); });
+    el.querySelector('[data-x]').onclick = () => { el.innerHTML = ''; history.replaceState(null, '', '/resume?view=numbers'); }; if (jump) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  app.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => open(b.dataset.n); });
+  if (qs('n')) open(qs('n'), false);
+}
+function showCare() {
+  app.insertAdjacentHTML('beforeend', `<div class="grid side"><section class="card"><h3>Handle with care <em>true, but easy to say wrong</em></h3><div class="care">${careRows(v.careful)}</div></section><div class="stack rail"><section class="card"><h3>Never say these again</h3><p class="small muted">Older versions of the resume had them. They are not true, or nobody can prove them.</p><div class="never">${v.retired.map((x) => `<span>${esc(x)}</span>`).join('')}</div></section>
+    <section class="card note small"><b>When you are not sure:</b> say what you know, say what you would have to look up, and stop there. An honest gap is easy to forgive. A made-up number is not.</section></div></div>`);
+}
+function showSkills() {
+  const by = {}; v.skills.forEach((k) => { (by[k.group || 'Skills'] ||= []).push(k); });
+  app.insertAdjacentHTML('beforeend', `<div class="skillcols">${Object.entries(by).map(([g, list]) => `<section class="card"><h3>${esc(g)}</h3><div class="gbar">${list.map((k) => `<a href="/resume?line=${k.section}&amp;skill=${encodeURIComponent(k.name)}"><span>${esc(k.name)}</span><span>${k.got} of ${k.total}</span><div class="bar"><i style="--v:${k.total ? k.got / k.total : 0}"></i></div></a>`).join('')}</div></section>`).join('')}</div>`);
+}
+async function showPicture() {
+  const r = await api.get('/api/resume/reference');
+  app.insertAdjacentHTML('beforeend', `<div class="grid side"><section class="card lesson"><h2>The systems you worked in</h2><div class="md body"></div></section><section class="card rail"><h3>Words you must know</h3><input type="search" placeholder="Find a word" aria-label="Find a word" style="width:100%;margin-bottom:8px"><div class="ql" id="gl" style="max-height:62vh;overflow-y:auto"></div></section></div>`);
+  setMd(app.querySelector('.body'), r.overview);
+  const draw = (q = '') => { const w = q.trim().toLowerCase(); app.querySelector('#gl').innerHTML = r.glossary.filter((g) => !w || `${g.term} ${g.text}`.toLowerCase().includes(w)).map((g) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><b>${esc(g.term)}</b><span>${esc(g.text)}</span></div>`).join('') || '<div class="empty" style="padding:12px 0">No such word in your notes.</div>'; };
+  draw(); app.querySelector('input[type=search]').oninput = (e) => draw(e.target.value);
+}
+
+function show() {
+  if (!v.ready) {
+    app.innerHTML = pageHead({ eyebrow: 'Resume', title: 'Every line, ready to explain', line: 'Bring in your question bank and your resume to begin.', name: 'Resume' });
+    app.insertAdjacentHTML('beforeend', '<div class="grid side"><section class="card"><h3>What happens then</h3><div class="empty">Every line of your resume becomes a button. Behind it stand the one-minute answer, how the work was done, what went wrong, and the questions people will ask. Forge asks you a few of them each day.</div><div id="files" style="margin-top:18px"></div></section></div>');
+    filesBox(app.querySelector('#files')); return undefined;
+  }
+  if (qs('line')) return showStory(qs('line'));
+  const view = VIEWS.some(([k]) => k === qs('view')) ? qs('view') : ''; app.innerHTML = head(view);
+  app.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => go(b.dataset.view ? `/resume?view=${b.dataset.view}` : '/resume'); });
+  return { '': showPaper, numbers: showNumbers, care: showCare, skills: showSkills, picture: showPicture }[view]();
+}
+Promise.resolve().then(show).catch((e) => { app.innerHTML = `<div class="card warn">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · Interview</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+<script src="/vendor/hljs.js"></script>
+<script src="/theme.js"></script>
+<script type="module" src="/shell.js" blocking="render"></script>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+import { page, setMd, esc, toast, qs, pageHead, count, go } from '/app.js';
+import { ring, readyLine, markDot, markRow, scoreLine, LEVEL, MARK, sayAloud, day } from '/prep.js';
+
+const { api, renderNav, every, onPage, onLeave } = page();
+await renderNav('/interview');
+const app = document.getElementById('app');
+const inline = (el, text) => { setMd(el, text); el.innerHTML = el.innerHTML.replace(/^<p>|<\/p>\s*$/g, ''); };
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
+const ROLES = [['fullstack', 'Full stack'], ['backend', 'Backend'], ['frontend', 'Frontend'], ['ai', 'AI engineer']];
+
+// ---------------- choose what to practise ----------------
+async function home() {
+  const v = await api.get('/api/resume');
+  if (!v.ready) {
+    app.innerHTML = `${pageHead({ eyebrow: 'Interview', title: 'Answer before they ask', line: 'Bring in your question bank first, then practise here.', name: 'Interview' })}<div class="card"><div class="empty">The questions come from your own interview notes. Add them on the Resume page.<br><a class="btn primary" href="/resume">Open Resume</a></div></div>`; return;
+  }
+  const t = v.totals; const next = v.stories.find((s) => s.id === v.next); const fives = await api.get('/api/resume/practice?mode=today'); const missed = await api.get('/api/resume/practice?mode=missed');
+  app.innerHTML = `${pageHead({ eyebrow: `Interview. ${t.got} of ${t.questions} questions answered well`, title: 'Answer before they ask', line: t.today ? `${count(t.today, 'answer')} today. ${t.due ? `${t.due} more are due.` : 'Nothing else is due.'}` : t.due ? `${count(t.due, 'question')} due today.` : 'A few honest answers every day, and no question can surprise you.', name: 'Interview',
+    ctl: '<a class="btn primary" href="/interview?mode=today">Start today\u2019s five</a><a class="btn" href="#mock">Mock interview</a><a class="btn" href="#find">Find a question</a>' })}
+  <div class="grid side"><section class="card next"><h3>Today <em>${esc(next ? `the line is ${next.title}` : '')}</em></h3><div class="qtoc">${fives.items.map((q, i) => `<button data-at="${i}">${markDot(q.last?.mark)}<span></span></button>`).join('') || '<div class="empty" style="padding:0 12px">Nothing left for today.</div>'}</div></section>
+    <section class="card note"><h3>How it works</h3><p class="small" style="margin:0">Answer first, by typing or aloud. Then compare with your notes and mark yourself. A question you know comes back after 1, 3, 7, 14 and 30 days. One you missed comes back tomorrow.</p></section></div>
+  <div class="modes" style="margin-top:var(--gap)">
+    <a class="card" href="/interview?mode=numbers"><h3>Attack my numbers</h3><p>Somebody will ask where each one comes from.</p><span class="small muted">8 questions</span></a>
+    <button class="card" id="lines"><h3>Every line in one minute</h3><p>Say all ${v.stories.length} lines aloud, one after another, against the clock.</p><span class="small muted">${v.stories.filter((s) => s.ready.said).length} of ${v.stories.length} said so far</span></button>
+    <a class="card" href="/interview?mode=missed"><h3>What you missed</h3><p>${missed.items.length ? 'The ones marked Partly or Not yet, weakest first.' : 'Nothing here. Questions you miss will collect here.'}</p><span class="small muted">${count(missed.items.length, 'question')}</span></a></div>
+  <div class="pg" style="margin-top:var(--gap)"><section class="card lesson w7" id="mock"><h3>Mock interview <em>no answers until the end</em></h3><p class="muted">It starts with \u201ctell me about yourself\u201d, goes deep on a few lines, asks for one number and some skills. At the end the Mentor can read all your answers at once, or you compare them yourself.</p>
+      <div class="row" style="margin:16px 0"><div class="seg" id="len" role="group" aria-label="Length">${[15, 30, 45].map((m) => `<button data-v="${m}" class="${m === 30 ? 'on' : ''}">${m} min</button>`).join('')}</div><div class="seg" id="role" role="group" aria-label="Role">${ROLES.map(([k, l], i) => `<button data-v="${k}" class="${i ? '' : 'on'}">${l}</button>`).join('')}</div></div><button class="btn primary" id="begin">Begin the interview</button>
+      ${v.mocks.length ? `<div class="ql" style="margin-top:18px">${v.mocks.map((m) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><b>${m.score == null ? 'Compared by yourself' : `${m.score} of 5`}</b><span>${day(m.at)}, ${m.minutes} minutes, ${esc(ROLES.find(([k]) => k === m.role)?.[1] || 'Full stack')}, ${m.answered} of ${m.asked} answered${m.weak?.[0] ? `. ${esc(m.weak[0])}` : ''}</span></div>`).join('')}</div>` : ''}</section>
+    <section class="card lesson w5" id="find"><h3>Find a question</h3><input type="search" placeholder="For example: redis, why not Kafka, embeddings" aria-label="Find a question" style="width:100%"><div id="hits" style="margin-top:8px"></div><p class="small muted" style="margin:14px 0 0">It searches all ${t.questions} questions and their answers.</p></section>
+    <section class="card wide"><div class="row between"><h3>By line <em>choose one and answer what they ask about it</em></h3><a class="btn sm" href="/resume?view=skills">Or choose a skill</a></div><div class="gbar c3">${v.stories.map((s) => `<a href="/interview?mode=line&amp;id=${s.id}" title="${esc(readyLine(s.ready))}"><span>${esc(s.title)}</span><span>${s.ready.got} of ${s.ready.total}</span><div class="bar"><i style="--v:${s.ready.part}"></i></div></a>`).join('')}</div></section></div>`;
+  app.querySelectorAll('.qtoc button').forEach((b, i) => { inline(b.lastElementChild, fives.items[i].q); b.onclick = () => go(`/interview?mode=today&at=${b.dataset.at}`); });
+  app.querySelectorAll('.seg').forEach((g) => g.querySelectorAll('button').forEach((b) => { b.onclick = () => { g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); }; }));
+  app.querySelector('#begin').onclick = () => go(`/interview?mode=mock&minutes=${app.querySelector('#len .on').dataset.v}&role=${app.querySelector('#role .on').dataset.v}`);
+  app.querySelector('#lines').onclick = async () => { const r = await api.get('/api/resume/practice?mode=say'); sayAloud(r.items); };
+  let timer = 0; let asked = 0;
+  app.querySelector('#find input').oninput = (e) => { clearTimeout(timer); const text = e.target.value.trim(); timer = setTimeout(async () => {
+    const box = app.querySelector('#hits'); const mine = ++asked; if (text.length < 2) { box.innerHTML = ''; return; }
+    const r = await api.get(`/api/resume/practice?mode=search&text=${encodeURIComponent(text)}`).catch((x) => ({ items: [], error: x.message })); if (mine !== asked) return;
+    box.innerHTML = r.items.map((q, i) => `<details class="qa" data-i="${i}"><summary>${markDot(q.last?.mark)}<span class="qq"></span><span class="tiny">${esc(q.section)}</span></summary><div><div class="md"></div><a class="btn sm" href="/interview?mode=pick&amp;ids=${encodeURIComponent(q.id)}">Try it yourself</a></div></details>`).join('') || `<p class="muted" style="margin:10px 0 0">${esc(r.error || `None of your ${r.total} questions has these words.`)}</p>`;
+    r.items.forEach((q, i) => { const d = box.querySelector(`[data-i="${i}"]`); inline(d.querySelector('.qq'), q.q); setMd(d.querySelector('.md'), q.points?.length ? q.points.map((x) => `- ${x}`).join('\n') : q.a); });
+  }, 220); };
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+}
+
+// ---------------- one question at a time ----------------
+const KEEP = 'forge.answers'; // what was typed survives a reload of the page
+const kept = () => { try { return JSON.parse(sessionStorage.getItem(KEEP) || '{}'); } catch { return {}; } };
+const keep = (id, text) => { try { const k = kept(); if (text) k[id] = text; else delete k[id]; sessionStorage.setItem(KEEP, JSON.stringify(k)); } catch { /* private mode */ } };
+function answerOf(q) { return q.points?.length ? `You should be able to say:\n\n${q.points.map((x) => `- ${x}`).join('\n')}` : q.a || 'There is no written answer to this one. Say it honestly, in about a minute.'; }
+
+async function drill() {
+  const r = await api.get(`/api/resume/practice${location.search}`); const list = r.items; const marks = list.map(() => null); const open = new Set(); const verdicts = new Map(); let k = Math.min(Number(qs('at')) || 0, Math.max(0, list.length - 1)); let busy = false;
+  if (!list.length) { app.innerHTML = `${pageHead({ eyebrow: 'Interview', title: r.title, name: 'Interview' })}<div class="card"><div class="empty">${r.mode === 'missed' ? 'Nothing missed so far.' : 'There is nothing to ask here right now.'}<br><a class="btn primary" href="/interview">Back to Interview</a></div></div>`; return; }
+  app.innerHTML = `${pageHead({ eyebrow: `Interview. ${count(list.length, 'question')}`, title: r.title, line: 'Answer first. Then look, compare and mark yourself.', name: r.title, ctl: `<a class="btn" href="/interview">All practice</a>${r.story ? `<a class="btn" href="/resume?line=${r.story}">Read the story first</a>` : ''}` })}
+    <div class="grid side"><div id="q"></div><div class="stack rail"><section class="card"><div class="row between"><h3>Questions</h3><span class="small muted" id="n"></span></div><div class="qtoc">${list.map((q, i) => `<button data-k="${i}"><span></span><span></span></button>`).join('')}</div></section></div></div>`;
+  const box = app.querySelector('#q'); const toc = [...app.querySelectorAll('.qtoc button')];
+  toc.forEach((b, i) => { inline(b.lastElementChild, list[i].q); b.onclick = () => { k = i; draw(); }; });
+  const paintToc = () => { toc.forEach((b, i) => { b.firstElementChild.outerHTML = markDot(marks[i]); b.classList.toggle('on', i === k); }); app.querySelector('#n').textContent = `${marks.filter(Boolean).length} of ${list.length} done`; };
+  function draw(focus = true) {
+    const q = list[k]; const shown = open.has(k); const j = verdicts.get(k); paintToc();
+    box.innerHTML = `<section class="card lesson"><div class="row between"><div class="row"><span class="track">${LEVEL[q.level] || 'Question'}</span><span class="muted">${esc(q.storyTitle || q.topic || '')}</span></div><span class="muted">${k + 1} of ${list.length}</span></div><div class="ask-q"></div>
+      <textarea class="ask-a" aria-label="Your answer" placeholder="Say it aloud or write it here, the way you would say it."></textarea>
+      ${shown ? `<div class="verdict md" id="ans"></div>${q.follow.map(() => '<details class="fup"><summary class="arr"></summary><div class="md"></div></details>').join('')}` : ''}
+      ${j ? judged(j) : ''}
+      ${shown || j ? `<h3>How did it go?</h3>${markRow(marks[k])}` : ''}
+      <div class="row" style="margin-top:18px">${shown ? '' : '<button class="btn primary" data-show>Show the answer</button>'}${shown || j ? `<button class="btn ${marks[k] ? 'primary' : ''}" data-next>${k + 1 < list.length ? 'Next question' : 'Finish'}</button>` : `<button class="btn ghost" data-next>Skip</button>`}${q.section && q.section !== 'num' ? `<a class="btn ghost" href="/resume?line=${q.section}">Open the story</a>` : ''}</div>
+      <form class="ask-row" id="jf" style="margin-top:14px"><input aria-label="Wishes for the Mentor" placeholder="Anything the Mentor should look at? You can leave this empty" maxlength="1200" autocomplete="off"><button class="btn ${busy === k ? 'busy' : ''}" ${busy === k ? 'disabled' : ''}>${j ? 'Judge it again' : 'Let the Mentor judge it'}</button></form>
+      ${q.last && !marks[k] ? `<p class="small muted" style="margin:14px 0 0">Last time, ${day(q.last.at)}: ${MARK[q.last.mark][0].toLowerCase()}.${q.last.answer ? ' <button class="btn sm ghost" data-old>Show what I wrote</button>' : ''}</p>` : ''}</section>`;
+    inline(box.querySelector('.ask-q'), q.q); const t = box.querySelector('.ask-a'); t.value = kept()[q.id] || ''; t.oninput = () => keep(q.id, t.value);
+    if (shown) { setMd(box.querySelector('#ans'), answerOf(q)); q.follow.forEach((f, i) => { const d = box.querySelectorAll('.fup')[i]; inline(d.firstChild, `They may go on: ${f.q}`); setMd(d.lastChild, f.a); }); }
+    if (j) setMd(box.querySelector('.better'), j.better);
+    box.querySelectorAll('[data-mark]').forEach((b) => { b.onclick = () => mark(b.dataset.mark); }); box.querySelector('[data-show]')?.addEventListener('click', show); box.querySelector('[data-next]').onclick = next;
+    box.querySelector('[data-old]')?.addEventListener('click', (e) => { e.target.closest('p').insertAdjacentHTML('afterend', `<div class="verdict"><div style="white-space:pre-wrap">${esc(q.last.answer)}</div></div>`); e.target.remove(); });
+    box.querySelector('#jf').onsubmit = (e) => { e.preventDefault(); judge(e.target.querySelector('input').value); };
+    if (focus && !shown && !j) t.focus({ preventScroll: true });
+  }
+  const show = () => { open.add(k); draw(false); };
+  async function mark(m) {
+    const at = k; const was = marks[at]; marks[at] = m; draw(false);
+    try { await api.post('/api/resume/mark', { id: list[at].id, mark: m, answer: kept()[list[at].id] || undefined }); keep(list[at].id, ''); if (!was) setTimeout(() => { if (k === at && box.isConnected) next(); }, 420); } catch (e) { marks[at] = was; draw(false); toast(e.message, 'err'); }
+  }
+  async function judge(note) {
+    const at = k; const q = list[at]; const text = box.querySelector('.ask-a').value; busy = at; draw(false);
+    try { const j = await api.post('/api/resume/judge', { id: q.id, answer: text, note }); verdicts.set(at, j); marks[at] = j.mark.mark; open.add(at); } catch (e) { toast(e.message, 'err'); }
+    busy = false; if (k === at) draw(false); else paintToc();
+  }
+  function next() { if (k + 1 < list.length) { k += 1; draw(); scrollTo({ top: 0, behavior: 'smooth' }); } else end(); }
+  function end() {
+    const n = (m) => marks.filter((x) => x === m).length; k = -1; paintToc(); const weak = marks.map((m, i) => (['again', 'partly'].includes(m) ? i : -1)).filter((i) => i >= 0);
+    box.innerHTML = `<section class="card good lesson"><h2>${n('got') === list.length ? 'All of them. Well done.' : `${n('got')} of ${list.length} answered well`}</h2><p class="muted">${[n('partly') && `${n('partly')} partly`, n('again') && `${n('again')} not yet`, marks.filter((x) => !x).length && `${marks.filter((x) => !x).length} skipped`].filter(Boolean).join(', ') || 'They come back in a few days, to make sure.'}${weak.length ? '. The missed ones come back tomorrow.' : ''}</p>
+      <div class="row">${weak.length ? `<a class="btn primary" href="/interview?mode=pick&amp;ids=${encodeURIComponent(weak.map((i) => list[i].id).join(','))}">Try the missed ones again</a>` : ''}${r.story ? '<button class="btn" id="aloud">Say the line aloud</button>' : ''}<a class="btn" href="/interview">All practice</a></div></section>`;
+    box.querySelector('#aloud')?.addEventListener('click', async () => { const s = await api.get(`/api/resume/story/${r.story}`); sayAloud([{ story: s.id, title: s.title, line: s.lines[0], cues: s.cues }]); });
+  }
+  onPage(document, 'keydown', (e) => { if (e.target.closest?.('input, textarea, .mb, .sa, [contenteditable]') || e.ctrlKey || e.metaKey || e.altKey || k < 0) return; const m = Object.keys(MARK)[Number(e.key) - 1]; if (m && (open.has(k) || verdicts.has(k))) { e.preventDefault(); mark(m); } });
+  onPage(document, 'keydown', (e) => { if (k >= 0 && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.closest?.('.ask-a')) { e.preventDefault(); if (open.has(k)) next(); else show(); } });
+  draw();
+}
+const li = (list) => list.map((x) => `<li>${esc(x)}</li>`).join('');
+const judged = (j) => `<div class="verdict mlook"><div class="row" style="margin-bottom:8px">${scoreLine(j.score)}</div>${j.careful ? `<p style="color:var(--clay)"><b>Careful:</b> ${esc(j.careful)}</p>` : ''}${j.right.length ? `<b>Right</b><ul style="margin:4px 0 12px;padding-left:20px">${li(j.right)}</ul>` : ''}${j.missing.length ? `<b>Missing</b><ul style="margin:4px 0 12px;padding-left:20px">${li(j.missing)}</ul>` : ''}<b>Said better</b><div class="md better" style="margin:4px 0 12px"></div>${j.next ? `<b>Next they would ask</b><p style="margin:4px 0 0">${esc(j.next)}</p>` : ''}</div>`;
+
+// ---------------- the mock interview ----------------
+async function mock() {
+  const r = await api.get(`/api/resume/practice${location.search}`); const list = r.items; const answers = list.map(() => ({ text: '', seconds: 0 })); let k = 0; const t0 = Date.now(); let q0 = Date.now(); let over = false; const total = r.minutes * 60;
+  onLeave(() => { window.onbeforeunload = null; }); window.onbeforeunload = (e) => { if (!over && answers.some((a) => a.text)) e.preventDefault(); };
+  app.innerHTML = `${pageHead({ eyebrow: `Mock interview. ${r.roleName}`, title: `${r.minutes} minutes, ${list.length} questions`, line: 'Answer as you would in the room. The answers stay hidden until the end.', name: 'Mock interview', ctl: '<a class="btn" href="/interview">Leave</a><button class="btn" id="stop">End it now</button>' })}
+    <div class="grid side"><div id="q"></div><div class="stack rail"><section class="card"><div class="kpi" id="clock" role="timer">${clock(total)}</div><p class="small muted" id="pace" style="margin:6px 0 14px"></p><div class="bar"><i id="mbar"></i></div><div class="qtoc" style="margin-top:14px">${list.map((_, i) => `<button disabled><span></span><span>Question ${i + 1}</span></button>`).join('')}</div></section></div></div>`;
+  const box = app.querySelector('#q'); const toc = [...app.querySelectorAll('.qtoc button')];
+  function draw() {
+    const q = list[k]; toc.forEach((b, i) => { b.firstElementChild.outerHTML = `<span class="ico ${i < k ? (answers[i].text ? 'pass' : '') : i === k ? 'now' : ''}">${i < k && answers[i].text ? '\u2713' : ''}</span>`; b.classList.toggle('on', i === k); });
+    box.innerHTML = `<section class="card lesson next"><div class="row between"><span class="muted">Question ${k + 1} of ${list.length}</span></div><div class="ask-q" style="font-size:28px;line-height:39px"></div><textarea class="ask-a" aria-label="Your answer" placeholder="Speak, then write down the main points. Or type the whole answer."></textarea><div class="row" style="margin-top:16px"><button class="btn primary" data-next>${k + 1 < list.length ? 'Next question' : 'I am done'}</button><span class="small muted">Ctrl + Enter</span></div></section>`;
+    inline(box.querySelector('.ask-q'), q.q); const t = box.querySelector('.ask-a'); t.oninput = () => { answers[k].text = t.value; }; t.focus({ preventScroll: true }); box.querySelector('[data-next]').onclick = next; scrollTo({ top: 0 });
+  }
+  const next = () => { answers[k].seconds = Math.round((Date.now() - q0) / 1000); q0 = Date.now(); if (k + 1 < list.length) { k += 1; draw(); } else end(); };
+  app.querySelector('#stop').onclick = () => { answers[k].seconds = Math.round((Date.now() - q0) / 1000); end(); };
+  onPage(document, 'keydown', (e) => { if (!over && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.target.closest?.('.mb')) { e.preventDefault(); next(); } });
+  every(() => { if (over) return; const s = Math.round((Date.now() - t0) / 1000); app.querySelector('#clock').textContent = s <= total ? clock(total - s) : `+${clock(s - total)}`; app.querySelector('#mbar').style.setProperty('--v', Math.min(1, s / total)); const should = Math.min(list.length, Math.floor((s / total) * list.length) + 1); app.querySelector('#pace').textContent = s > total ? 'Time is over. Finish this answer.' : should > k + 1 ? 'You are taking long. Shorter answers.' : 'Good pace.'; }, 1000);
+  function end() {
+    over = true; const seconds = Math.round((Date.now() - t0) / 1000); const n = answers.filter((a) => a.text.trim().length > 2).length; app.querySelector('#stop').remove(); toc.forEach((b) => b.classList.remove('on')); app.querySelector('#pace').textContent = 'The interview is over.';
+    box.innerHTML = `<div class="stack"><section class="card good lesson"><h2>That was ${clock(seconds)}, ${n} of ${list.length} answered</h2><div id="review"><p class="muted">${n ? 'The Mentor can read all your answers in one go and say what costs you the most. Or go through them yourself below.' : 'You wrote nothing down, so there is nothing for the Mentor to read. Compare from memory below.'}</p>${n ? '<form class="ask-row"><input aria-label="Wishes for the Mentor" placeholder="Anything it should look at? You can leave this empty" maxlength="1200" autocomplete="off"><button class="btn primary">Let the Mentor review it</button></form>' : ''}</div></section><section class="card lesson" id="all"><h2>Question by question</h2>${list.map((q, i) => `<details class="qa" data-i="${i}"><summary>${markDot(null)}<span class="qq"></span><span class="tiny">${answers[i].text.trim() ? clock(answers[i].seconds) : 'no answer'}</span></summary><div>${answers[i].text.trim() ? `<p class="small muted" style="margin:0">You said</p><p style="white-space:pre-wrap">${esc(answers[i].text)}</p>` : ''}<div class="verdict md"></div><div class="mnote"></div>${q.id ? `<div style="margin-top:14px">${markRow(null)}</div>` : ''}</div></details>`).join('')}</section></div>`;
+    const rows = [...box.querySelectorAll('[data-i]')]; const paint = (i, m) => { rows[i].querySelector('summary').firstElementChild.outerHTML = markDot(m); rows[i].querySelectorAll('[data-mark]').forEach((b) => b.classList.toggle('on', b.dataset.mark === m)); };
+    rows.forEach((d, i) => { inline(d.querySelector('.qq'), list[i].q); setMd(d.querySelector('.verdict'), answerOf(list[i])); d.querySelectorAll('[data-mark]').forEach((b) => { b.onclick = async () => { try { await api.post('/api/resume/mark', { id: list[i].id, mark: b.dataset.mark, answer: answers[i].text || undefined }); paint(i, b.dataset.mark); if (rows[i + 1]) { d.open = false; rows[i + 1].open = true; } } catch (e) { toast(e.message, 'err'); } }; }); });
+    const body = (judged) => ({ items: list.map((q, i) => ({ id: q.id, q: q.q, answer: answers[i].text, seconds: answers[i].seconds })), minutes: r.minutes, role: r.role, seconds, judged });
+    api.post('/api/resume/mock', body(false)).then((x) => { box.dataset.id = x.mock.at; }).catch((e) => toast(e.message, 'err')); // the interview counts even when nobody judges it
+    box.querySelector('form')?.addEventListener('submit', async (e) => {
+      e.preventDefault(); const b = e.target.querySelector('button'); const note = e.target.querySelector('input').value; b.disabled = true; b.classList.add('busy'); b.textContent = 'Reading your answers';
+      try {
+        const x = await api.post('/api/resume/mock', { ...body(true), note, replace: box.dataset.id });
+        box.querySelector('#review').innerHTML = `<div class="row" style="margin:8px 0 12px">${scoreLine(x.score)}</div><p>${esc(x.hire)}</p>${x.strong.length ? `<b>What you do well</b><ul style="margin:4px 0 12px;padding-left:20px">${li(x.strong)}</ul>` : ''}${x.weak.length ? `<b>What costs you the most</b><ul style="margin:4px 0 12px;padding-left:20px">${li(x.weak)}</ul>` : ''}<div class="row">${x.practise.filter((p) => /^[A-F]\d$/.test(p)).map((p) => `<a class="btn" href="/resume?line=${p}">Read ${p} again</a>`).join('')}<a class="btn" href="/interview?mode=missed">Practise what you missed</a></div>`;
+        x.answers.forEach((a) => { const i = list.findIndex((q) => (q.id || 'intro') === (a.id || 'intro')); if (i < 0) return; paint(i, a.score >= 4 ? 'got' : a.score >= 2.5 ? 'partly' : 'again'); rows[i].querySelector('.mnote').innerHTML = `<div class="verdict mlook"><div class="row">${scoreLine(a.score)}</div><p style="margin:8px 0 0">${esc(a.note)}</p></div>`; });
+      } catch (err) { toast(err.message, 'err'); b.disabled = false; b.classList.remove('busy'); b.textContent = 'Let the Mentor review it'; }
+    });
+    scrollTo({ top: 0 });
+  }
+  draw();
+}
+
+(qs('mode') === 'mock' ? mock() : qs('mode') ? drill() : home()).catch((e) => { app.innerHTML = `${pageHead({ eyebrow: 'Interview', title: 'Answer before they ask', name: 'Interview' })}<div class="card warn">${esc(e.message)} <a href="/interview">Back to Interview</a></div>`; });
+</script>
+</body>
+</html>

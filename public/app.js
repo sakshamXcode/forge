@@ -105,11 +105,15 @@ export const ICONS = {
   gear: I('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M2.5 12h3M18.5 12h3M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>'),
   eye: I('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   play: I('<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/>'),
+  resume: I('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="10" cy="12" r="1.8"/><path d="M7 18c.4-1.7 1.5-2.5 3-2.5s2.6.8 3 2.5"/>'),
+  talk: I('<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>'),
+  commit: I('<circle cx="12" cy="12" r="3.5"/><path d="M2 12h6.5M15.5 12H22"/>'),
   timer: I('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>'),
 };
 
 const NAV = [
   [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess']],
+  [['/resume', 'Resume', 'resume'], ['/interview', 'Interview', 'talk'], ['/commits', 'Commits', 'commit']],
   [['/plan', 'Plan', 'plan'], ['/progress', 'Progress', 'chart'], ['/codemap', 'Code Map', 'code']],
   [['/settings', 'Settings', 'gear'], ['/howto', 'How to', 'help']],
 ];

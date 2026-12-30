@@ -60,16 +60,16 @@ const MOCK = obj({
   answers: { type: 'array', items: obj({ id: { type: 'string' }, score: SCORE, note: str('The one thing to change, under 30 words. If the answer was not honest according to the notes, say that.') }), description: 'One entry for every answered question, with its id.' },
   strong: list('What they do well across the answers, each under 18 words', 3), weak: list('What costs them the most, each under 22 words, most important first', 3), hire: str('What an interviewer would write down after this conversation, in two honest sentences.'), practise: list('Ids of the stories or skills to go through next', 3),
 });
-export async function mock({ items, minutes, role, seconds, note, judged = true }) {
+export async function mock({ items, minutes, role, seconds, note, judged = true, replace }) {
   const n = notes(); const all = (Array.isArray(items) ? items : []).slice(0, 40).map((x) => ({ q: n.questions.get(String(x.id || '')), id: String(x.id || ''), answer: String(x.answer || '').trim().slice(0, 4000), seconds: Math.max(0, Math.min(3600, Number(x.seconds) || 0)), prompt: String(x.q || '').slice(0, 400) }));
   const typed = all.filter((x) => x.answer.length > 2); const base = { minutes: Number(minutes) || 0, role: String(role || '').slice(0, 20), seconds: Math.round(Number(seconds) || 0), asked: all.length, answered: typed.length };
-  if (!judged || !typed.length) return { mock: saveMock({ ...base, score: null }) };
+  if (!judged || !typed.length) return { mock: saveMock({ ...base, score: null }, replace) };
   const data = await ask(`You sat through a mock interview for a ${base.role || 'software'} role and now write your notes.\n${RULES}\nCompare meaning, not wording. Judge typed answers as if they had been spoken.`,
     `${background([...new Set(typed.map((x) => x.q?.section).filter(Boolean))].slice(0, 5))}\n\n${typed.map((x) => `=== ${x.id || 'intro'} ===\nQuestion: ${x.q?.q || x.prompt}\nModel answer: ${x.q ? cut(model(x.q), 900) : 'an honest introduction in about 60 seconds'}\nTheir answer: ${cut(x.answer, 2500)}`).join('\n\n')}${String(note || '').trim() ? `\n\n=== My wishes ===\n${cut(note, 1200)}` : ''}`, MOCK, `judged a mock interview (${typed.length} answers)`);
   const scores = (data.answers || []).map((a) => ({ ...a, score: Math.max(0, Math.min(5, Number(a.score) || 0)) }));
   for (const a of scores) { const x = typed.find((y) => y.id === a.id); if (x?.q) mark({ id: x.id, mark: toMark(a.score), answer: x.answer, score: a.score, via: 'mock' }); }
   const avg = scores.length ? Math.round((10 * scores.reduce((t, a) => t + a.score, 0)) / scores.length) / 10 : null;
-  return { ...data, answers: scores, score: avg, mock: saveMock({ ...base, score: avg, weak: data.weak }) };
+  return { ...data, answers: scores, score: avg, mock: saveMock({ ...base, score: avg, weak: data.weak }, replace) };
 }
 
 const TELL = obj({

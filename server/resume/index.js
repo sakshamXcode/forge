@@ -151,8 +151,9 @@ export function practice({ mode = 'today', id, minutes, role, text, ids } = {}) 
   } else throw bad('unknown kind of practice');
   return { mode, title, ...extra, items: list.map((q) => ({ ...pub(q, p), storyTitle: n.bank.sections.find((s) => s.id === q.section)?.title || '' })) };
 }
-export function saveMock(m) {
-  const p = record(); p.mocks = [...p.mocks, { at: new Date().toISOString(), ...m }].slice(-30); store(p); did();
+/** replace: the time of the same interview, saved before the Mentor read it. */
+export function saveMock(m, replace) {
+  const p = record(); p.mocks = [...p.mocks.filter((x) => x.at !== replace), { at: new Date().toISOString(), ...m }].slice(-30); store(p); did();
   return p.mocks.at(-1);
 }
 

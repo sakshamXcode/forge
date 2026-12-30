@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · Commits</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+<script src="/vendor/hljs.js"></script>
+<script src="/theme.js"></script>
+<script type="module" src="/shell.js" blocking="render"></script>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+import { page, esc, toast, qs, pageHead, count, go, fmtDate, api as always } from '/app.js';
+
+const post = always.post; // what is typed is saved even when you have already left the page
+
+const { api, renderNav, onPage } = page();
+await renderNav('/commits');
+const app = document.getElementById('app');
+const num = (n) => n.toLocaleString('en-IN');
+const pm = (c) => `+${num(c.plus)} \u2212${num(c.minus)}`;
+const link = (c) => `/commits?c=${encodeURIComponent(c.repo)}/${c.sha.slice(0, 12)}`;
+const FIELDS = [['problem', 'What was the problem?', 'What was missing, slow or wrong before this commit.'], ['change', 'What did you change?', 'The main idea and the one or two parts that matter, in simple words.'], ['reason', 'Why this way?', 'What else you could have done, and why you did not.'], ['proof', 'How do you know it works?', 'A test, a measurement, a check by hand. Say honestly if there was none.']];
+
+// ---------------- all commits ----------------
+function yearGrid(commits) { // one square a day, the last 53 weeks, darker means more commits
+  const by = new Map(); commits.forEach((c) => { const d = c.at.slice(0, 10); by.set(d, (by.get(d) || 0) + 1); });
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; const today = new Date(); const from = new Date(today); from.setDate(from.getDate() - ((today.getDay() + 6) % 7) - 52 * 7);
+  const cells = []; const months = []; let last = -1;
+  for (let i = 0; i < 53 * 7; i++) {
+    const d = new Date(from); d.setDate(from.getDate() + i); const k = iso(d); const n = by.get(k) || 0;
+    if (i % 7 === 0 && d.getMonth() !== last && d.getDate() <= 7) { last = d.getMonth(); if (i / 7 < 51) months.push(`<span style="left:${((i / 7) * 100) / 53}%">${d.toLocaleDateString('en-IN', { month: 'short' })}</span>`); }
+    cells.push(d > today ? '<i class="out"></i>' : `<i${n ? ` class="l${n > 9 ? 3 : n > 3 ? 2 : 1}" data-d="${k}" data-c="${n}" tabindex="0" role="button" aria-label="${count(n, 'commit')} on ${fmtDate(k)}"` : ''}></i>`);
+  }
+  return `<div class="year">${cells.join('')}</div><div class="year-m">${months.join('')}</div>`;
+}
+async function all() {
+  const d = await api.get('/api/commits'); const t = d.totals;
+  let repo = qs('repo') || ''; let only = qs('only') || ''; const line = qs('line') || ''; let shown = 40;
+  app.innerHTML = `${pageHead({ eyebrow: `Commits. ${t.told} of ${t.commits} told`, title: 'The work behind the words', line: t.commits ? `${count(t.commits, 'commit')} on ${count(t.days, 'day')} in ${count(d.repos.length, 'repository', 'repositories')}. Tell each big one in four sentences.` : 'Commit something, and it appears here.', name: 'Commits',
+    ctl: `${d.next ? `<a class="btn primary" href="${link(d.next)}">Explain the next one</a>` : ''}<a class="btn" href="#repos">Repositories</a><a class="btn" href="/interview">Interview practice</a>` })}
+  ${t.commits ? `<section class="card" style="margin-bottom:var(--gap)"><div class="row between"><h3>Your last twelve months</h3><span class="legend"><span><i style="background:color-mix(in srgb, var(--gold-4) 38%, var(--card))"></i>1 to 3</span><span><i style="background:color-mix(in srgb, var(--gold-4) 70%, var(--card))"></i>4 to 9</span><span><i style="background:var(--gold-5)"></i>10 or more</span></span></div>${yearGrid(d.commits)}</section>` : ''}
+  <div class="grid side"><section class="card"><div class="row" style="margin-bottom:18px"><select id="repo" aria-label="Repository"><option value="">All repositories</option>${d.repos.map((r) => `<option value="${esc(r.id)}" ${r.id === repo ? 'selected' : ''}>${esc(r.name)} (${r.count})</option>`).join('')}</select><div class="seg" id="only" role="group" aria-label="Which commits">${[['', 'All'], ['todo', 'Not told yet'], ['told', 'Told'], ...(d.atWork.length ? [['work', 'At work']] : [])].map(([k, l]) => `<button data-v="${k}" class="${k === only ? 'on' : ''}">${l}</button>`).join('')}</div><span id="dayf"></span></div><div id="list"></div></section>
+    <div class="stack rail"><section class="card" id="repos"><h3>Repositories</h3><div class="gbar">${d.repos.map((r) => `<button data-r="${esc(r.id)}"><span>${esc(r.name)}${r.story ? ` <span class="muted">${esc(r.story)}</span>` : ''}</span><span>${r.told} of ${r.count}</span><div class="bar"><i style="--v:${r.count ? r.told / r.count : 0}"></i></div></button>`).join('')}</div>
+      <details class="notes"><summary class="arr">Add or remove a repository</summary><form id="add" class="stack" style="gap:10px;margin-top:12px"><input name="path" placeholder="C:\\Users\\\u2026\\my-project" aria-label="Folder of the repository" required><input name="name" placeholder="Name to show (optional)" aria-label="Name to show"><input name="story" placeholder="Resume line, for example F1 (optional)" aria-label="Resume line" maxlength="4"><button class="btn">Follow it</button><span class="saved" role="status"></span></form>
+      ${d.repos.filter((r) => !r.fixed).map((r) => `<div class="row between small" style="margin-top:8px"><span class="muted">${esc(r.name)}</span><button class="btn sm ghost" data-un="${esc(r.path)}">Stop following</button></div>`).join('')}</details></section>
+      <section class="card note small"><b>Only yours, only here.</b> Forge reads the commits written by ${esc(d.author || 'you')} from the folders above. It never changes a repository, and nothing leaves this computer unless you ask the Mentor for a draft.</section></div></div>`;
+  let on = ''; const list = app.querySelector('#list');
+  function draw() {
+    if (only === 'work') { // named in the notes; the code itself is not on this computer
+      list.innerHTML = `<p class="small muted">These are named in your interview notes. The code stays in the company\u2019s repositories.</p>${d.atWork.map((w) => `<a class="crow" href="/resume?line=${w.story}"><span class="mk part">${w.story}</span><b>${esc(w.text)}</b><small>${esc([w.title, w.sha && `commit ${w.sha}`, w.when].filter(Boolean).join(', '))}</small></a>`).join('')}`; list.querySelectorAll('.mk').forEach((m) => { m.style.fontSize = '9px'; }); return;
+    }
+    const hit = d.commits.filter((c) => (!repo || c.repo === repo) && (!line || c.story === line) && (!on || c.at.startsWith(on)) && (only === 'told' ? c.told : only === 'todo' ? !c.told : true)); let was = '';
+    const name = (id) => d.repos.find((r) => r.id === id)?.name || id;
+    list.innerHTML = hit.slice(0, shown).map((c) => { const k = c.at.slice(0, 10); const h = k === was ? '' : `<div class="cday">${fmtDate(was = k)}${k.slice(0, 4) === String(new Date().getFullYear()) ? '' : ` ${k.slice(0, 4)}`}</div>`; return `${h}<a class="crow" href="${link(c)}"><span class="mk ${c.told ? 'ok' : c.begun ? 'part' : 'none'}" title="${c.told ? 'Told' : c.begun ? 'Begun' : 'Not told yet'}">${c.told ? '\u2713' : c.begun ? '\u00bd' : ''}</span><b>${esc(c.subject)}</b><span class="pm">${pm(c)}</span><small>${esc([name(c.repo), count(c.files, 'file'), ...c.skills, c.story && `line ${c.story}`].filter(Boolean).join(', '))}</small></a>`; }).join('') || `<div class="empty">${d.commits.length ? 'No commit fits this choice.' : 'No commits of yours in these repositories yet.'}</div>`;
+    if (hit.length > shown) { const b = Object.assign(document.createElement('button'), { className: 'btn', textContent: `Show ${Math.min(60, hit.length - shown)} more`, onclick: () => { shown += 60; draw(); } }); b.style.marginTop = '14px'; list.append(b); }
+    app.querySelector('#dayf').innerHTML = on || line ? `<button class="btn sm ghost">${on ? fmtDate(on) : `Line ${esc(line)}`} \u2715</button>` : ''; app.querySelector('#dayf button')?.addEventListener('click', () => { if (line) go('/commits'); else { on = ''; app.querySelectorAll('.year .on').forEach((x) => x.classList.remove('on')); draw(); } });
+  }
+  app.querySelector('#repo').onchange = (e) => { repo = e.target.value; shown = 40; draw(); };
+  app.querySelectorAll('#only button').forEach((b) => { b.onclick = () => { only = b.dataset.v; app.querySelectorAll('#only button').forEach((x) => x.classList.toggle('on', x === b)); shown = 40; draw(); }; });
+  app.querySelectorAll('[data-r]').forEach((b) => { b.onclick = () => { repo = repo === b.dataset.r ? '' : b.dataset.r; app.querySelector('#repo').value = repo; draw(); list.scrollIntoView({ block: 'nearest' }); }; });
+  app.querySelectorAll('[data-d]').forEach((x) => { x.title = `${count(Number(x.dataset.c), 'commit')}, ${fmtDate(x.dataset.d)}`; const f = () => { on = on === x.dataset.d ? '' : x.dataset.d; app.querySelectorAll('.year .on').forEach((y) => y.classList.remove('on')); x.classList.toggle('on', !!on); draw(); }; x.onclick = f; x.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f(); } }; });
+  app.querySelector('#add').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); const say = e.target.querySelector('.saved'); say.textContent = 'Looking'; try { await api.post('/api/commits/follow', Object.fromEntries(f)); toast('Followed', 'ok'); all(); } catch (x) { say.textContent = x.message; } };
+  app.querySelectorAll('[data-un]').forEach((b) => { b.onclick = async () => { try { await api.post('/api/commits/unfollow', { path: b.dataset.un }); toast('No longer followed. Your stories about it are kept.'); all(); } catch (x) { toast(x.message, 'err'); } }; });
+  draw();
+}
+
+// ---------------- one commit: what changed, and the story you tell about it ----------------
+const diffHtml = (t) => t.trimEnd().split('\n').map((l) => `<span class="${l.startsWith('@@') ? 'at' : l[0] === '+' ? 'ad' : l[0] === '-' ? 'de' : ''}">${esc(l) || ' '}</span>`).join('');
+async function one(ref) {
+  const [repo, sha] = ref.split('/'); const c = await api.get(`/api/commits/${encodeURIComponent(repo)}/${encodeURIComponent(sha)}`); let mine = c.mine || {};
+  document.title = `Forge · ${c.subject}`; const when = new Date(c.at).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  app.innerHTML = `${pageHead({ eyebrow: `${c.repoName}. ${when}`, title: c.subject.length > 74 ? `${c.subject.slice(0, 72)}\u2026` : c.subject, line: `${count(c.files.length, 'file')}, ${pm(c)} lines`, name: 'Commit', ctl: `<a class="btn" href="/commits">All commits</a>${c.newer ? `<a class="btn" href="${link({ repo, sha: c.newer })}">Newer</a>` : ''}${c.older ? `<a class="btn" href="${link({ repo, sha: c.older })}">Older</a>` : ''}` })}
+  <div class="grid side"><div class="stack"><section class="card next lesson"><div class="row between"><h2>Tell it</h2><span class="saved" role="status" id="ok"></span></div><p class="muted" style="margin:0 0 18px">Four short answers, as you would say them in an interview. Three of them count as told.</p>
+      <div class="tellbox">${FIELDS.map(([k, q, hint]) => `<label>${q}<span>${hint}</span><textarea data-f="${k}">${esc(mine[k] || '')}</textarea></label>`).join('')}</div></section>
+    <section class="card lesson" id="draft"></section>
+    <section class="card lesson"><h2>What changed</h2>${c.subject.length > 74 || c.body ? `<p>${c.subject.length > 74 ? `<b>${esc(c.subject)}</b><br>` : ''}<span class="muted" style="white-space:pre-wrap">${esc(c.body)}</span></p>` : ''}${c.diff.map((f, i) => { const s = c.files.find((x) => x.path === f.path); return `<details class="dif" ${i < 3 ? 'open' : ''}><summary><span>${esc(f.path)}</span><span>${s ? pm(s) : ''}</span></summary><pre>${diffHtml(f.text)}</pre></details>`; }).join('') || '<p class="muted">There is no readable change in this commit.</p>'}
+      ${c.files.length > c.diff.length ? `<details class="tbl"><summary class="arr">All ${c.files.length} files</summary><table>${c.files.map((f) => `<tr><td>${esc(f.path)}</td><td class="mono">${f.binary ? 'not text' : pm(f)}</td></tr>`).join('')}</table></details>` : ''}</section></div>
+    <div class="stack rail"><section class="card"><h3>On your resume</h3>${c.line ? `<p>${esc(c.line)}</p><a class="btn" style="width:100%" href="/resume?line=${c.story}">Open ${esc(c.storyTitle)}</a>` : '<p class="small muted" style="margin:0">No line of your resume stands on this repository. It still shows how you work.</p>'}
+      ${c.questions.length ? `<h3 style="margin:20px 0 10px">Skills in it</h3><div class="ql">${c.questions.map((q) => `<a href="/interview?mode=skill&amp;id=${encodeURIComponent(q.name)}">${esc(q.name)}<span>${count(q.total, 'question')} they may ask</span></a>`).join('')}</div>` : ''}</section>
+      ${c.helped ? '<section class="card note small"><b>Written with an AI assistant.</b> The commit says so, and you can say so too. What counts is that you can explain every part of it and why it is there.</section>' : ''}</div></div>`;
+  // the four answers
+  const ok = app.querySelector('#ok'); let timer = 0; const boxes = [...app.querySelectorAll('[data-f]')]; let told = false;
+  const save = async () => { clearTimeout(timer); timer = 0; const text = Object.fromEntries(boxes.map((b) => [b.dataset.f, b.value])); try { const r = await post('/api/commits/tell', { repo: c.repo, sha: c.sha, ...text }); ok.textContent = r.told ? 'Told. Saved' : 'Saved'; if (r.told && !told && ok.isConnected) toast('That is a story you can tell now.', 'ok'); told = r.told; } catch (e) { ok.textContent = `Not saved: ${e.message}`; } };
+  told = FIELDS.filter(([k]) => String(mine[k] || '').trim().length > 8).length >= 3; if (told) ok.textContent = 'Told';
+  boxes.forEach((b) => { b.oninput = () => { ok.textContent = 'Saving'; clearTimeout(timer); timer = setTimeout(save, 600); }; b.onblur = () => { if (timer) save(); }; });
+  // the Mentor's draft stands beside your words, it never replaces them
+  const area = app.querySelector('#draft');
+  function draft(busy = false) {
+    const m = mine.draft; area.innerHTML = `<h2>${m ? 'The Mentor\u2019s draft' : 'Stuck? Get a draft'}</h2><p class="muted">${m ? 'It read the commit, not your mind. Correct it and put it in your own words.' : 'The Mentor reads this commit and suggests how to tell it, with three questions people would ask. One small Claude request.'}</p>
+      ${m ? `<p class="quote" style="margin-bottom:18px">${esc(m.short)}</p>${FIELDS.map(([k, q]) => `<div class="care" style="padding:12px 0;border-top:1px solid var(--line)"><div class="row between"><b>${q}</b><button class="btn sm ghost" data-use="${k}">Use this</button></div><p style="margin:4px 0 0">${esc(m[k])}</p></div>`).join('')}${m.unsure ? `<div class="verdict wrong"><b>Only you know this:</b> ${esc(m.unsure)}</div>` : ''}<h3>They would ask</h3>${m.questions.map((q) => `<details class="fup"><summary class="arr">${esc(q.q)}</summary><p style="margin:8px 0 0">${esc(q.a)}</p></details>`).join('')}` : ''}
+      <form class="ask-row" style="margin-top:18px"><input aria-label="Wishes for the Mentor" placeholder="Your wishes, or what the code does not show (optional)" maxlength="1200" autocomplete="off"><button class="btn ${busy ? 'busy' : ''}" ${busy ? 'disabled' : ''}>${busy ? 'Reading the commit' : m ? 'Draft it again' : 'Draft it for me'}</button></form>`;
+    area.querySelectorAll('[data-use]').forEach((b) => { b.onclick = () => { const t = boxes.find((x) => x.dataset.f === b.dataset.use); t.value = t.value.trim() ? `${t.value.trim()}\n${m[b.dataset.use]}` : m[b.dataset.use]; t.scrollIntoView({ block: 'center', behavior: 'smooth' }); save(); }; });
+    area.querySelector('form').onsubmit = async (e) => { e.preventDefault(); const note = e.target.querySelector('input').value; draft(true); try { mine = { ...mine, draft: (await api.post('/api/commits/draft', { repo: c.repo, sha: c.sha, note })).draft }; } catch (x) { toast(x.message, 'err'); } draft(); };
+  }
+  draft();
+}
+(qs('c') ? one(qs('c')) : all()).catch((e) => { app.innerHTML = `${pageHead({ eyebrow: 'Commits', title: 'The work behind the words', name: 'Commits' })}<div class="card warn">${esc(e.message)} <a href="/commits">All commits</a></div>`; });
+</script>
+</body>
+</html>
