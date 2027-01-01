@@ -79,7 +79,7 @@ const S = {
     const steps = new Function(`return ${src}`)(); const p = await tab(); let at = '';
     for (const s of steps) {
       if (s.page !== at) { at = s.page; await open(p, at, 1500); }
-      const found = !s.sel || await p.evaluate((q) => [].concat(q).some((x) => { const r = document.querySelector(x)?.getBoundingClientRect(); return r && r.width > 0 && r.height > 0; }), s.sel);
+      const found = !s.sel || await p.waitForFunction((q) => [].concat(q).some((x) => { const r = document.querySelector(x)?.getBoundingClientRect(); return r && r.width > 0 && r.height > 0; }), { timeout: 4000 }, s.sel).catch(() => null); // the tour waits for it too
       if (!found) errors.push(`tour: "${s.title}" points at nothing (${s.sel}) on ${s.page}`);
     }
   },
@@ -174,7 +174,8 @@ const S = {
   async door() {
     const p = await tab({ theme: process.env.THEME || 'light' }); const bad = (m) => errors.push(`door: ${m}`);
     const ask = (everyDays) => fetch(`${BASE}/api/config`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: JSON.stringify({ revision: { everyDays } }) }); await ask(1);
-    const pack = JSON.parse(fs.readFileSync(path.join(ROOT, 'curriculum', 'days', 'day-01.json'), 'utf8')).assessment.rounds.flatMap((r) => r.questions);
+    const DAYS = path.join(ROOT, 'curriculum', 'days'); // any finished day can be asked
+    const pack = fs.readdirSync(DAYS).filter((f) => /^day-\d+\.json$/.test(f)).flatMap((f) => JSON.parse(fs.readFileSync(path.join(DAYS, f), 'utf8')).assessment?.rounds?.flatMap((r) => r.questions) || []);
     await open(p, '/learn', 1500); await shot(p, 'door-1');
     if (!(await p.$('.door'))) { bad('it is not there'); return; }
     if (await p.$('main .lesson')) bad('the lesson is on the page already');
