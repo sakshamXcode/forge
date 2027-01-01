@@ -126,6 +126,7 @@ async function load() {
         toast(!ev.target.checked ? 'Marked as not done' : d.lessons.every((x) => x.optional || done[x.id]) ? 'All lessons done. The mission is next.' : `Done: ${l.title}`, 'ok');
       } catch (e) { toast(e.message, 'err'); ev.target.checked = !ev.target.checked; }
     };
+    c.insertAdjacentHTML('beforeend', `<div class="marked" data-marked="${esc(l.id)}" hidden></div>`); // filled by notes.js
     c.appendChild(notesBox(n, l.id, notes[l.id]?.text || ''));
     if (!r.locked) {
       const nx = d.lessons[d.lessons.indexOf(l) + 1];

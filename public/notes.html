@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · Notes</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+<script src="/vendor/hljs.js"></script>
+<script src="/theme.js"></script>
+<script type="module" src="/shell.js" blocking="render"></script>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+import { page, esc, md, toast, highlight, pageHead, count, TRACK_LABEL } from '/app.js';
+import { explained, passage, removeNote } from '/notes.js';
+import { runnable } from '/runnable.js';
+
+const { api, renderNav, onPage } = page();
+await renderNav('/notes');
+const app = document.getElementById('app');
+const line1 = (t) => md(t).replace(/^<p>|<\/p>\s*$/g, '');
+const date = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+let { pointers, own } = await api.get('/api/pointers');
+const wanted = location.hash.startsWith('#n-') ? location.hash.slice(3) : null;
+let view = wanted && pointers.find((p) => p.id === wanted)?.known ? 'all' : 'open';
+let q = '';
+
+app.innerHTML = `${pageHead({ eyebrow: 'Notes', title: 'What you want to keep', line: 'Select any text in Forge and press Add to notes. The Mentor writes how it works.', name: 'Notes', ctl: '<span class="seg" id="seg" role="group" aria-label="Which notes"></span><input id="nq" type="search" placeholder="Search" aria-label="Search your notes" style="width:180px">' })}
+  <div class="grid side"><div class="stack" id="list"></div><div class="stack rail" id="rail"></div></div>
+  <section class="card" id="own" style="margin-top:var(--gap)" hidden><h3>Under your lessons <em>what you typed in My notes</em></h3><div class="nb" id="nb"></div></section>`;
+const listEl = document.getElementById('list'); const rail = document.getElementById('rail');
+
+const has = (t) => !q || String(t).toLowerCase().includes(q);
+const inView = (p) => (view === 'all' || (view === 'known') === !!p.known) && has([p.quote, p.mine, p.title, ...Object.values(p.explain || {})].join(' '));
+const nameOf = (p) => (p.explain ? line1(p.explain.title) : esc(p.quote.replace(/\s+/g, ' ').slice(0, 60)));
+
+function head() {
+  const known = pointers.filter((p) => p.known).length;
+  document.getElementById('seg').innerHTML = [['open', `To remember ${pointers.length - known}`], ['known', `I know these ${known}`], ['all', 'All']].map(([v, l]) => `<button data-v="${v}" class="${v === view ? 'on' : ''}" aria-pressed="${v === view}">${l}</button>`).join('');
+  document.querySelectorAll('#seg button').forEach((b) => { b.onclick = () => { view = b.dataset.v; draw(); }; });
+}
+function toc(list) {
+  const days = [...new Set(list.map((p) => p.day))];
+  rail.innerHTML = list.length ? `<div class="card"><h3>${view === 'known' ? 'You know these' : view === 'all' ? 'All notes' : 'To remember'}</h3><nav class="nt-toc" aria-label="Notes">${days.map((d) => `<b>Day ${d}</b>${list.filter((p) => p.day === d).map((p) => `<a href="#n-${p.id}">${nameOf(p)}</a>`).join('')}`).join('')}</nav></div>
+    <div class="card note small"><b>Want them asked?</b> Press <b>Quiz me on my notes</b> in the Mentor bar. It starts with the ones you do not know yet.</div>` : '';
+}
+
+/** One note. Only its explanation is drawn again when the Mentor has written it, so words you are typing stay where they are. */
+function noteCard(p) {
+  const c = document.createElement('article'); c.className = 'card nt'; c.id = `n-${p.id}`;
+  const from = p.chat ? 'The Mentor\u2019s answer' : p.title;
+  c.innerHTML = `<div class="row between"><div class="row nt-from">${p.track ? `<span class="track">${esc(TRACK_LABEL[p.track] || p.track)}</span>` : ''}<a href="${esc(p.link)}">Day ${p.day}, ${esc(from)}</a></div><span class="small muted">${date(p.at)}</span></div>
+    <h2></h2>${passage(p)}<div class="nt-x"></div>
+    <label class="nt-mine"><h4>Your words</h4><textarea rows="1" placeholder="Add your own words. They are saved as you type.">${esc(p.mine)}</textarea></label>
+    <div class="row nt-act"><button class="btn" data-know></button><button class="btn" data-more aria-expanded="false">Explain it again</button><button class="btn ghost" data-del>Remove</button></div>
+    <form class="ask-row nt-more" hidden><input maxlength="1500" aria-label="What is still unclear" placeholder="What is still unclear? Or leave it empty"><button class="btn primary">Explain again</button></form>`;
+  const post = (path, body) => api.post(`/api/pointers/${p.id}${path}`, body).catch((e) => { toast(e.message, 'err'); return null; });
+  c.fill = (x) => {
+    p = x; c.querySelector('h2').innerHTML = p.explain ? line1(p.explain.title) : ''; c.querySelector('h2').hidden = !p.explain;
+    const box = c.querySelector('.nt-x'); box.innerHTML = explained(p); highlight(c); box.querySelectorAll('pre').forEach((e) => runnable(e, api));
+    box.querySelector('[data-try]')?.addEventListener('click', () => post('/explain', {}));
+    c.querySelector('[data-know]').textContent = p.known ? 'Put it back to remember' : 'I know this now'; c.querySelector('[data-more]').disabled = p.status === 'writing';
+  };
+  c.fill(p);
+  c.querySelector('[data-know]').onclick = async () => { const known = !p.known; const r = await post('', { known }); if (r) { put(r); toast(known ? 'One less to remember' : 'Back in your list', 'ok'); draw(); } };
+  const more = c.querySelector('[data-more]'); const form = c.querySelector('form');
+  more.onclick = () => { form.hidden = !form.hidden; more.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) form.querySelector('input').focus(); };
+  form.onsubmit = async (e) => { e.preventDefault(); const i = form.querySelector('input'); const r = await post('/explain', { note: i.value }); if (r) { i.value = ''; form.hidden = true; more.setAttribute('aria-expanded', 'false'); put(r); c.fill(r); } };
+  c.querySelector('[data-del]').onclick = async () => { try { await removeNote(p); } catch (e) { toast(e.message, 'err'); } };
+  const t = c.querySelector('textarea'); let timer = 0;
+  const save = async () => { clearTimeout(timer); timer = 0; const r = await post('', { mine: t.value }); if (r) p.mine = r.mine; };
+  t.oninput = () => { clearTimeout(timer); timer = setTimeout(save, 600); }; t.onblur = () => { if (timer) save(); };
+  return c;
+}
+const put = (x) => { const i = pointers.findIndex((p) => p.id === x.id); if (i >= 0) pointers[i] = x; else pointers = [x, ...pointers].sort((a, b) => b.at.localeCompare(a.at)); };
+
+const TRY = 'A `const` object can still be filled: `const` only fixes which object the name points to, not what is inside it.';
+function draw() {
+  head(); const list = pointers.filter(inView); toc(list);
+  listEl.replaceChildren(...list.map(noteCard));
+  if (!list.length) listEl.innerHTML = pointers.length ? `<div class="card"><div class="empty">${q ? 'No note matches that.' : view === 'known' ? 'None yet. Press <b>I know this now</b> on a note when it has stayed with you.' : 'Nothing left to remember. Everything you marked, you know.'}</div></div>`
+    : `<div class="card nt-first"><h2>Mark what you do not want to lose</h2><ol><li>Select a word, a sentence or some code, in a lesson, a mission, a question or an answer of the Mentor.</li><li>Press <b>Add to notes</b>. If you like, write first why you keep it.</li><li>It stays underlined where it was, and here you find how it works and why you saved it.</li></ol>
+      <h3>Try it with this sentence</h3><p class="nt-try">${line1(TRY)}</p><a class="btn primary" href="/learn">Open today\u2019s lessons</a></div>`;
+  const mine = own.filter((n) => has(`${n.title} ${n.text}`)); document.getElementById('own').hidden = !mine.length;
+  document.getElementById('nb').innerHTML = mine.map((n) => `<article><a href="/learn?day=${n.day}#lesson-${esc(n.lesson)}">${esc(n.title)}</a><p>${esc(n.text)}</p><small>Day ${n.day}, ${date(n.at)}</small></article>`).join('');
+}
+draw();
+if (wanted) { const el = document.getElementById(`n-${wanted}`); if (el) { el.scrollIntoView({ block: 'start', behavior: 'instant' }); el.classList.add('here'); } }
+document.getElementById('nq').oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw(); };
+onPage(document, 'forge-pointer', async ({ detail: d }) => { // written, changed or removed, here or in another window
+  const el = document.getElementById(`n-${d.id}`);
+  if (d.status === 'gone') { pointers = pointers.filter((p) => p.id !== d.id); draw(); return; }
+  const x = await api.get(`/api/pointers/${d.id}`).catch(() => null); if (!x) return;
+  put(x); if (el) { el.fill(x); toc(pointers.filter(inView)); } else draw();
+});
+</script>
+</body>
+</html>

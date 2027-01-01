@@ -31,7 +31,8 @@ import * as RESUME from './resume/index.js';
 import * as COACH from './resume/coach.js';
 import * as COMMITS from './commits.js';
 import { usageGuard } from './guard.js';
-import { insights } from './insights.js';
+import { insights, ownNotes } from './insights.js';
+import * as PTR from './pointers.js';
 import { CACHE, SAFE, sendFile, inside, buildId } from './files.js';
 import { backupState, sweepTemp, incidents, onIncident } from './store.js';
 import { stopAll } from './proc.js';
@@ -86,7 +87,7 @@ const VENDOR = {
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
   '/fonts/jbmono-600.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-600-normal.woff2'),
 };
-const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html', '/progress': 'progress.html', '/resume': 'resume.html', '/interview': 'interview.html', '/commits': 'commits.html' };
+const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html', '/progress': 'progress.html', '/resume': 'resume.html', '/interview': 'interview.html', '/commits': 'commits.html', '/notes': 'notes.html' };
 
 function serveStatic(req, res, pathname, versioned) {
   const page = PAGES[pathname];
@@ -317,7 +318,7 @@ route('POST', '/api/command', async (_, b) => {
   const text = String(b.text || '').trim().slice(0, 8000);
   if (!text) throw Object.assign(new Error('say something first'), { status: 400 });
   activeClient = String(b.cid || '') || activeClient;
-  const r = b.ai ? null : CMD.instant(text, stateVM(), { pause: pauseDays, unpause: (from) => unpauseDays({ from }) });
+  const r = b.ai ? null : CMD.instant(text, stateVM(), { pause: pauseDays, unpause: (from) => unpauseDays({ from }), marked: String(b.screen?.selection || '').trim() });
   if (r) {
     mentor.record({ role: 'user', source: 'user', text, instant: true });
     if (r.run === 'sync') {
@@ -361,6 +362,13 @@ FOCUS.setOnDone(({ minutes, label }) => {
 FOCUS.setOnCut(() => { log('focus', 'the clock stopped at the last sign of life (power cut or sleep)'); broadcast({ kind: 'focus', focus: FOCUS.status() }); });
 route('GET', '/api/notes/:day', ({ day }) => KIT.notesFor(Number(day)));
 route('POST', '/api/notes/:day', ({ day }, b) => KIT.saveNote(Number(day), b.lesson, b.text));
+// passages the learner marked, each with the Mentor's explanation (server/pointers.js)
+route('GET', '/api/pointers', (_, __, req) => { const q = asked(req); return q.path ? { pointers: PTR.list(q) } : { pointers: PTR.list(), own: ownNotes() }; });
+route('GET', '/api/pointers/:id', ({ id }) => PTR.one(id));
+route('POST', '/api/pointers', (_, b) => PTR.add(b));
+route('POST', '/api/pointers/:id', ({ id }, b) => PTR.edit(id, b));
+route('POST', '/api/pointers/:id/explain', ({ id }, b) => PTR.explain(id, b));
+PTR.onChange((p) => broadcast({ kind: 'pointer', ...p }));
 route('POST', '/api/run', async (_, b) => KIT.runSnippet(b || {}));
 // ---------------- the resume: every line, every question about it, every commit behind it ----------------
 const asked = (req) => Object.fromEntries(new URL(req.url, 'http://x').searchParams);
@@ -507,7 +515,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname.startsWith('/api/')) {
       // until the Mentor's questions are answered a Forge window gets nothing else; scripts and the Mentor itself (no sec-fetch-site) still work
-      if (site && !AT_THE_DOOR.has(pathname) && REV.locked()) return send(res, 423, { error: 'Answer the Mentor\u2019s questions first' });
+      if (site && !AT_THE_DOOR.has(pathname) && !(pathname === '/api/pointers' && req.method === 'POST') && REV.locked()) return send(res, 423, { error: 'Answer the Mentor\u2019s questions first' });
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = pathname.match(r.re);
@@ -571,7 +579,7 @@ server.on('error', (e) => {
 });
 const tellIncident = (x) => {
   log('state', `${x.file} was damaged; ${x.from ? `restored ${x.from}` : 'no good copy was found, the damaged file is kept next to it'}`);
-  if (/^(progress|notes|config|focus|scheduler)\.json$/.test(x.file)) notify({ title: x.from ? 'Forge repaired a file' : 'Forge: a file was lost', text: `${x.file} was damaged, probably by a power cut. ${x.from ? `Forge went back to ${x.from}.` : 'There was no good copy. The damaged file is kept in state/.'}`, level: x.from ? 'info' : 'alert' }).catch(() => {});
+  if (/^(progress|notes|pointers|config|focus|scheduler)\.json$/.test(x.file)) notify({ title: x.from ? 'Forge repaired a file' : 'Forge: a file was lost', text: `${x.file} was damaged, probably by a power cut. ${x.from ? `Forge went back to ${x.from}.` : 'There was no good copy. The damaged file is kept in state/.'}`, level: x.from ? 'info' : 'alert' }).catch(() => {});
 };
 const backupToday = () => { try { if (backupState(STATE, S.programDate())) log('state', 'daily backup saved'); } catch (e) { log('state', `backup failed: ${e.message}`); } };
 // Only the process that owns the port may repair and change state: a second copy started by mistake stops at "listen" and touches nothing.
@@ -586,6 +594,7 @@ server.listen(PORT, '127.0.0.1', () => {
     backup: backupToday,
   })) { try { job(); } catch (e) { log('server', `start-up, ${what}: ${e.stack || e.message}`); } }
   setInterval(backupToday, 3600000);
+  if (!process.env.FORGE_NO_SCHEDULER) { setTimeout(() => PTR.catchUp(), 20000); setInterval(() => PTR.catchUp(), 600000); } // explanations a restart or Claude's limit left open
   log('server', `Forge ${VERSION} listening on http://127.0.0.1:${PORT} (pid ${process.pid})`);
   console.log(`Forge listening on http://127.0.0.1:${PORT}`);
   if (!process.env.FORGE_NO_SCHEDULER) { startScheduler(); setTimeout(() => COMMITS.overview().catch((e) => log('commits', e.message)), 15000); } // reads the history once, so that the Commits page opens at once

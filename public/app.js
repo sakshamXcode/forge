@@ -50,14 +50,16 @@ export function setMd(el, text) {
 }
 
 // ---------------- UI bits ----------------
-export function toast(msg, kind = '') {
+/** act: { label, f }, a button in the message. */
+export function toast(msg, kind = '', act = null) {
   let box = document.getElementById('toasts');
   if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
   const t = document.createElement('div');
   t.className = `tst ${kind}`;
   t.textContent = msg;
+  if (act) { const b = document.createElement('button'); b.type = 'button'; b.textContent = act.label; b.onclick = () => { t.remove(); act.f(); }; t.append(b); }
   box.appendChild(t);
-  setTimeout(() => t.remove(), kind === 'err' ? 7000 : 4000);
+  setTimeout(() => t.remove(), kind === 'err' ? 7000 : act ? 6500 : 4000);
 }
 
 export const fmtMs = (ms) => { const m = Math.floor(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
@@ -88,6 +90,7 @@ export const ICONS = {
   learn: I('<path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>'),
   build: I('<path d="m14.7 6.3 3 3"/><path d="M5 19 16.5 7.5a2.1 2.1 0 0 0-3-3L2 16v3z"/><path d="M14 20h8"/>'),
   assess: I('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'),
+  notes: I('<path d="M7 3h10a1.5 1.5 0 0 1 1.5 1.5V21L12 16.6 5.5 21V4.5A1.5 1.5 0 0 1 7 3z"/>'),
   plan: I('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
   code: I('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7.5 11 16M16 7.5 13 16M8.5 6h7"/>'),
   mentor: I('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
@@ -112,7 +115,7 @@ export const ICONS = {
 };
 
 const NAV = [
-  [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess']],
+  [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess'], ['/notes', 'Notes', 'notes']],
   [['/resume', 'Resume', 'resume'], ['/interview', 'Interview', 'talk'], ['/commits', 'Commits', 'commit']],
   [['/plan', 'Plan', 'plan'], ['/progress', 'Progress', 'chart'], ['/codemap', 'Code Map', 'code']],
   [['/settings', 'Settings', 'gear'], ['/howto', 'How to', 'help']],

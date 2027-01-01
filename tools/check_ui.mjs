@@ -1,9 +1,10 @@
 // node tools/check_ui.mjs <output folder> [scenario ...] - opens a throwaway copy of Forge in headless Edge/Chrome, walks the UI,
-// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn resume dark router door
+// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn notes resume dark router door
 import fs from 'node:fs';
 import { tmpDir } from '../tests/tmp.mjs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
@@ -16,7 +17,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const EXE = process.env.BROWSER_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => fs.existsSync(p));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const state = tmpDir('forge-ui-state-');
-const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups', 'fuel.json', 'focus.json', 'revision.json']);
+const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups', 'fuel.json', 'focus.json', 'revision.json', 'pointers.json', 'pointers.json.bak']);
 for (const f of fs.readdirSync(path.join(ROOT, 'state'))) if (!SKIP.has(f)) fs.cpSync(path.join(ROOT, 'state', f), path.join(state, f), { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });
 if (want.includes('progress')) { // same sample history the tutorial uses
@@ -39,7 +40,16 @@ const door = !want.length || want.includes('door'); // the Mentor's questions be
     fs.writeFileSync(at('progress.json'), JSON.stringify({ ...p, activity: {}, srs: [{ qid: 'd01-e1', day: 1, level: 'easy', box: 1, due: old.slice(0, 10) }] }));
   }
 }
-const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, windowsHide: true, stdio: 'ignore', env: { ...process.env, FORGE_STATE_DIR: state, FORGE_PORT: String(PORT), FORGE_NO_SCHEDULER: '1', FORGE_NO_CONTENTGEN: '1', FORGE_SUPERVISED: '' } });
+// Notes ask Claude for an explanation. Here a stand-in writes it, so that a walk never uses the plan.
+let claude = null; const told = [];
+if (!want.length || want.includes('notes') || door) {
+  claude = http.createServer((req, res) => { let body = ''; req.on('data', (d) => { body += d; }); req.on('end', () => setTimeout(() => {
+    told.push(body); const text = JSON.stringify({ title: '`Set` or object: which holds lists', key: 'A `Set` only remembers which values it has seen; an object puts something under a name.', works: 'A `Set` is a bag: you can add a value and ask whether it is there, but nothing can hang under it. An object has keys, and every key points to a value of its own, for example a list. That is why `{}` can hold `python: ["a", "b"]` and a `Set` cannot.', example: 'const o = {};\no["python"] ??= [];      // no list yet, so make one\no["python"].push("a");\nconsole.log(o);           // { python: ["a"] }', lang: 'javascript', why: 'You meet this every time something has to be grouped: jobs by skill, orders by customer. Ask yourself whether you need "is it there" or "what belongs to it".' });
+    res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'end_turn', stop_sequence: null, content: [{ type: 'text', text }], usage: { input_tokens: 1, output_tokens: 1 } })); }, 900)); });
+  await new Promise((r) => claude.listen(0, '127.0.0.1', r)); const f = path.join(state, 'config.json'); const cfg = JSON.parse(fs.readFileSync(f, 'utf8'));
+  fs.writeFileSync(f, JSON.stringify({ ...cfg, ai: { ...cfg.ai, provider: 'anthropic-api' } })); fs.writeFileSync(path.join(state, 'secrets.json'), '{"anthropicApiKey":"sk-test"}');
+}
+const server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, windowsHide: true, stdio: 'ignore', env: { ...process.env, FORGE_STATE_DIR: state, FORGE_PORT: String(PORT), FORGE_NO_SCHEDULER: '1', FORGE_NO_CONTENTGEN: '1', FORGE_SUPERVISED: '', ...(claude ? { ANTHROPIC_BASE_URL: `http://127.0.0.1:${claude.address().port}` } : {}) } });
 const errors = [];
 const browser = await puppeteer.launch({ executablePath: EXE, headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--enable-gpu', '--use-angle=d3d11'], defaultViewport: { width: 1440, height: 900 } });
 async function tab({ theme = 'light', fuel = false } = {}) {
@@ -56,7 +66,7 @@ const open = async (p, u, ms = 1900) => { const from = p.url().replace(BASE, '')
 const say = async (p, t, ms = 900) => { await p.click('.mb-in'); await p.keyboard.type(t); await p.keyboard.press('Enter'); await sleep(ms); };
 
 const S = {
-  async pages() { await Promise.all([['/', '/learn', '/build', '/assess', '/resume', '/interview', '/commits'], ['/plan', '/codemap', '/progress', '/settings', '/howto', '/fuel']].map(async (list) => { const p = await tab(); for (const u of list) { await open(p, u, 1700); await p.waitForNetworkIdle({ idleTime: 400, timeout: 4000 }).catch(() => {}); if (!(await p.waitForSelector('.earth.on', { timeout: 5000 }).catch(() => null))) errors.push(`${u}: the planet did not appear`); await shot(p, `page${u.replace(/\W/g, '-')}`); } })); },
+  async pages() { await Promise.all([['/', '/learn', '/build', '/assess', '/resume', '/interview', '/commits'], ['/plan', '/notes', '/codemap', '/progress', '/settings', '/howto', '/fuel']].map(async (list) => { const p = await tab(); for (const u of list) { await open(p, u, 1700); await p.waitForNetworkIdle({ idleTime: 400, timeout: 4000 }).catch(() => {}); if (!(await p.waitForSelector('.earth.on', { timeout: 5000 }).catch(() => null))) errors.push(`${u}: the planet did not appear`); await shot(p, `page${u.replace(/\W/g, '-')}`); } })); },
   async dark() { const p = await tab({ theme: 'dark' }); for (const u of ['/', '/learn', '/resume', '/settings']) { await open(p, u, 1700); await shot(p, `dark${u.replace(/\W/g, '-')}`); } },
   async today() {
     const p = await tab(); await open(p, '/', 2600); await shot(p, 'today-1');
@@ -121,7 +131,7 @@ const S = {
       window.fetch = async (u, o) => { const r = await get(u, o); if (window.slow && /api\/(day|plan|insights)/.test(u)) await new Promise((ok) => setTimeout(ok, 700)); return r; };
     });
     // something only that page has: the address changes at the click, while the page before is still there
-    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.lesson', '/build': '#checks .chk', '/assess': '.stepper', '/resume': '#paper, .dropz', '/interview': '#mock, .empty', '/commits': '#list', '/plan': '#card h2', '/progress': '.pg', '/codemap': '.cmap, main .empty-map', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
+    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.lesson', '/build': '#checks .chk', '/assess': '.stepper', '/resume': '#paper, .dropz', '/interview': '#mock, .empty', '/commits': '#list', '/notes': '#list .card', '/plan': '#card h2', '/progress': '.pg', '/codemap': '.cmap, main .empty-map', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
     const nav = (u) => p.click(`.nav-item[href="${u}"]`);
     const is = async (u, how) => { // the right page is there, whole, in the same window
       await p.waitForFunction((path, sel) => location.pathname === path && document.querySelector(`main ${sel}`), { timeout: 6000 }, u, HAS[u]).catch(() => {});
@@ -182,11 +192,17 @@ const S = {
       await p.waitForSelector('.door .verdict', { timeout: 5000 }).catch(() => bad(`no answer to ${q.id}`)); await sleep(500);
       if ((await p.$('.door .verdict.right') !== null) !== wrong) bad(`${q.id} was judged the other way round`);
       if (i < 2) await shot(p, `door-${2 + i}-${wrong ? 'right' : 'wrong'}`);
+      if (!wrong) { // the explanation at the door can be kept, and nothing else is offered there
+        const e = await p.$('.door .expl p, .door .expl'); await e.click({ count: 3 }); await sleep(300); const menu = await p.$eval('.mb-sel', (b) => ({ on: b.classList.contains('on'), text: b.innerText.trim(), ask: !b.querySelector('form button').hidden }));
+        if (!menu.on || menu.text !== 'Add to notes' || menu.ask) bad(`the menu on a selection: ${JSON.stringify(menu)}`);
+        await p.click('.mb-sel input'); await p.keyboard.type('the rule'); await shot(p, 'door-note'); await p.keyboard.press('Enter'); await sleep(500); if (!(await p.$('.door .verdict'))) bad('Enter in the small menu went on to the next question'); await p.evaluate(() => document.activeElement.blur());
+      }
       wrong = true; await p.keyboard.press('Enter'); await sleep(600);
     }
     await shot(p, 'door-4-in'); await p.keyboard.press('Enter'); await sleep(620); await shot(p, 'door-5-opens'); await sleep(1700); await shot(p, 'door-6-inside');
     if (await p.$('.door')) bad('it did not open'); if (!(await p.$('main .lesson'))) bad('the lesson did not appear');
     if (await p.evaluate(() => [...document.body.children].some((x) => x.inert))) bad('the page is still blocked');
+    const kept = await (await fetch(`${BASE}/api/pointers`)).json(); if (!kept.pointers.some((x) => x.mine === 'the rule')) bad('the explanation I marked is not in the notes');
     await ask(0);
   },
   // The Mentor bar takes your own words: a question, or instructions for any ready-made action. Nothing reaches Claude here.
@@ -227,6 +243,44 @@ const S = {
     await press('#stop', 1200); if (!(await p.$('#all details'))) errors.push('interview: no review at the end'); await shot(p, 'interview-2-review');
     await open(p, '/commits', 800); if (await p.waitForSelector('#list a, #list .empty', { timeout: 15000 }).then((e) => e.evaluate((x) => x.tagName === 'A')).catch(() => errors.push('commits: the list did not load'))) { await press('#list a', 1800); for (const f of ['problem', 'change', 'reason']) await p.type(`[data-f="${f}"]`, `This is the ${f} in my own words.`); await sleep(1500); if (!/Told/.test(await text('#ok'))) errors.push('commits: the story is not saved'); await shot(p, 'commits-1'); }
   },
+  // Mark something, keep it, find it underlined with its explanation, and everything a note can do on its page.
+  async notes() {
+    const p = await tab({ theme: process.env.THEME || 'light' }); const bad = (m) => errors.push(`notes: ${m}`); const lines = () => p.evaluate(() => [...(CSS.highlights.get('kept') || [])].map((r) => r.toString()));
+    /** Drags over `text` inside the first element that has it, like a hand would. */
+    const drag = async (sel, text) => {
+      const at = await p.evaluate((q, t) => { for (const e of document.querySelectorAll(q)) { const w = document.createTreeWalker(e, 4); for (let n = w.nextNode(); n; n = w.nextNode()) { const i = n.data.indexOf(t); if (i < 0) continue; n.parentElement.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + t.length); const b = [...r.getClientRects()]; return [b[0].left + 0.5, b[0].top + b[0].height / 2, b.at(-1).right - 0.5, b.at(-1).top + b.at(-1).height / 2]; } } return null; }, sel, text);
+      if (!at) { bad(`"${text}" is not in ${sel}`); return; } await sleep(150); await p.mouse.move(at[0], at[1]); await p.mouse.down(); await p.mouse.move(at[2], at[3], { steps: 6 }); await p.mouse.up(); await sleep(250);
+    };
+    const add = async (what) => { if (!(await p.$('.mb-sel.on .keep'))) { bad(`no menu for ${what}`); return; } await p.click('.mb-sel .keep'); await sleep(500); };
+    await open(p, '/notes', 1600); await shot(p, 'notes-0-empty'); await drag('.nt-try', 'only fixes which object'); await add('the sentence to try'); await sleep(1500); if (!(await p.$('.nt .nk-key u'))) bad('the first note did not appear with its explanation'); await shot(p, 'notes-1-first');
+    await open(p, '/learn?day=2', 2200);
+    const phrase = await p.$$eval('#lesson-react .body p', (x) => x.flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.split('\\n')[0].trim())).find((t) => t.length > 16).slice(0, 50).trim());
+    await drag('#lesson-react .body p', phrase); await shot(p, 'notes-2-menu'); await p.click('.mb-sel input'); await p.keyboard.type('I mix this up with a Set'); await add('a phrase in a lesson');
+    if (JSON.stringify(await lines()) !== JSON.stringify([phrase])) bad(`underlined: ${JSON.stringify(await lines())} instead of "${phrase}"`);
+    await shot(p, 'notes-3-saved'); await p.waitForFunction(() => /Explained/.test(document.querySelector('#toasts')?.innerText), { timeout: 6000 }).catch(() => bad('nobody told me that the explanation is there')); if (!told.at(-1).includes('I mix this up with a Set')) bad('my own words did not reach the Mentor');
+    const click = async () => { const r = await p.evaluate(() => { const r = [...CSS.highlights.get('kept')][0]; elementFrom(r).scrollIntoView({ block: 'center', behavior: 'instant' }); const b = r.getClientRects()[0]; return [b.left + 12, b.top + b.height / 2]; function elementFrom(x) { return x.startContainer.parentElement; } }); await sleep(250); await p.mouse.click(...r); await sleep(350); };
+    await click(); const card = await p.$eval('.nk.on', (e) => e.innerText).catch(() => ''); for (const t of ['which holds lists', 'How it works', 'Why you saved it', 'I mix this up with a Set']) if (!card.includes(t)) bad(`the card does not show "${t}"`); await shot(p, 'notes-4-card');
+    await p.keyboard.press('Escape'); await sleep(250); if (await p.$('.nk')) bad('Escape does not close the card'); if (!(await p.$('#lesson-react .marked button'))) bad('the lesson does not list what was marked in it');
+    // code: mark it, change and run it, and the line is still there
+    const code = await p.$eval('#lesson-react .runbox code', (e) => e.textContent.split('\n').find((t) => t.trim().length > 12).trim()); const bit = (await p.$$eval('#lesson-react .runbox code', (x) => { const w = document.createTreeWalker(x[0], 4); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.data.trim().length > 5) return n.data.trim().slice(0, 24); return ''; })) || code;
+    await drag('#lesson-react .runbox code', bit); await add('code'); await p.click('main h1'); await sleep(600); if ((await lines()).length !== 2) bad(`after marking code there are ${(await lines()).length} lines`);
+    await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(2400); if ((await lines()).length !== 2) bad(`after F5 there are ${(await lines()).length} lines`);
+    await p.click('#dPrev'); await sleep(1500); if ((await lines()).length) bad('the lines of day 2 are on day 1'); await p.click('#dNext'); await sleep(1500); if ((await lines()).length !== 2) bad('the lines did not come back with the day');
+    // an answer of the Mentor, and the Mentor bar with something selected
+    await say(p, 'am i on track?'); await drag('.mb-m.bot .md', 'Day'); await shot(p, 'notes-5-chat'); await add('an answer of the Mentor'); await p.keyboard.press('Escape'); await sleep(300);
+    await drag('#lesson-py .body p', (await p.$eval('#lesson-py .body p', (e) => e.firstChild.data || e.innerText)).trim().slice(0, 30)); await p.keyboard.press('Escape'); await sleep(150); if (await p.$('.mb-sel.on')) bad('Escape does not close the menu'); await p.click('.mb-in'); await sleep(500); await p.keyboard.type('add this to my notes'); await p.keyboard.press('Enter'); await sleep(900);
+    const n = (await (await fetch(`${BASE}/api/pointers`)).json()).pointers.length; if (n !== 5) bad(`there are ${n} notes instead of 5`);
+    // the page
+    await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('Escape'); await sleep(500); if (await p.$('.mb.open')) bad('Escape does not close the Mentor bar');
+    await open(p, '/notes', 1800); await sleep(900); await shot(p, 'notes-6-page'); await p.screenshot({ path: path.join(OUT, 'notes-7-full.png'), fullPage: true });
+    if ((await p.$$('.nt')).length !== 5) bad('not every note is on the page'); const id = await p.$eval('.nt', (e) => e.id); const press = (q) => p.$eval(`#${id} ${q}`, (e) => { e.scrollIntoView({ block: 'center' }); e.click(); });
+    await p.type(`#${id} textarea`, 'my own rule'); await sleep(900); await press('[data-more]'); await p.keyboard.type('What about Map?'); await shot(p, 'notes-8-again'); await p.keyboard.press('Enter'); await sleep(1600); if (!told.at(-1).includes('What about Map?')) bad('"explain again" did not pass on my question');
+    if (await p.$eval(`#${id} textarea`, (e) => e.value) !== 'my own rule') bad('my words went away when it was explained again');
+    await press('[data-del]'); await sleep(500); if (await p.$(`#${id}`)) bad('a removed note is still there'); await p.$$eval('.tst button', (b) => b.find((x) => x.textContent === 'Undo').click()); await sleep(600); if (!(await p.$(`#${id}`))) bad('undo did not bring it back');
+    await press('[data-know]'); await sleep(600); if (await p.$(`#${id}`)) bad('a note I know is still in the list'); await p.click('#seg [data-v="known"]'); await sleep(200); if (!(await p.$(`#${id}`))) bad('it is not under "I know these"');
+    await p.click('#seg [data-v="all"]'); await p.type('#nq', 'zzz'); await sleep(200); if ((await p.$$('.nt')).length) bad('the search finds what is not there');
+    await p.evaluate(() => { document.querySelector('#nq').value = ''; document.querySelector('#nq').dispatchEvent(new Event('input')); }); await p.$eval('.nt-from a[href*="/learn"]', (a) => a.click()); await sleep(1800); if (!(await lines()).length) bad('the way back to the lesson shows no line');
+  },
   async learn() {
     const p = await tab(); await open(p, '/learn', 2200);
     const run = await p.$('.runbox [data-run]');
@@ -238,8 +292,9 @@ try {
   for (const f of ['/api/state', '/api/plan', '/app.css', '/img/marble.webp']) await fetch(BASE + f).then((r) => r.arrayBuffer()).catch(() => {}); // warm up before timing anything
   const names = want.length ? want : Object.keys(S).filter((n) => !['mentor', 'progress'].includes(n));
   const ALONE = ['fuel', 'door']; const serial = names.filter((n) => ALONE.includes(n)); // they change a setting every window sees
-  await Promise.all(names.filter((n) => !ALONE.includes(n)).map((n) => S[n]().catch((e) => errors.push(`${n}: ${e.message.split('\n')[0]}`))));
-  for (const n of serial) await S[n]().catch((e) => errors.push(`${n}: ${e.message.split('\n')[0]}`));
-} finally { await browser.close(); server.kill(); await sleep(300); fs.rmSync(state, { recursive: true, force: true }); }
+  const broke = (n) => (e) => errors.push(`${n}: ${e.message.split('\n')[0]}${/check_ui\.mjs:\d+:\d+/.test(e.stack) ? ` (${e.stack.match(/check_ui\.mjs:\d+:\d+/g).join(' < ')})` : ''}`);
+  await Promise.all(names.filter((n) => !ALONE.includes(n)).map((n) => S[n]().catch(broke(n))));
+  for (const n of serial) await S[n]().catch(broke(n));
+} finally { await browser.close(); server.kill(); claude?.close(); await sleep(300); fs.rmSync(state, { recursive: true, force: true }); }
 console.log(errors.length ? `PROBLEMS\n${[...new Set(errors)].join('\n')}` : 'no errors', `\nscreenshots in ${OUT}`);
 process.exit(errors.length ? 1 : 0);

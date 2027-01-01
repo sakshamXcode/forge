@@ -10,13 +10,13 @@ import { duration } from './tonight.js';
 import { lookUp } from './resume/index.js';
 
 const PAGES = {
-  '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/progress': 'Progress', '/settings': 'Settings', '/howto': 'How to', '/resume': 'Resume', '/interview': 'Interview', '/commits': 'Commits',
+  '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/progress': 'Progress', '/settings': 'Settings', '/howto': 'How to', '/resume': 'Resume', '/interview': 'Interview', '/commits': 'Commits', '/notes': 'Notes',
 };
 const WORDS = [
   [/^(today|home|dashboard|main page|today page)$/, '/'], [/^fuel$/, '/fuel'], [/^(learn|lessons?|today'?s lessons?|learning)$/, '/learn'],
   [/^(build|mission|today'?s mission|project)$/, '/build'], [/^(assess|assessments?|tests?|quiz(?:zes)?|rounds?|exam)$/, '/assess'],
   [/^(plan|roadmap|programme|program|schedule overview|calendar)$/, '/plan'], [/^(code ?map|map|graph)$/, '/codemap'],
-  [/^(progress|insights?|stats|statistics|analytics)$/, '/progress'], [/^(notes|notebook)$/, '/progress#notes'], [/^(weak spots?|weaknesses|strengths?)$/, '/progress#topics'],
+  [/^(progress|insights?|stats|statistics|analytics)$/, '/progress'], [/^(?:my )?(?:notes|notebook|pointers|marked (?:text|passages))$/, '/notes'], [/^(weak spots?|weaknesses|strengths?)$/, '/progress#topics'],
   [/^(resume|cv|my (?:resume|cv)|every line|resume lines?)$/, '/resume'], [/^(?:resume )?numbers$/, '/resume?view=numbers'], [/^(?:my )?skills$/, '/resume?view=skills'], [/^(interviews?|interview practice|interview questions?)$/, '/interview'], [/^(commits?|commit stories)$/, '/commits'],
   [/^(settings|admin|preferences|config)$/, '/settings'], [/^(schedule|pauses|pace settings|schedule settings)$/, '/settings#schedule'], [/^(alerts?|telegram|notifications?)(?: settings)?$/, '/settings#notify'],
   [/^(github|git)(?: settings)?$/, '/settings#github'], [/^(changes|publish(?:ing)?|change queue)$/, '/settings#changes'], [/^(ai|engine|model)(?: settings)?$/, '/settings#ai'],
@@ -97,6 +97,10 @@ export function instant(raw, vm, api = {}) {
     const hit = lookUp(m[2]); const reading = /^(?:teach|open|show|read)/.test(m[1]); // anything not certain goes to Claude, as before
     if (hit?.story) return open(reading ? `/resume?line=${hit.story}` : `/interview?mode=line&id=${hit.story}`, `${reading ? 'The story of' : 'Questions about'} **${hit.title}**.`);
     if (hit?.skill && !reading) return open(`/interview?mode=skill&id=${encodeURIComponent(hit.skill)}`, `Questions about **${hit.title}**.`);
+  }
+  // notes: the window itself saves the marked text, because it knows where it stands
+  if (/^(?:add|save|put|keep|note)(?: (?:this|it|that))?(?: down)?(?: (?:to|in|into) (?:my |the )?notes?)?$/.test(t) && /this|it|that|notes?$/.test(t)) {
+    return api.marked ? { reply: 'In your notes. I am writing down how it works.', ui: [{ action: 'keep' }], links: [{ label: 'Open Notes', to: '/notes' }] } : { reply: 'Select the text you want to keep first, then say it again. Or press **Add to notes** next to the selection.', ui: [] };
   }
   // look and feel
   if ((m = t.match(/^(?:turn on |switch to |use |go |enable |make it )?(dark|light|white|system)(?: mode| theme)?$/))) {

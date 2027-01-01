@@ -4,6 +4,7 @@
 // Every ready-made action can be run as it is, or with instructions of the learner's own (see "actions" below).
 import { api, md, setMd, highlight, esc, toast, ICONS, paintTop, celebrate, startTour, go, fmtTime } from '/app.js';
 import { again, appear } from '/router.js';
+import { withMentor, picked, hold, holding, letGo, keepHeld, pageReady } from '/notes.js';
 
 const store = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* private mode */ } return null; };
 const CID = store('forge.cid') || (() => { const id = Math.random().toString(36).slice(2, 10); store('forge.cid', id); return id; })();
@@ -28,6 +29,7 @@ export async function runUI(commands = []) {
     else if (c.action === 'focus-stop') (await import('/focus.js')).closeFocus();
     else if (c.action === 'tour') { close(); startTour(0); }
     else if (c.action === 'search') open();
+    else if (c.action === 'keep') await keepHeld();
     else if (c.action === 'toast') toast(c.text);
     else if (c.action === 'highlight') { close(); spotlight(c.target, c.text); } // step aside so the thing pointed at is visible; the answer peeks in after
     else if (c.action === 'refresh') await refresh();
@@ -62,15 +64,15 @@ function screen() {
 }
 /** What is selected on the page right now. Reading it before a click into the bar matters: that click clears the selection. */
 function selected() {
-  const g = getSelection(); const t = String(g || '').trim();
-  return t.length > 5 && g.anchorNode?.parentElement?.closest('main') ? t.slice(0, 900) : '';
+  const p = picked(); if (!p || p.data.chat) return '';
+  hold(p); return p.text.slice(0, 900);
 }
 const clip = (t, n) => `${esc(t.slice(0, n))}${t.length > n ? '\u2026' : ''}`;
 function paintContext() {
   const s = screen();
   ctxRow.innerHTML = selection ? `<span class="mb-ctx sel"><span>About \u201c${clip(selection, 90)}\u201d</span><button title="Forget the selected text" aria-label="Forget the selected text" data-unsel>\u2715</button></span>`
     : `<span class="mb-ctx">${ICONS.eye || ICONS.search}<span>I can see: ${clip(s.lesson || s.title || 'this page', 70)}</span></span>`;
-  ctxRow.querySelector('[data-unsel]')?.addEventListener('click', () => { selection = ''; paintContext(); paintActions(); input.focus(); });
+  ctxRow.querySelector('[data-unsel]')?.addEventListener('click', () => { selection = ''; letGo(); paintContext(); paintActions(); input.focus(); });
 }
 
 // ---------------- conversation ----------------
@@ -176,7 +178,7 @@ function paintUsage(u) {
 
 // ---------------- suggestions while typing (and page-aware chips) ----------------
 function places() {
-  const list = [['Today', '/'], ['Fuel', '/fuel'], ['Learn', '/learn'], ['Build', '/build'], ['Assess', '/assess'], ['Resume', '/resume'], ['Resume: numbers', '/resume?view=numbers'], ['Resume: say it right', '/resume?view=care'], ['Interview', '/interview'], ['Mock interview', '/interview#mock'], ['Commits', '/commits'], ['Plan', '/plan'], ['Code Map', '/codemap'], ['Progress', '/progress'], ['My notes', '/progress#notes'], ['Settings', '/settings'], ['How to', '/howto'],
+  const list = [['Today', '/'], ['Fuel', '/fuel'], ['Learn', '/learn'], ['Build', '/build'], ['Assess', '/assess'], ['Resume', '/resume'], ['Resume: numbers', '/resume?view=numbers'], ['Resume: say it right', '/resume?view=care'], ['Interview', '/interview'], ['Mock interview', '/interview#mock'], ['Commits', '/commits'], ['Plan', '/plan'], ['Code Map', '/codemap'], ['Progress', '/progress'], ['Notes', '/notes'], ['My notes', '/notes'], ['Settings', '/settings'], ['How to', '/howto'],
     ['Settings: schedule and pauses', '/settings#schedule'], ['Settings: AI engine', '/settings#ai'], ['Settings: alerts', '/settings#notify'], ['Settings: GitHub', '/settings#github'], ['Settings: publish changes', '/settings#changes'], ['Settings: start-up and logs', '/settings#system']];
   const days = S ? Array.from({ length: Math.min(S.total, S.currentDay + 2) }, (_, i) => S.currentDay + 2 - i).filter((d) => d > 0 && d <= S.total).map((d) => [`Day ${d}`, `/learn?day=${d}`]) : [];
   return [...list, ...days].map(([l, to]) => ({ l, k: 'Open', f: () => go(to) }));
@@ -205,7 +207,7 @@ const DO = {
 };
 const same = (t) => [t, t];
 function pageActions() {
-  if (selection) return [DO.explain(), DO.example(), DO.quiz(), ['Summarise', 'Summarise this in one or two sentences I can remember.']];
+  if (selection) return [DO.explain(), DO.example(), DO.quiz(), ['Summarise', 'Summarise this in one or two sentences I can remember.'], ...(holding() ? [['Add to notes', 'Keeps the passage in your notes. The Mentor writes how it works, and why it is worth keeping.', keepHeld]] : [])];
   return {
     '/': [same('What\u2019s next'), same('How am I doing'), ['Plan my evening', 'Plan my evening with me: what to do first, how long each part takes, and what to leave out if I run late.'], same('Take tomorrow off')],
     '/learn': [DO.explain(), DO.example(), DO.quiz(), ['What the mission needs', 'What from this lesson do I need for today\u2019s mission?']],
@@ -216,6 +218,7 @@ function pageActions() {
     '/commits': [['Explain this commit', 'Explain the commit I have open in simple words: what was the problem, what changed, and why this way.'], ['Ask me about it', 'Ask me one interview question about the commit I have open. Wait for my answer.'], ['My week', 'Look at my commits of the last seven days and tell me the story of my week in five sentences I could say in an interview.']],
     '/plan': [['Realistic plan', 'Make a realistic plan with me.'], same('Slow down'), same('Speed up'), same('When do I finish')],
     '/codemap': [['Explain the data flow', 'How does data flow through my project?'], ['What to refactor', 'What should I refactor first, and why?']],
+    '/notes': [['Quiz me on my notes', 'Quiz me on the passages I marked (GET /api/pointers): one question at a time, those I do not know yet first. Wait for my answer.'], ['What do they share', 'Look at the passages I marked (GET /api/pointers). What do they have in common, and what should I learn to stop forgetting them?']],
     '/progress': [['What to revise', 'What should I revise first?'], ['Quiz my weak topic', 'Quiz me on my weakest topic, one question at a time.'], ['Summarise my notes', 'Summarise my notes.']],
     '/fuel': [same('Play today\u2019s fuel'), same('Play the Gita'), same('Play the Greek stories')],
   }[location.pathname] || [same('What can you do'), same('How am I doing'), same('What\u2019s next')];
@@ -224,18 +227,19 @@ function paintActions() {
   const list = pageActions();
   acts.innerHTML = `<p></p>${list.map(([l], i) => `<span class="mb-act"><button data-run="${i}">${esc(l)}</button><button data-add="${i}" aria-label="Add instructions to: ${esc(l)}" title="Add your instructions">+</button></span>`).join('')}`;
   acts.querySelectorAll('[data-run]').forEach((x) => { x.onclick = () => run(list[x.dataset.run]); });
-  acts.querySelectorAll('[data-add]').forEach((x) => { x.onclick = () => { const [label, prompt] = list[x.dataset.add]; stage({ label, prompt }); }; });
+  acts.querySelectorAll('[data-add]').forEach((x) => { x.onclick = () => { const [label, prompt, f] = list[x.dataset.add]; stage({ label, prompt, f }); }; });
   paintBox();
 }
 /** An action with the text of the box as its instructions; an empty box means as it is. */
-function run([label, prompt], note = input.value) {
+function run([label, prompt, f], note = input.value) {
   note = String(note).trim(); task = null;
+  if (f) { input.value = ''; selection = ''; paintSuggestions(); close(); f(note); return; } // done here, without Claude's answer in the chat
   if (note) send(`${prompt}\nMy instructions: ${note}`, { ai: true });
   else send(prompt, { ai: label !== prompt }); // direct commands are answered here, without Claude
 }
 /** Put an action into the box and wait: Enter runs it as it is, text before that becomes its instructions. */
 export function stage(t) { task = t; sug.hidden = true; paintBox(); input.focus(); }
-const submit = () => { if (task) run([task.label, task.prompt]); else send(input.value); };
+const submit = () => { if (task) run([task.label, task.prompt, task.f]); else send(input.value); };
 
 // ---------------- sending ----------------
 export async function send(text, { ai = false, force = false } = {}) {
@@ -273,6 +277,7 @@ export async function send(text, { ai = false, force = false } = {}) {
 function onEvent(e) {
   if (e.kind === 'hello') { busy = !!e.status?.busy; paintUsage(e.status?.usage); status(busy ? 'Working' : ''); return; }
   if (e.kind === 'ui') { runUI(e.commands); return; }
+  if (e.kind === 'pointer') { document.dispatchEvent(new CustomEvent('forge-pointer', { detail: e })); return; }
   if (e.kind === 'focus') { import('/focus.js').then((m) => m.onFocus(e.focus, e.done)); return; }
   if (e.kind === 'day_completed') { celebrate(e.day); return; }
   if (e.kind === 'usage') { paintUsage(e.usage); return; }
@@ -319,47 +324,14 @@ export async function open(focusInput = true) {
 }
 export function close() { task = null; el.classList.remove('open'); store(OPEN, null); input.blur(); sug.hidden = true; status(); }
 /** A button on a page that asks the Mentor something: shown in the box first, so instructions can be added. */
-export async function ask(prompt, label = 'Ask') { await open(); stage({ label, prompt }); }
-
-// ---------------- "ask about this" on selected text ----------------
-function selectionMenu() {
-  const box = document.createElement('div');
-  box.className = 'mb-sel'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Ask the Mentor about the selected text');
-  box.innerHTML = '<form><input aria-label="Your question or instructions" placeholder="Ask about this, or add instructions" autocomplete="off" maxlength="2000"><button class="btn primary sm" disabled>Ask</button></form><div></div>';
-  document.body.appendChild(box);
-  const note = box.querySelector('input'); const go1 = box.querySelector('form button'); const row = box.lastElementChild;
-  let text = ''; const marks = globalThis.CSS?.highlights;
-  const hide = () => { box.classList.remove('on'); note.value = ''; go1.disabled = true; marks?.delete('mentor'); };
-  const using = () => document.activeElement === note || !!note.value; // you are writing in it: it must not vanish
-  const fire = (f) => { const t = text; const n = note.value; hide(); getSelection()?.removeAllRanges(); selection = t; f(n); };
-  document.addEventListener('mouseup', (e) => {
-    if (e.target.closest('.mb, .mb-sel, textarea, input, .code-ed')) return;
-    setTimeout(() => {
-      const t = selected();
-      if (!t) { if (!note.value) hide(); return; }
-      text = t;
-      const range = getSelection().getRangeAt(0); const r = range.getBoundingClientRect();
-      if (marks) marks.set('mentor', new Highlight(range.cloneRange())); // keeps the text marked while you write
-      row.innerHTML = [DO.explain(), DO.example(), DO.quiz()].map(([l]) => `<button>${l}</button>`).join('');
-      [...row.children].forEach((b, i) => { b.onclick = () => fire((n) => run([DO.explain, DO.example, DO.quiz][i](), n)); });
-      const h = box.offsetHeight; const w = box.offsetWidth;
-      box.style.left = `${Math.min(innerWidth - w - 16, Math.max(16, r.left + r.width / 2 - w / 2))}px`;
-      box.style.top = `${r.top - h - 12 > 64 ? r.top - h - 12 : Math.min(innerHeight - h - 16, r.bottom + 12)}px`;
-      box.classList.add('on');
-    }, 10);
-  });
-  note.oninput = () => { go1.disabled = !note.value.trim(); };
-  box.querySelector('form').onsubmit = (e) => { e.preventDefault(); if (note.value.trim()) fire((n) => send(n, { ai: true })); };
-  box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); hide(); } });
-  box.addEventListener('mousedown', (e) => { if (e.target !== note) e.preventDefault(); });
-  document.addEventListener('scroll', (e) => { if (e.target !== note && !using()) hide(); }, true);
-  document.addEventListener('forge-page', hide);
-}
+export async function ask(prompt, label = 'Ask', about = '') { if (about) selection = about.slice(0, 900); await open(); stage({ label, prompt }); }
+/** The bar with a passage in it, waiting for a question or one of the actions. */
+export async function about(text) { selection = text.slice(0, 900); letGo(); await open(); }
 
 // ---------------- mount ----------------
 /** A page has just been opened: what is on screen, and so the chips, changed. `question` comes from links like /admin?ask=... */
 export function pageShown(question) {
-  selection = '';
+  selection = ''; letGo(); pageReady();
   if (el.classList.contains('open')) { paintActions(); paintContext(); setTimeout(paintContext, 600); } // the title is known once the page has drawn itself
   if (question) { history.replaceState(history.state, '', location.pathname); ask(question); } // asked once, not again after F5
 }
@@ -393,6 +365,7 @@ export function mountMentor(state) {
     else if (e.key === 'ArrowUp' && n && !sug.hidden) { e.preventDefault(); sel = (sel - 1 + n) % n; mark(); }
     else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (sel >= 0) pick(sug.hits[sel]); else submit(); }
   });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && el.classList.contains('open')) close(); }); // also after a click into an answer
   const mark = () => sug.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === sel));
   el.querySelector('.mb-shade').onclick = close;
   el.querySelector('.mb-x').onclick = close;
@@ -414,7 +387,8 @@ export function mountMentor(state) {
     ask(a.dataset.ask || new URL(a.href, location.href).searchParams.get('ask'), a.textContent.replace(/[\u2192\s]+$/, '').trim());
   }, true);
 
-  selectionMenu();
+  const marked = (f) => (text, note) => { selection = text.slice(0, 900); letGo(); f(note); };
+  withMentor({ actions: [DO.explain, DO.example, DO.quiz].map((x) => [x()[0], marked((note) => run(x(), note))]), ask: (text, note) => marked((n) => send(n, { ai: true }))(text, note), about });
   paintUsage(state.mentor?.usage);
   // One live stream for as long as the window is visible, whatever page it shows. Browsers allow only 6 connections per site,
   // so a window that is closed, cached for "back" or hidden for a minute must let go of its stream.

@@ -4,11 +4,22 @@ import * as F from './focus.js';
 import * as REV from './revision.js';
 import { getDay } from './curriculum.js';
 import { findQuestion } from './assess.js';
+import { brief } from './pointers.js';
 import { statePath } from './config.js';
 import { readJSON } from './store.js';
 import { programDate, addDays, isActive } from './schedule.js';
 
 const plain = (s, n) => String(s || '').replace(/```[\s\S]*?```/g, ' [code] ').replace(/[`*_#>]/g, '').replace(/\s+/g, ' ').trim().replace(new RegExp(`^(.{${n}}).+$`), '$1\u2026');
+
+/** What the learner typed under the lessons, newest first. */
+export function ownNotes() {
+  const notes = [];
+  for (const [day, byLesson] of Object.entries(readJSON(statePath('notes.json'), () => ({})))) {
+    const lessons = getDay(Number(day))?.lessons || [];
+    for (const [id, note] of Object.entries(byLesson)) notes.push({ day: Number(day), lesson: id, title: lessons.find((l) => l.id === id)?.title || id, text: note.text, at: note.at });
+  }
+  return notes.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
 
 export function insights() {
   const p = P.snapshot();
@@ -45,18 +56,13 @@ export function insights() {
   const srs = p.srs || [];
   const review = { due: srs.filter((s) => s.due <= today).length, upcoming: Array.from({ length: 7 }, (_, i) => addDays(today, i + 1)).map((date) => ({ date, count: srs.filter((s) => s.due === date).length })) };
 
-  const notes = [];
-  for (const [day, byLesson] of Object.entries(readJSON(statePath('notes.json'), () => ({})))) {
-    const lessons = getDay(Number(day))?.lessons || [];
-    for (const [id, note] of Object.entries(byLesson)) notes.push({ day: Number(day), lesson: id, title: lessons.find((l) => l.id === id)?.title || id, text: note.text, at: note.at });
-  }
-  notes.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const notes = ownNotes();
 
   const lessonsDone = Object.values(p.days).reduce((t, d) => t + Object.values(d.lessons || {}).filter(Boolean).length, 0);
   const sessions = F.status();
   return {
     totals: { days: P.completedCount(), lessons: lessonsDone, answered, roundsPassed, firstTry, focusMinutes: Math.round((Object.values(p.focus).reduce((a, b) => a + b, 0) + (running.running ? Date.now() - running.since : 0)) / 60000), notes: notes.length },
-    focus, sessions: sessions.recent.slice(0, 8), review, door: REV.recent(), missed: recentMissed, notes,
+    focus, sessions: sessions.recent.slice(0, 8), review, door: REV.recent(), missed: recentMissed, notes, marked: brief(),
     topics: [...topics.values()].map((t) => ({ ...t, percent: Math.round((100 * t.score) / t.asked) })).sort((a, b) => a.percent - b.percent || b.asked - a.asked),
   };
 }

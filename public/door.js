@@ -3,6 +3,7 @@
 import { api } from '/router.js';
 import { cachedState, esc, setMd, highlight, halo, bust, count, TRACK_LABEL } from '/app.js';
 import { qInput, inlineMd, valueOf, isEmpty, gapHtml } from '/question.js';
+import { mountNotes } from '/notes.js';
 
 const STILL = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const NUMBER = ['', 'One question', 'Two questions', 'Three questions', 'Four questions', 'Five questions'];
@@ -23,7 +24,8 @@ async function show(s) {
       <section class="door-tx"><div class="door-top"><span class="mb-orb" aria-hidden="true"><i></i><i></i><i></i></span><b>Your Mentor asks</b><span class="door-n" role="img"></span></div>
         <h1 id="doorT">Before you come in</h1><p class="lead"></p><div class="door-q"></div></section></div>`;
   await Promise.race([Promise.all([...el.querySelectorAll('img')].map((x) => x.decode().catch(() => {}))), new Promise((ok) => setTimeout(ok, 700))]); // the picture comes with the page, not after it
-  const others = [...document.body.children].filter((x) => !x.inert);
+  mountNotes(); // what you read here can be kept as well
+  const others = [...document.body.children].filter((x) => !x.inert && !x.matches('.mb-sel'));
   others.forEach((x) => { x.inert = true; });
   document.body.append(el);
   document.documentElement.classList.add('door-open');
@@ -85,7 +87,9 @@ async function show(s) {
   }
 
   const keys = (e) => {
+    const menu = e.target.closest?.('.mb-sel'); if (e.key === 'Escape' && document.querySelector('.mb-sel.on')) return; // it closes the small menu
     e.stopPropagation(); // no shortcut of the page or the Mentor bar works from out here
+    if (menu) return;
     const ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && e.key.toLowerCase() === 'k') { e.preventDefault(); return; }
     if (e.altKey || (ctrl && e.key !== 'Enter')) return;

@@ -1,7 +1,7 @@
 // One window for every page. Moving to another page fetches its HTML and swaps only <main>, the page's own <style> and its script;
 // the menu, the Mentor bar and the planet are never rebuilt. It uses the browser's Navigation API, so links, go(), back and
 // forward all arrive in one place. A browser without it, or anything that goes wrong here, loads the page the normal way.
-const PAGES = new Set(['/', '/fuel', '/learn', '/build', '/assess', '/resume', '/interview', '/commits', '/plan', '/progress', '/codemap', '/settings', '/admin', '/howto']);
+const PAGES = new Set(['/', '/fuel', '/learn', '/build', '/assess', '/resume', '/interview', '/commits', '/notes', '/plan', '/progress', '/codemap', '/settings', '/admin', '/howto']);
 
 // ---------------- API ----------------
 async function call(method, url, body, signal) {
