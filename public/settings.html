@@ -166,20 +166,24 @@ const panes = {
   async github() {
     const g = await api.get('/api/git');
     const row = (k, v) => `<div class="gitrow" style="grid-template-columns:130px minmax(0,1fr)"><span>${k}</span><span style="overflow-wrap:anywhere">${v}</span></div>`;
+    const hint = !g.exists ? 'This folder does not exist yet. Ask the Mentor to create it.'
+      : !g.isRepo ? 'To push, the folder has to use Git. Run <code>git init</code> in it, or ask the Mentor to do it.'
+        : !g.remote ? 'To push, connect the folder to a repository on GitHub. Ask the Mentor to do it with you.'
+          : 'If your repository is private, only you can see it. To show it in your portfolio, make it public on GitHub under Settings, Danger zone.';
     pane.innerHTML = `<div class="stack">
       <h3>Your project on GitHub</h3>
       <div>${row('Folder', `<span class="mono">${esc(g.repo)}</span>`)}
       ${row('On GitHub', g.remote ? `<a href="${esc(g.remote.replace(/\.git$/, ''))}" target="_blank" rel="noopener">${esc(g.remote.replace(/^https:\/\/|\.git$/g, ''))}</a>` : 'not connected yet')}
       ${row('Branch', esc(g.branch || 'none yet'))}
       ${row('To push', g.ahead ? count(g.ahead, 'commit') : 'nothing')}
-      ${row('Changes', !g.isRepo ? 'the folder does not use Git yet' : g.dirty ? `${count(g.changedFiles, 'file')} not committed` : 'all committed')}
+      ${row('Changes', !g.exists ? 'there is no folder yet' : !g.isRepo ? 'the folder does not use Git yet' : g.dirty ? `${count(g.changedFiles, 'file')} not committed` : 'all committed')}
       ${row('Today', count(g.commitsToday ?? 0, 'commit'))}</div>
       <label class="check"><input type="checkbox" class="switch" id="auto" ${cfg.github.autoSync ? 'checked' : ''}> Commit and push every night at ${cfg.schedule.times.sync}</label>
-      <button class="btn" id="syncNow" style="justify-self:start">Commit and push now</button>
+      ${g.remote ? '<button class="btn" id="syncNow" style="justify-self:start">Commit and push now</button>' : ''}
       ${g.recent?.length ? `<hr><h3>Recent commits</h3><div>${g.recent.map((c) => `<div class="gitrow" style="grid-template-columns:minmax(0,1fr) auto"><span style="color:var(--ink)">${esc(c.subject)}</span><span class="muted tiny" title="${esc(c.hash)}">${when(c.date)}</span></div>`).join('')}</div>` : ''}
-      <div class="muted small">The repository is private. When you want it in your portfolio, make it public on GitHub under Settings, Danger zone.</div></div>`;
+      <div class="muted small">${hint}</div></div>`;
     pane.querySelector('#auto').onchange = async () => { cfg = await api.post('/api/config', { github: { autoSync: pane.querySelector('#auto').checked } }); toast('Saved', 'ok'); };
-    pane.querySelector('#syncNow').onclick = async () => { const r = await api.post('/api/jobs/run', { job: 'sync' }); toast(r.skipped ? 'Turn on the nightly push first, or ask the Mentor: \u201cpush\u201d' : r.nothing ? 'Everything is on GitHub already' : r.ok ? 'Pushed to GitHub' : `The push did not go through: ${r.error}`, r.ok || r.nothing ? 'ok' : 'err'); panes.github(); };
+    if (g.remote) pane.querySelector('#syncNow').onclick = async () => { const r = await api.post('/api/jobs/run', { job: 'sync' }); toast(r.skipped ? 'The project folder is gone or does not use Git any more.' : r.nothing ? 'Everything is on GitHub already' : r.ok ? 'Pushed to GitHub' : `The push did not go through: ${r.error}`, r.ok || r.nothing ? 'ok' : 'err'); panes.github(); };
   },
   async changes() {
     const q = await api.get('/api/changes');
