@@ -6,6 +6,7 @@
 // - leaves out day packs built from the learner's resume, or linking to their own stories (they are regenerated from state/profile.md)
 // - leaves out curriculum/overrides (follow-ups written from the learner's own mistakes)
 // - leaves out curriculum/reference (solutions) unless --with-reference
+// - swaps the learner's own facts for neutral examples ("subs") and leaves out a lesson that still has one afterwards ("facts")
 // - fails if any personal marker survives
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +27,9 @@ const MK = JSON.parse(fs.readFileSync(path.join(FORGE, 'state', 'export-markers.
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PERSONAL_DAY = new RegExp(`${MK.personalDay}|\\]\\(/(?:resume|interview)\\?`, 'i'); // a lesson that links to the learner's own story is about their own work
 const SUBS = MK.subs.map(([from, to]) => [new RegExp(esc(from), 'g'), to]);
-const GATE = new RegExp(MK.gate, 'i');
+const neutral = (s) => SUBS.reduce((t, [re, rep]) => t.replace(re, () => rep), s);
+const FACTS = MK.facts ? new RegExp(MK.facts, 'i') : null;
+const GATE = new RegExp(MK.facts ? `${MK.gate}|${MK.facts}` : MK.gate, 'i');
 const GATE_EXEMPT = new Set(['LICENSE', 'README.md']);
 const TEXT = /\.(js|mjs|json|md|py|pyw|ps1|html|css|txt|tsx?|toml|cfg|ini|gitignore)$|^\.gitignore$/i;
 
@@ -37,7 +40,9 @@ const skipped = [];
 const personalDays = new Set();
 for (const f of files) {
   const m = f.match(/^curriculum\/(?:days\/day-|src\/day_)(\d\d)\.(json|py)$/);
-  if (m && PERSONAL_DAY.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))) personalDays.add(m[1]);
+  if (!m) continue;
+  const s = fs.readFileSync(path.join(ROOT, f), 'utf8');
+  if (PERSONAL_DAY.test(s) || FACTS?.test(neutral(s))) personalDays.add(m[1]);
 }
 
 // clear the destination but keep its git history and installed packages
@@ -56,9 +61,7 @@ for (const f of files) {
   const out = path.join(DEST, f);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   if (TEXT.test(path.basename(f))) {
-    let s = fs.readFileSync(src, 'utf8');
-    for (const [re, rep] of SUBS) s = s.replace(re, rep);
-    fs.writeFileSync(out, s);
+    fs.writeFileSync(out, neutral(fs.readFileSync(src, 'utf8')));
   } else {
     fs.copyFileSync(src, out);
   }
