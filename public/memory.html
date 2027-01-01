@@ -17,7 +17,7 @@ import { page, esc, md, toast, highlight, pageHead, count, TRACK_LABEL } from '/
 import { runnable } from '/runnable.js';
 import { send } from '/mentor.js';
 
-const { api, renderNav, onPage } = page();
+const { api, renderNav, onPage, every } = page();
 await renderNav('/memory');
 const app = document.getElementById('app');
 const line1 = (t) => md(t).replace(/^<p>|<\/p>\s*$/g, '');
@@ -49,7 +49,7 @@ function head() {
   const r = $('read'); r.hidden = !(d.reading || d.trouble || d.waiting);
   r.innerHTML = d.reading ? `<p class="nk-wait on">The Mentor is reading ${d.waiting ? count(d.waiting, 'question') : 'the last questions'} and writes down what matters</p>`
     : `<p class="nk-wait">${d.trouble ? esc(d.trouble) : `${count(d.waiting, 'new question')}. They are added when the conversation is over.`}</p><button class="btn sm" id="now">${d.trouble ? 'Try now' : 'Add them now'}</button>`;
-  $('now')?.addEventListener('click', () => api.post('/api/memory/read').catch((e) => toast(e.message, 'err')));
+  $('now')?.addEventListener('click', start);
 }
 function toc(list) {
   const days = [...new Set(list.map((t) => t.day))];
@@ -114,6 +114,9 @@ function draw() {
 }
 async function refresh() { const x = await api.get('/api/memory').catch(() => null); if (!x) return; d = x; for (const id of cards.keys()) if (!d.topics.some((t) => t.id === id)) cards.delete(id); draw(); }
 
+/** Reads what is new. The page looks for itself as well: the live stream of this window may not be open yet. */
+const start = () => api.post('/api/memory/read').then(refresh).catch((e) => toast(e.message, 'err'));
+
 draw();
 if (wanted) { const e = $(`m-${wanted}`); if (e) { e.scrollIntoView({ block: 'start', behavior: 'instant' }); e.classList.add('here'); } }
 $('mq').oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw(); };
@@ -122,7 +125,8 @@ const box = $('ask').querySelector('input'); const took = () => { const t = box.
 $('ask').onsubmit = (e) => { e.preventDefault(); const t = took(); if (t) send(`${t}\n${FIRST}`, { ai: true }); else box.focus(); };
 $('quiz').onclick = () => { const t = took(); send(`Quiz me on what I asked you before (GET /api/memory?brief=1): one question at a time, those I do not know yet first. Wait for my answer.${t ? `\nMy instructions: ${t}` : ''}`, { ai: true }); };
 onPage(document, 'forge-memory', refresh); // read, written again, changed or removed, here or in another window
-if (d.waiting && !d.reading) api.post('/api/memory/read').catch(() => {}); // you came to see it: no need to wait for the end of the conversation
+every(() => { if (d.reading) refresh(); }, 4000);
+if (d.waiting && !d.reading) start(); // you came to see it: no need to wait for the end of the conversation
 </script>
 </body>
 </html>

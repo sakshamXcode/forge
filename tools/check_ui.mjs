@@ -291,7 +291,7 @@ const S = {
     const q = (id, m, text, seen, reply) => [{ at: at(m), role: 'user', source: 'user', text, seen, id }, { at: at(m - 0.5), role: 'assistant', text: reply, turn: id }, { at: at(m - 0.6), role: 'result', turn: id }];
     fs.writeFileSync(path.join(chat, 'log.jsonl'), [...q('a', 3000, 'why can I not use a Set here', { page: '/learn', day: 1, title: 'x', lesson: 'JavaScript essentials I' }, 'A **Set** has no keys.'), ...q('b', 60, 'my test still fails', { page: '/learn', day: 1, title: 'x' }, 'Look at `strip`.'), ...q('c', 50, 'thanks', null, 'You are welcome.')].map((x) => `${JSON.stringify(x)}\n`).join(''));
     const p = await tab({ theme: process.env.THEME || 'light' }); const bad = (m) => errors.push(`memory: ${m}`); const ask = async (u) => (await fetch(`${BASE}${u}`)).json();
-    await open(p, '/memory', 0); await p.waitForSelector('#read:not([hidden])', { timeout: 6000 }); if (!/reading 3 questions/.test(await p.$eval('#read', (e) => e.innerText))) bad('it does not say that it is reading'); await shot(p, 'memory-0-reading');
+    await open(p, '/memory', 0); await p.waitForFunction(() => /reading 3 questions/.test(document.querySelector('#read')?.innerText), { timeout: 6000, polling: 50 }).catch(() => bad('it does not say that it is reading')); await shot(p, 'memory-0-reading');
     await p.waitForFunction(() => document.querySelectorAll('.mm').length === 2, { timeout: 9000 }).catch(() => bad('the two cards did not appear by themselves')); await sleep(400); await shot(p, 'memory-1-page'); await p.screenshot({ path: path.join(OUT, 'memory-2-full.png'), fullPage: true });
     const all = await p.$eval('main', (e) => e.innerText); for (const t of ['Day 1, Learn, JavaScript essentials I', 'What you asked', 'What was unclear', 'How it was solved', 'How far you came', 'Still open', 'So that it stays', 'What keeps coming back', 'Everything else you said']) if (!all.includes(t)) bad(`"${t}" is not on the page`);
     const { id } = (await ask('/api/memory')).topics.find((t) => t.card.settled); const press = (s) => p.$eval(`#m-${id} ${s}`, (e) => { e.scrollIntoView({ block: 'center' }); e.click(); }); const there = async () => !!(await p.$(`#m-${id}`));
@@ -314,7 +314,7 @@ try {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* starting */ } await sleep(250); }
   for (const f of ['/api/state', '/api/plan', '/app.css', '/img/marble.webp']) await fetch(BASE + f).then((r) => r.arrayBuffer()).catch(() => {}); // warm up before timing anything
   const names = want.length ? want : Object.keys(S).filter((n) => !['mentor', 'progress'].includes(n));
-  const ALONE = ['fuel', 'door']; const serial = names.filter((n) => ALONE.includes(n)); // they change a setting every window sees
+  const ALONE = ['fuel', 'memory', 'door']; const serial = names.filter((n) => ALONE.includes(n)); // they change a setting or the chat that every window sees
   const broke = (n) => (e) => errors.push(`${n}: ${e.message.split('\n')[0]}${/check_ui\.mjs:\d+:\d+/.test(e.stack) ? ` (${e.stack.match(/check_ui\.mjs:\d+:\d+/g).join(' < ')})` : ''}`);
   await Promise.all(names.filter((n) => !ALONE.includes(n)).map((n) => S[n]().catch(broke(n))));
   for (const n of serial) await S[n]().catch(broke(n));
