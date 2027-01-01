@@ -33,6 +33,7 @@ import * as COMMITS from './commits.js';
 import { usageGuard } from './guard.js';
 import { insights, ownNotes } from './insights.js';
 import * as PTR from './pointers.js';
+import * as MEM from './memory.js';
 import { CACHE, SAFE, sendFile, inside, buildId } from './files.js';
 import { backupState, sweepTemp, incidents, onIncident } from './store.js';
 import { stopAll } from './proc.js';
@@ -87,7 +88,7 @@ const VENDOR = {
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
   '/fonts/jbmono-600.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-600-normal.woff2'),
 };
-const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html', '/progress': 'progress.html', '/resume': 'resume.html', '/interview': 'interview.html', '/commits': 'commits.html', '/notes': 'notes.html' };
+const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html', '/progress': 'progress.html', '/resume': 'resume.html', '/interview': 'interview.html', '/commits': 'commits.html', '/notes': 'notes.html', '/memory': 'memory.html' };
 
 function serveStatic(req, res, pathname, versioned) {
   const page = PAGES[pathname];
@@ -336,7 +337,7 @@ route('POST', '/api/command', async (_, b) => {
   const guard = usageGuard();
   if (guard.limited && !b.force) return { blocked: true, guard };
   const context = CMD.screenContext(b.screen || {}, recentInstant.splice(0).slice(-6));
-  mentor.send(text, { source: 'user', context, about: String(b.screen?.selection || '').trim().slice(0, 300) || undefined }).catch((e) => log('mentor', `turn failed: ${e.message}`));
+  mentor.send(text, { source: 'user', context, about: String(b.screen?.selection || '').trim().slice(0, 300) || undefined, seen: MEM.seenAt(b.screen || {}) }).catch((e) => log('mentor', `turn failed: ${e.message}`));
   return { accepted: true, status: mentor.status() };
 });
 route('POST', '/api/ui', (_, b) => {
@@ -369,6 +370,14 @@ route('POST', '/api/pointers', (_, b) => PTR.add(b));
 route('POST', '/api/pointers/:id', ({ id }, b) => PTR.edit(id, b));
 route('POST', '/api/pointers/:id/explain', ({ id }, b) => PTR.explain(id, b));
 PTR.onChange((p) => broadcast({ kind: 'pointer', ...p }));
+// what they asked the Mentor, one card per doubt (server/memory.js)
+route('GET', '/api/memory', (_, __, req) => (asked(req).brief ? MEM.brief() : MEM.overview()));
+route('POST', '/api/memory/read', () => MEM.readNow());
+route('GET', '/api/memory/:id', ({ id }) => MEM.one(id));
+route('GET', '/api/memory/:id/talk', ({ id }) => MEM.talk(id));
+route('POST', '/api/memory/:id', ({ id }, b) => MEM.edit(id, b));
+route('POST', '/api/memory/:id/explain', ({ id }, b) => MEM.explain(id, b));
+MEM.onChange((m) => broadcast({ kind: 'memory', ...m }));
 route('POST', '/api/run', async (_, b) => KIT.runSnippet(b || {}));
 // ---------------- the resume: every line, every question about it, every commit behind it ----------------
 const asked = (req) => Object.fromEntries(new URL(req.url, 'http://x').searchParams);
@@ -469,6 +478,7 @@ mentor.on('event', (ev) => {
   if (ev.kind === 'turn_start') turnActed = false;
   if (ev.kind === 'tool_use' && !LOOKING.has(ev.name)) turnActed = true;
   if (ev.kind === 'turn_end' && turnText.has(ev.id)) {
+    broadcast({ kind: 'memory' }); // one more question to remember
     const text = turnText.get(ev.id);
     turnText.delete(ev.id);
     if (!turnActed) return;
@@ -580,7 +590,7 @@ server.on('error', (e) => {
 });
 const tellIncident = (x) => {
   log('state', `${x.file} was damaged; ${x.from ? `restored ${x.from}` : 'no good copy was found, the damaged file is kept next to it'}`);
-  if (/^(progress|notes|pointers|config|focus|scheduler)\.json$/.test(x.file)) notify({ title: x.from ? 'Forge repaired a file' : 'Forge: a file was lost', text: `${x.file} was damaged, probably by a power cut. ${x.from ? `Forge went back to ${x.from}.` : 'There was no good copy. The damaged file is kept in state/.'}`, level: x.from ? 'info' : 'alert' }).catch(() => {});
+  if (/^(progress|notes|pointers|memory|config|focus|scheduler)\.json$/.test(x.file)) notify({ title: x.from ? 'Forge repaired a file' : 'Forge: a file was lost', text: `${x.file} was damaged, probably by a power cut. ${x.from ? `Forge went back to ${x.from}.` : 'There was no good copy. The damaged file is kept in state/.'}`, level: x.from ? 'info' : 'alert' }).catch(() => {});
 };
 const backupToday = () => { try { if (backupState(STATE, S.programDate())) log('state', 'daily backup saved'); } catch (e) { log('state', `backup failed: ${e.message}`); } };
 // Only the process that owns the port may repair and change state: a second copy started by mistake stops at "listen" and touches nothing.
@@ -595,7 +605,7 @@ server.listen(PORT, '127.0.0.1', () => {
     backup: backupToday,
   })) { try { job(); } catch (e) { log('server', `start-up, ${what}: ${e.stack || e.message}`); } }
   setInterval(backupToday, 3600000);
-  if (!process.env.FORGE_NO_SCHEDULER) { setTimeout(() => PTR.catchUp(), 20000); setInterval(() => PTR.catchUp(), 600000); } // explanations a restart or Claude's limit left open
+  if (!process.env.FORGE_NO_SCHEDULER) { const open = () => { PTR.catchUp(); MEM.catchUp(); }; setTimeout(open, 20000); setInterval(open, 600000); } // explanations a restart or Claude's limit left open, and conversations that are over
   log('server', `Forge ${VERSION} listening on http://127.0.0.1:${PORT} (pid ${process.pid})`);
   console.log(`Forge listening on http://127.0.0.1:${PORT}`);
   if (!process.env.FORGE_NO_SCHEDULER) { startScheduler(); setTimeout(() => COMMITS.overview().catch((e) => log('commits', e.message)), 15000); } // reads the history once, so that the Commits page opens at once

@@ -178,7 +178,7 @@ function paintUsage(u) {
 
 // ---------------- suggestions while typing (and page-aware chips) ----------------
 function places() {
-  const list = [['Today', '/'], ['Fuel', '/fuel'], ['Learn', '/learn'], ['Build', '/build'], ['Assess', '/assess'], ['Resume', '/resume'], ['Resume: numbers', '/resume?view=numbers'], ['Resume: say it right', '/resume?view=care'], ['Interview', '/interview'], ['Mock interview', '/interview#mock'], ['Commits', '/commits'], ['Plan', '/plan'], ['Code Map', '/codemap'], ['Progress', '/progress'], ['Notes', '/notes'], ['My notes', '/notes'], ['Settings', '/settings'], ['How to', '/howto'],
+  const list = [['Today', '/'], ['Fuel', '/fuel'], ['Learn', '/learn'], ['Build', '/build'], ['Assess', '/assess'], ['Resume', '/resume'], ['Resume: numbers', '/resume?view=numbers'], ['Resume: say it right', '/resume?view=care'], ['Interview', '/interview'], ['Mock interview', '/interview#mock'], ['Commits', '/commits'], ['Plan', '/plan'], ['Code Map', '/codemap'], ['Progress', '/progress'], ['Notes', '/notes'], ['My notes', '/notes'], ['Memory', '/memory'], ['What I asked', '/memory'], ['Settings', '/settings'], ['How to', '/howto'],
     ['Settings: schedule and pauses', '/settings#schedule'], ['Settings: AI engine', '/settings#ai'], ['Settings: alerts', '/settings#notify'], ['Settings: GitHub', '/settings#github'], ['Settings: publish changes', '/settings#changes'], ['Settings: start-up and logs', '/settings#system']];
   const days = S ? Array.from({ length: Math.min(S.total, S.currentDay + 2) }, (_, i) => S.currentDay + 2 - i).filter((d) => d > 0 && d <= S.total).map((d) => [`Day ${d}`, `/learn?day=${d}`]) : [];
   return [...list, ...days].map(([l, to]) => ({ l, k: 'Open', f: () => go(to) }));
@@ -219,6 +219,7 @@ function pageActions() {
     '/plan': [['Realistic plan', 'Make a realistic plan with me.'], same('Slow down'), same('Speed up'), same('When do I finish')],
     '/codemap': [['Explain the data flow', 'How does data flow through my project?'], ['What to refactor', 'What should I refactor first, and why?']],
     '/notes': [['Quiz me on my notes', 'Quiz me on the passages I marked (GET /api/pointers): one question at a time, those I do not know yet first. Wait for my answer.'], ['What do they share', 'Look at the passages I marked (GET /api/pointers). What do they have in common, and what should I learn to stop forgetting them?']],
+    '/memory': [['Quiz me on these', 'Quiz me on what I asked you before (GET /api/memory?brief=1): one question at a time, those I do not know yet first. Wait for my answer.'], ['What is still open', 'Look at what I asked you before (GET /api/memory?brief=1). What is still open, and what should I do about it first?']],
     '/progress': [['What to revise', 'What should I revise first?'], ['Quiz my weak topic', 'Quiz me on my weakest topic, one question at a time.'], ['Summarise my notes', 'Summarise my notes.']],
     '/fuel': [same('Play today\u2019s fuel'), same('Play the Gita'), same('Play the Greek stories')],
   }[location.pathname] || [same('What can you do'), same('How am I doing'), same('What\u2019s next')];
@@ -278,6 +279,7 @@ function onEvent(e) {
   if (e.kind === 'hello') { busy = !!e.status?.busy; paintUsage(e.status?.usage); status(busy ? 'Working' : ''); return; }
   if (e.kind === 'ui') { runUI(e.commands); return; }
   if (e.kind === 'pointer') { document.dispatchEvent(new CustomEvent('forge-pointer', { detail: e })); return; }
+  if (e.kind === 'memory') { document.dispatchEvent(new CustomEvent('forge-memory', { detail: e })); return; }
   if (e.kind === 'focus') { import('/focus.js').then((m) => m.onFocus(e.focus, e.done)); return; }
   if (e.kind === 'day_completed') { celebrate(e.day); return; }
   if (e.kind === 'usage') { paintUsage(e.usage); return; }

@@ -91,6 +91,7 @@ export const ICONS = {
   build: I('<path d="m14.7 6.3 3 3"/><path d="M5 19 16.5 7.5a2.1 2.1 0 0 0-3-3L2 16v3z"/><path d="M14 20h8"/>'),
   assess: I('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'),
   notes: I('<path d="M7 3h10a1.5 1.5 0 0 1 1.5 1.5V21L12 16.6 5.5 21V4.5A1.5 1.5 0 0 1 7 3z"/>'),
+  memory: I('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="m8.3 10.2 2.6 2.6 4.8-5.2"/>'),
   plan: I('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
   code: I('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7.5 11 16M16 7.5 13 16M8.5 6h7"/>'),
   mentor: I('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
@@ -115,7 +116,7 @@ export const ICONS = {
 };
 
 const NAV = [
-  [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess'], ['/notes', 'Notes', 'notes']],
+  [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess'], ['/notes', 'Notes', 'notes'], ['/memory', 'Memory', 'memory']],
   [['/resume', 'Resume', 'resume'], ['/interview', 'Interview', 'talk'], ['/commits', 'Commits', 'commit']],
   [['/plan', 'Plan', 'plan'], ['/progress', 'Progress', 'chart'], ['/codemap', 'Code Map', 'code']],
   [['/settings', 'Settings', 'gear'], ['/howto', 'How to', 'help']],
@@ -421,7 +422,7 @@ const TOUR_KEY = 'forge.tour';
 const TOUR_SEEN = 'forge.tour.seen';
 const TOUR = [
   { page: '/', sel: null, title: 'Welcome to Forge', text: 'Every day has three parts. You <b>learn</b> something, <b>build</b> it into your project, and answer questions that open the next day. Nine short steps show you around.' },
-  { page: '/', sel: '.mb-bar', title: 'The Mentor runs everything', text: 'This bar is on every page. Ask it anything in your own words, or tell it what to do (<b>open the plan</b>, <b>take tomorrow off</b>). Under the box are ready-made actions: the <b>+</b> adds your own instructions. <b>Ctrl K</b> opens it.' },
+  { page: '/', sel: '.mb-bar', title: 'The Mentor runs everything', text: 'This bar is on every page. Ask it anything in your own words, or tell it what to do (<b>open the plan</b>, <b>take tomorrow off</b>). Under the box are ready-made actions: the <b>+</b> adds your own instructions. <b>Ctrl K</b> opens it. What you ask is kept under <b>Memory</b>.' },
   { page: '/', sel: ['.stage .go', '.stage .txt'], title: 'Start here every evening', text: 'The gold button always leads to the next thing to do. Above it runs the time until the day closes.' },
   { page: '/learn', sel: ['#lessons .lesson', 'main .card'], title: 'Learn', text: 'Read, run the code right on the page, and watch the first video if you want more. Something you did not get at once? Select it and press <b>Add to notes</b>: how it works is written down for you.' },
   { page: '/build', sel: ['#runAll', '#checks'], card: true, title: 'Build', text: 'Follow the steps in your own editor, then press <b>Run the checks</b>. Forge tests your code and sees whether you committed and pushed it.' },

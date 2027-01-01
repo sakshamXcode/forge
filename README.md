@@ -83,6 +83,7 @@ You write the code yourself. Forge checks it, every day.
 | **Build** | The day's mission: steps, exact interface contract, **Run the checks** (pytest/Vitest suites, your own tests, files, git, mentor review), commit & push |
 | **Assess** | Three gated rounds: MCQ, predict-the-output, fill-in, and code questions run against tests; answers survive a crash, missed questions come back after 1, 3, 7 and 14 days |
 | **Notes** | Select any passage and keep it: how it works and why you saved it are written down at once, and it stays underlined in the lesson |
+| **Memory** | Everything you asked the Mentor, one card per doubt: where it came up, what was unclear, how it was solved and how to remember it. It writes itself |
 | **Plan** | Your days as a trip around a globe you can spin, one city for every day |
 | **Progress** | Focus time, score by topic, missed questions and a searchable notebook |
 | **Code Map** | How the files of your project use each other |

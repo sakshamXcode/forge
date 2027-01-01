@@ -17,7 +17,7 @@ The first sentence is often a ready-made button ("Explain this in simple words..
 added themselves. Those instructions win wherever the two differ.
 ```bash
 F=${FORGE_URL:-http://127.0.0.1:8770}; H='-H x-forge:1 -H content-type:application/json'
-curl -s -X POST $H $F/api/ui -d '{"action":"open","to":"/build?day=1"}'       # / /fuel /learn /build /assess /notes /resume /interview /commits /plan /codemap /progress /settings#tab /howto
+curl -s -X POST $H $F/api/ui -d '{"action":"open","to":"/build?day=1"}'       # / /fuel /learn /build /assess /notes /memory /resume /interview /commits /plan /codemap /progress /settings#tab /howto
 curl -s -X POST $H $F/api/ui -d '{"action":"highlight","target":"#gitCard","text":"Your commits are here"}'
 curl -s -X POST $H $F/api/ui -d '{"action":"focus","minutes":25,"label":"text.py"}'   # also: focus-stop, fuel {"deck":"today|Greek|..."}, theme {"value":"dark"}, tour, toast {"text"}, refresh
 curl -s -X POST $H $F/api/ui -d '{"commands":[{"action":"toast","text":"Pace is 0.75x"},{"action":"refresh"}]}'
@@ -67,9 +67,9 @@ or change a feature, update `docs/HOWTO.md` (and the tour/video script if the UI
   `assess.js`, `build.js` + `checks.js` (mission checks), `jobs.js` + `scheduler.js` (daily jobs),
   `claude.js` (this session), `notify/` (Telegram bot API - the user's chosen channel - and Windows toasts; WhatsApp was removed at the user's request), `schedule.js` (pace maths).
 - `server/store.js` - every save (temporary file, flushed, renamed; `.bak` and `state/backups/<date>/` are the nets after a power cut). Write state only through it. `server/proc.js` - every program Forge starts (time limits, clean stop). `server/files.js` - static files, caching, video ranges, the `build` value in `/api/state`.
-- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Notes, Resume, Interview, Commits, Plan, Progress, Code Map, Settings, How to; `prep.js` (shared by the interview pages, with the 60-second speaking screen), `runnable.js` (code boxes that run); `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `notes.js` (the small box beside selected text, the gold lines, an open note), `focus.js` (Focus mode), `fuel.js` (stories).
+- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Notes, Memory, Resume, Interview, Commits, Plan, Progress, Code Map, Settings, How to; `prep.js` (shared by the interview pages, with the 60-second speaking screen), `runnable.js` (code boxes that run); `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `notes.js` (the small box beside selected text, the gold lines, an open note), `focus.js` (Focus mode), `fuel.js` (stories).
 - `media/` - graded background scenes (`tools/media/scenes.py`) and the tutorial video; personal, never committed.
-- `state/focus.json`, `state/notes.json` (the learner's lesson notes: read them to see how they understand a topic), `state/pointers.json` (what they marked, see Notes below), `state/fuel.json`.
+- `state/focus.json`, `state/notes.json` (the learner's lesson notes: read them to see how they understand a topic), `state/pointers.json` (what they marked, see Notes below), `state/memory.json` (what they asked you, see Memory below), `state/fuel.json`.
 - `curriculum/roadmap.json` - the 84-day plan (titles, tracks, missions, contracts). The length of a new programme is not fixed: `server/length.js` lets the AI estimate it per part (7 to 365 days). `curriculum/days/day-NN.json`
   - full day content (built from `curriculum/src/day_NN.py`). `curriculum/AUTHORING.md` - the content format and
   quality bar. `curriculum/checkpoints/day-NN/` - Forge's tests for days 1-14. `curriculum/overrides/` - your
@@ -132,7 +132,7 @@ curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"Gi
    The last line MUST be `SUMMARY: <one sentence, max 200 chars>` - it goes into the Telegram morning brief.
 3. If questions on a topic were missed, add a short `remedial_md` (2-4 targeted exercises) to today's override
    file (merge with existing fields, don't drop them). `marked` in /api/insights shows what they did not get at first: one exercise may use a
-   passage they do not know yet (`knows_it_now: false`).
+   passage they do not know yet (`knows_it_now: false`). `doubts` there is what they asked you: an exercise may also go back to one that is still open or came back.
 4. If the learner is 2+ days behind, propose (do not apply) a catch-up plan in the review.
 5. If they practised for interviews that day (`/api/resume/today`, `/api/resume/practice?mode=missed`), one line about the weakest answer. Never quote the notes in the review: its
    last line goes to Telegram.
@@ -149,6 +149,20 @@ curl -s -X POST $H $F/api/pointers/<id> -d '{"known":true}'   # also {"mine":"..
 ```
 - "Quiz me on my notes": ask about the idea, one question at a time, starting with those they do not know yet. Do not read the explanation out first.
 - `status: waiting` means Claude's limit was used up. Forge tries again by itself; do not write these explanations yourself.
+
+## Memory (what they asked you)
+`server/memory.js` + `/memory`: a few minutes after a conversation with you ends, a separate Claude call reads it and keeps one card per doubt (where, what was unclear,
+how it was solved, the sentence to remember). `state/chat/log.jsonl` stays the source; every question in it has `seen` (page, day, lesson) and every answer `turn` (its question).
+```bash
+curl -s "$F/api/memory?brief=1"                         # short: id, day, idea, unclear, remember, solved, asked_on_nights, knows_it_now
+curl -s $F/api/memory/<id>/talk                         # the questions of one card with the full answers
+curl -s -X POST $H $F/api/memory/<id>/explain -d '{"note":"what it should go into"}'   # write the card again
+curl -s -X POST $H $F/api/memory/<id> -d '{"known":true}'   # also {"mine":"..."} and {"gone":true}; ONLY if the user asks
+```
+- When they ask something that sounds as if it came up before ("again", "I forgot", the same error), look there first. Say in one sentence when they asked it and what
+  made it clear then, and explain it in another way this time.
+- "Quiz me on what I asked": ask about the idea, one question at a time, first what is still open or came back. Do not read the card out first.
+- Do not write cards yourself: they come by themselves.
 
 ## The second look
 `server/secondlook.js` + `server/gap.js`: after a round that was not passed, a separate Claude call judges the typed answers again; `gap.js` names small slips without Claude.

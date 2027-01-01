@@ -49,12 +49,12 @@ class ApiMentor extends EventEmitter {
   history(n = 300) { return readJSONL(CHAT_LOG, n); }
   record(e) { appendJSONL(CHAT_LOG, { at: new Date().toISOString(), ...e }); }
 
-  send(text, { source = 'user', title = null, context = '', about } = {}) {
+  send(text, { source = 'user', title = null, context = '', about, seen } = {}) {
     if (!loadConfig().mentor.enabled) return Promise.reject(new Error('Mentor is disabled in settings'));
     return new Promise((resolve, reject) => {
       const item = { id: crypto.randomUUID(), text, source, title, context, resolve, reject };
       this.queue.push(item);
-      this.record({ role: 'user', source, title, text, about, id: item.id });
+      this.record({ role: 'user', source, title, text, about, seen, id: item.id });
       this.emit('event', { kind: 'queued', id: item.id, source, title, text, about });
       this.pump();
     });
@@ -77,7 +77,7 @@ class ApiMentor extends EventEmitter {
         compaction: true,
         signal: this.abort.signal,
         onEvent: (e) => {
-          if (e.kind === 'text') this.record({ role: 'assistant', text: e.text });
+          if (e.kind === 'text') this.record({ role: 'assistant', text: e.text, turn: item.id });
           if (e.kind === 'tool_use') this.record({ role: 'tool', id: e.id, name: e.name, input: e.input });
           if (e.kind === 'tool_result') this.record({ role: 'tool_result', id: e.id, is_error: e.is_error, text: e.text });
           if (e.kind !== 'usage') this.emit('event', e);
@@ -86,7 +86,7 @@ class ApiMentor extends EventEmitter {
       writeJSON(CONVO, messages);
       this.totalCost += res.cost;
       this.lastResult = { at: new Date().toISOString(), cost: res.cost, isError: false };
-      this.record({ role: 'result', cost: res.cost });
+      this.record({ role: 'result', cost: res.cost, turn: item.id });
       item.resolve({ text: res.text, cost: res.cost });
       this.emit('event', { kind: 'turn_end', id: item.id, cost: res.cost });
     } catch (e) {
@@ -94,7 +94,7 @@ class ApiMentor extends EventEmitter {
       const msg = api.describeError(e);
       log('mentor', `api turn failed: ${msg}`);
       this.lastResult = { at: new Date().toISOString(), isError: true };
-      this.record({ role: 'error', text: msg });
+      this.record({ role: 'error', text: msg, turn: item.id });
       this.emit('event', { kind: 'error', text: msg });
       item.reject(new Error(msg));
       this.emit('event', { kind: 'turn_end', id: item.id, error: msg });

@@ -34,7 +34,7 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-const PAGES = ['/', '/fuel', '/learn', '/build', '/assess', '/plan', '/codemap', '/progress', '/settings', '/howto', '/resume', '/interview', '/commits', '/notes', '/setup'];
+const PAGES = ['/', '/fuel', '/learn', '/build', '/assess', '/plan', '/codemap', '/progress', '/settings', '/howto', '/resume', '/interview', '/commits', '/notes', '/memory', '/setup'];
 const okHref = (h) => typeof h === 'string' && PAGES.some((p) => h === p || h.startsWith(`${p}?`) || h.startsWith(`${p}#`)) && !h.includes('//');
 
 let busy = 0;

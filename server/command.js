@@ -9,14 +9,14 @@ import { count } from './words.js';
 import { duration } from './tonight.js';
 import { lookUp } from './resume/index.js';
 
-const PAGES = {
-  '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/progress': 'Progress', '/settings': 'Settings', '/howto': 'How to', '/resume': 'Resume', '/interview': 'Interview', '/commits': 'Commits', '/notes': 'Notes',
+export const PAGES = {
+  '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/progress': 'Progress', '/settings': 'Settings', '/howto': 'How to', '/resume': 'Resume', '/interview': 'Interview', '/commits': 'Commits', '/notes': 'Notes', '/memory': 'Memory',
 };
 const WORDS = [
   [/^(today|home|dashboard|main page|today page)$/, '/'], [/^fuel$/, '/fuel'], [/^(learn|lessons?|today'?s lessons?|learning)$/, '/learn'],
   [/^(build|mission|today'?s mission|project)$/, '/build'], [/^(assess|assessments?|tests?|quiz(?:zes)?|rounds?|exam)$/, '/assess'],
   [/^(plan|roadmap|programme|program|schedule overview|calendar)$/, '/plan'], [/^(code ?map|map|graph)$/, '/codemap'],
-  [/^(progress|insights?|stats|statistics|analytics)$/, '/progress'], [/^(?:my )?(?:notes|notebook|pointers|marked (?:text|passages))$/, '/notes'], [/^(weak spots?|weaknesses|strengths?)$/, '/progress#topics'],
+  [/^(progress|insights?|stats|statistics|analytics)$/, '/progress'], [/^(?:my )?(?:notes|notebook|pointers|marked (?:text|passages))$/, '/notes'], [/^(?:my )?(?:memory|doubts|what (?:all )?i (?:have )?asked(?: (?:the mentor|you))?)$/, '/memory'], [/^(weak spots?|weaknesses|strengths?)$/, '/progress#topics'],
   [/^(resume|cv|my (?:resume|cv)|every line|resume lines?)$/, '/resume'], [/^(?:resume )?numbers$/, '/resume?view=numbers'], [/^(?:my )?skills$/, '/resume?view=skills'], [/^(interviews?|interview practice|interview questions?)$/, '/interview'], [/^(commits?|commit stories)$/, '/commits'],
   [/^(settings|admin|preferences|config)$/, '/settings'], [/^(schedule|pauses|pace settings|schedule settings)$/, '/settings#schedule'], [/^(alerts?|telegram|notifications?)(?: settings)?$/, '/settings#notify'],
   [/^(github|git)(?: settings)?$/, '/settings#github'], [/^(changes|publish(?:ing)?|change queue)$/, '/settings#changes'], [/^(ai|engine|model)(?: settings)?$/, '/settings#ai'],

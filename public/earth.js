@@ -8,7 +8,7 @@ const PLACES = {
   '/codemap': [[0.95, 0.18, 0.13], [0.97, 0.16, 0.13], [1.4, 0.2, 0.1]],
   '/setup': [[0.94, 0.72, 0.30], [0.96, 0.72, 0.30], [1.0, 0.8, 0.34]],
 };
-const TILT = { '/': [18, 0], '/fuel': [30, 30], '/learn': [22, -20], '/build': [38, 55], '/assess': [-8, 20], '/resume': [34, 25], '/interview': [10, -75], '/commits': [48, 100], '/notes': [28, -100], '/plan': [18, 0], '/progress': [6, -55], '/codemap': [45, -90], '/settings': [-24, 45], '/howto': [28, -110], '/setup': [15, 0] }; // lat, and the turn from home
+const TILT = { '/': [18, 0], '/fuel': [30, 30], '/learn': [22, -20], '/build': [38, 55], '/assess': [-8, 20], '/resume': [34, 25], '/interview': [10, -75], '/commits': [48, 100], '/notes': [28, -100], '/memory': [34, -40], '/plan': [18, 0], '/progress': [6, -55], '/codemap': [45, -90], '/settings': [-24, 45], '/howto': [28, -110], '/setup': [15, 0] }; // lat, and the turn from home
 const size = () => (innerWidth > 1700 ? 0 : innerWidth > 1240 ? 1 : 2);
 const placeOf = (key) => { const [x, y, r] = (PLACES[key] || SIDE)[size()]; const [lat, lon] = TILT[key] || TILT['/learn']; return { x, y, r, lat, lon }; };
 const TURN = 900; // seconds for one full turn

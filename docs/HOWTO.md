@@ -104,6 +104,21 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - While a round on Assess is open, a note on one of its questions explains the idea but does not give the answer away.
 - Your passage is saved at once, also when your Claude session is used up. The explanation then follows by itself as soon as there is room again.
 
+## Memory
+- Everything you ask the Mentor is kept here, **by itself**. A few minutes after a conversation ends, the Mentor reads it again and makes one card for
+  every doubt. Open **Memory** in the menu and it starts at once.
+- A card says **where** you asked (day, page, lesson), **what you asked**, **what was unclear**, **how it was solved**, the one sentence to **remember**, and
+  a way to keep it: a picture or a question to ask yourself. Often there is a small example you can run.
+- **Read the conversation** shows your own questions with the full answers.
+- Asked about the same thing again some days later? It stays one card, marked **Came back**, and is written again with both conversations.
+  **Still open** marks what was not solved when you stopped.
+- At the top you see **what keeps coming back**, and a box to ask about anything you discussed. **Quiz me on these** asks you one question at a time; what you
+  typed in the box goes along as your instructions.
+- **I know this now** moves a card out of the way. **Explain it again** writes it anew, with your own question if you want. **Your words** is for your own version.
+  **Remove** has an Undo.
+- Messages without a doubt (an order, a short check) are listed at the bottom under **Everything else you said**.
+- This uses a little of your Claude session. When that is used up, nothing is lost: the reading goes on by itself later.
+
 ## Resume
 - **Resume** shows your resume the way others see it. **Click any line**: beside it you get the one-minute answer, and **Open the full story** has
   how it works, why it was built that way, what went wrong, your own part, the honest limits, and every question people may ask about it.
@@ -145,7 +160,7 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 ## Progress
 - **Progress** shows your focused minutes for the last two weeks, how you score by topic (from your real answers, weakest
   first), the questions coming back for review, and **every note you have written**, searchable, with a link to its lesson.
-  What you marked in the text is on **Notes**.
+  What you marked in the text is on **Notes**, what you asked the Mentor on **Memory**.
 - **Your resume** shows how ready you are for each line. Click one to open its story.
 - Ask the Mentor bar "what should I revise first" on this page: it reads the same data and your notes.
 

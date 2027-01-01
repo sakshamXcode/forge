@@ -87,12 +87,12 @@ class Mentor extends EventEmitter {
   }
 
   /** Queue a message. Resolves with {text, cost, isError} when the turn finishes. */
-  send(text, { source = 'user', title = null, context = '', about } = {}) { // about: the selected text a question is about, shown in the conversation
+  send(text, { source = 'user', title = null, context = '', about, seen } = {}) { // about: the selected text a question is about, shown in the conversation; seen: where it was asked (server/memory.js)
     if (!loadConfig().mentor.enabled) return Promise.reject(new Error('Mentor is disabled in settings'));
     return new Promise((resolve, reject) => {
       const item = { id: crypto.randomUUID(), text, source, title, context, resolve, reject, queuedAt: new Date().toISOString() };
       this.queue.push(item);
-      this.record({ role: 'user', source, title, text, about, id: item.id });
+      this.record({ role: 'user', source, title, text, about, seen, id: item.id });
       this.emit('event', { kind: 'queued', id: item.id, source, title, text, about, position: this.queue.length });
       this.pump();
     });
@@ -224,7 +224,7 @@ class Mentor extends EventEmitter {
     if (ev.type === 'assistant') {
       for (const b of ev.message?.content || []) {
         if (b.type === 'text' && b.text?.trim()) {
-          this.record({ role: 'assistant', text: b.text });
+          this.record({ role: 'assistant', text: b.text, turn: this.current?.id });
           this.emit('event', { kind: 'text', text: b.text });
         } else if (b.type === 'tool_use') {
           const input = summarizeInput(b.name, b.input);
@@ -248,7 +248,7 @@ class Mentor extends EventEmitter {
     }
     if (ev.type === 'result') {
       this.lastResult = { at: new Date().toISOString(), subtype: ev.subtype, cost: ev.total_cost_usd, ms: ev.duration_ms, turns: ev.num_turns, isError: !!ev.is_error };
-      this.record({ role: 'result', ...this.lastResult });
+      this.record({ role: 'result', ...this.lastResult, turn: this.current?.id });
       this.finishTurn({ text: typeof ev.result === 'string' ? ev.result : '', cost: ev.total_cost_usd, isError: !!ev.is_error, subtype: ev.subtype });
     }
   }
@@ -260,7 +260,7 @@ class Mentor extends EventEmitter {
     if (this.proc) this.state = 'idle';
     if (cur) {
       if (res.error) {
-        this.record({ role: 'error', text: res.error });
+        this.record({ role: 'error', text: res.error, turn: cur.id });
         this.emit('event', { kind: 'error', text: res.error });
         cur.reject(new Error(res.error));
       } else {

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · Memory</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+<script src="/vendor/hljs.js"></script>
+<script src="/theme.js"></script>
+<script type="module" src="/shell.js" blocking="render"></script>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+import { page, esc, md, toast, highlight, pageHead, count, TRACK_LABEL } from '/app.js';
+import { runnable } from '/runnable.js';
+import { send } from '/mentor.js';
+
+const { api, renderNav, onPage } = page();
+await renderNav('/memory');
+const app = document.getElementById('app');
+const line1 = (t) => md(t).replace(/^<p>|<\/p>\s*$/g, '');
+const date = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+let d = await api.get('/api/memory');
+const wanted = location.hash.startsWith('#m-') ? location.hash.slice(3) : null;
+let view = wanted && d.topics.find((t) => t.id === wanted)?.known ? 'all' : 'keep';
+let q = '';
+
+app.innerHTML = `${pageHead({ eyebrow: 'Memory', title: 'What you asked, and how it stays', line: 'Where you asked, what was unclear, how it was solved, and how to remember it.', name: 'Memory', ctl: '<span class="seg" id="seg" role="group" aria-label="Which ones"></span><input id="mq" type="search" placeholder="Search" aria-label="Search what you asked" style="width:170px">' })}
+  <section class="card mm-top" id="top"><div class="mm-pat"><h3 id="ph"></h3><p id="pt"></p></div><dl class="mm-num" id="num"></dl>
+    <form class="ask-row" id="ask"><input maxlength="1500" aria-label="Ask about anything you discussed" placeholder="Ask about anything you discussed, or say how to quiz you"><button class="btn primary">Ask</button><button class="btn" type="button" id="quiz">Quiz me on these</button></form></section>
+  <div class="grid side" id="body"><div class="stack"><div class="card mm-read" id="read" role="status" hidden></div><div class="stack" id="list"></div></div><div class="stack rail" id="rail"></div></div>
+  <details class="card mm-other" id="other" style="margin-top:var(--gap)" hidden><summary class="arr"><h3></h3></summary><div></div></details>`;
+const $ = (id) => document.getElementById(id);
+const listEl = $('list'); const cards = new Map();
+
+const has = (t) => !q || String(t).toLowerCase().includes(q);
+const VIEWS = { keep: (t) => !t.known, open: (t) => t.unsolved && !t.known, known: (t) => !!t.known, all: () => true };
+const inView = (t) => VIEWS[view](t) && has([t.where, t.mine, ...Object.values(t.card)].join(' '));
+
+function head() {
+  const n = (v) => d.topics.filter(VIEWS[v]).length; if (view === 'open' && !n('open')) view = 'keep';
+  $('seg').innerHTML = [['keep', `To remember ${n('keep')}`], ...(n('open') ? [['open', `Still open ${n('open')}`]] : []), ['known', `I know these ${n('known')}`], ['all', 'All']].map(([v, l]) => `<button data-v="${v}" class="${v === view ? 'on' : ''}" aria-pressed="${v === view}">${l}</button>`).join('');
+  $('seg').querySelectorAll('button').forEach((b) => { b.onclick = () => { view = b.dataset.v; draw(); }; });
+  $('top').hidden = !d.topics.length; $('ph').textContent = d.pattern ? 'What keeps coming back' : 'Your memory'; $('pt').innerHTML = d.pattern ? line1(d.pattern) : 'When the same kind of doubt shows up more than once, it is written here, with the habit that prevents it.';
+  $('num').innerHTML = [[d.asked, d.asked === 1 ? 'question asked' : 'questions asked'], [d.topics.length - n('open'), d.topics.length - n('open') === 1 ? 'thing cleared up' : 'things cleared up'], [n('open'), 'still open']].map(([v, l]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('');
+  const r = $('read'); r.hidden = !(d.reading || d.trouble || d.waiting);
+  r.innerHTML = d.reading ? `<p class="nk-wait on">The Mentor is reading ${d.waiting ? count(d.waiting, 'question') : 'the last questions'} and writes down what matters</p>`
+    : `<p class="nk-wait">${d.trouble ? esc(d.trouble) : `${count(d.waiting, 'new question')}. They are added when the conversation is over.`}</p><button class="btn sm" id="now">${d.trouble ? 'Try now' : 'Add them now'}</button>`;
+  $('now')?.addEventListener('click', () => api.post('/api/memory/read').catch((e) => toast(e.message, 'err')));
+}
+function toc(list) {
+  const days = [...new Set(list.map((t) => t.day))];
+  $('rail').innerHTML = list.length ? `<div class="card"><h3>${{ keep: 'To remember', open: 'Still open', known: 'You know these', all: 'Everything' }[view]}</h3><nav class="nt-toc" aria-label="What you asked">${days.map((n) => `<b>${n ? `Day ${n}` : 'Earlier'}</b>${list.filter((t) => t.day === n).map((t) => `<a href="#m-${t.id}">${line1(t.card.title)}</a>`).join('')}`).join('')}</nav></div>
+    <div class="card note small">This page writes itself. A few minutes after you talked with the Mentor, what you asked is here.</div>` : '';
+}
+
+/** One doubt. Only what changed is drawn again, so words you are typing and a conversation you opened stay where they are. */
+function card(t) {
+  const c = document.createElement('article'); c.className = 'card nt mm'; c.id = `m-${t.id}`;
+  c.innerHTML = `<div class="row between mm-from"></div><h2></h2><div class="mm-x"></div>
+    <details class="mm-talk"><summary class="arr"></summary><div class="mm-said"></div></details>
+    <label class="nt-mine"><h4>Your words</h4><textarea rows="1" placeholder="Say it in your own words. They are saved as you type.">${esc(t.mine)}</textarea></label>
+    <div class="row nt-act"><button class="btn" data-know></button><button class="btn" data-more aria-expanded="false">Explain it again</button><button class="btn" data-ask-it>Ask the Mentor</button><button class="btn ghost" data-del>Remove</button></div>
+    <form class="ask-row nt-more" hidden><input maxlength="1500" aria-label="What is still unclear" placeholder="What is still unclear? Or leave it empty"><button class="btn primary">Explain again</button></form>`;
+  const $$ = (s) => c.querySelector(s); let drawn = '';
+  const post = (path, body) => api.post(`/api/memory/${t.id}${path}`, body).catch((e) => { toast(e.message, 'err'); return null; });
+  c.fill = (x) => {
+    const now = JSON.stringify({ ...x, mine: 0 }); t = x; if (now === drawn) return; drawn = now; const k = t.card;
+    $$('.mm-from').innerHTML = `<div class="row nt-from">${t.track ? `<span class="track">${esc(TRACK_LABEL[t.track] || t.track)}</span>` : ''}${t.link ? `<a href="${esc(t.link)}">${esc(t.where)}</a>` : `<span>${esc(t.where)}</span>`}</div>
+      <div class="row mm-when">${t.unsolved ? '<span class="pill bad">Still open</span>' : ''}${t.times > 1 ? `<span class="pill ok">Came back, ${t.times} nights</span>` : ''}<span class="small muted">${date(t.at)}${date(t.at) === date(t.last) ? '' : ` to ${date(t.last)}`}</span></div>`;
+    $$('h2').innerHTML = line1(k.title);
+    $$('.mm-x').innerHTML = `<div class="mm-key"><h4>Remember</h4><p class="nk-key"><u>${line1(k.remember)}</u></p>${k.hook ? `<h4>So that it stays</h4><p>${line1(k.hook)}</p>` : ''}</div>
+      <ol class="mm-way"><li><h4>What you asked</h4><p>${line1(k.asked)}</p></li><li><h4>What was unclear</h4><p>${line1(k.unclear)}</p></li><li class="${t.unsolved ? '' : 'done'}"><h4>${k.settled ? 'How it was solved' : 'How far you came'}</h4><p>${line1(k.solved)}</p>${t.later ? `<p><b>Solved later:</b> you finished day ${t.day} on ${date(t.later)}, so you got the rest right yourself.</p>` : ''}</li></ol>
+      ${k.example ? `<div class="nt-x"><pre><code class="language-${esc(k.lang)}">${esc(k.example)}</code></pre></div>` : ''}
+      ${t.status === 'writing' ? '<p class="nk-wait on">The Mentor is writing it again</p>' : t.trouble ? `<p class="nk-wait">${esc(t.trouble)}</p>` : t.open ? '<p class="nk-wait">You asked this during a round, so it does not give the answer away. Let it be explained again when you have handed in.</p>' : ''}`;
+    highlight($$('.mm-x')); $$('.mm-x').querySelectorAll('pre').forEach((e) => runnable(e, api));
+    $$('.mm-talk summary').textContent = `Read the conversation (${count(t.questions, 'question')})`; if ($$('.mm-talk').open) talk();
+    $$('[data-know]').textContent = t.known ? 'Put it back to remember' : 'I know this now'; $$('[data-more]').disabled = t.status === 'writing';
+  };
+  const talk = async () => {
+    const box = $$('.mm-said'); const r = await api.get(`/api/memory/${t.id}/talk`).catch((e) => { box.textContent = e.message; return null; }); if (!r) return;
+    box.innerHTML = r.talk.map((x) => `<div class="mm-q"><small>${date(x.at)}, ${time(x.at)}. ${esc(x.where)}</small>${x.about ? `<q>${esc(x.about.slice(0, 300))}</q>` : ''}<p>${esc(x.text)}</p></div><div class="mm-a md">${x.answer ? md(x.answer) : '<p class="muted">There is no answer: it was cut off.</p>'}</div>`).join(''); highlight(box);
+  };
+  $$('.mm-talk').ontoggle = (e) => { if (e.target.open) talk(); };
+  $$('[data-know]').onclick = async () => { const known = !t.known; const r = await post('', { known }); if (r) { put(r); toast(known ? 'One less to remember' : 'Back in your list', 'ok'); draw(); } };
+  const more = $$('[data-more]'); const form = $$('form.nt-more');
+  more.onclick = () => { form.hidden = !form.hidden; more.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) form.querySelector('input').focus(); };
+  form.onsubmit = async (e) => { e.preventDefault(); const i = form.querySelector('input'); const r = await post('/explain', { note: i.value }); if (r) { i.value = ''; form.hidden = true; more.setAttribute('aria-expanded', 'false'); put(r); c.fill(r); } };
+  $$('[data-ask-it]').onclick = () => import('/mentor.js').then((m) => m.about(`${t.card.title}: ${t.card.remember}`));
+  $$('[data-del]').onclick = async () => { if (await post('', { gone: true })) toast('Removed from your memory', '', { label: 'Undo', f: () => post('', { gone: false }) }); };
+  const w = $$('textarea'); let timer = 0;
+  const save = async () => { clearTimeout(timer); timer = 0; const r = await post('', { mine: w.value }); if (r) t.mine = r.mine; };
+  w.oninput = () => { clearTimeout(timer); timer = setTimeout(save, 600); }; w.onblur = () => { if (timer) save(); };
+  c.fill(t); return c;
+}
+const put = (x) => { d.topics = d.topics.map((t) => (t.id === x.id ? x : t)); };
+
+function draw() {
+  head(); const list = d.topics.filter(inView); toc(list);
+  const els = list.map((t) => { const c = cards.get(t.id); if (c) { c.fill(t); return c; } const n = card(t); cards.set(t.id, n); return n; });
+  if (!els.length) {
+    const e = document.createElement('div'); e.className = 'card';
+    if (d.topics.length) e.innerHTML = `<div class="empty">${q ? 'Nothing you asked matches that.' : view === 'known' ? 'None yet. Press <b>I know this now</b> when something has stayed with you.' : 'Nothing left to remember. Everything you asked, you know.'}</div>`;
+    else { e.classList.add('nt-first'); e.hidden = d.reading; e.innerHTML = '<h2>Ask, and it is kept</h2><ol><li>Ask the Mentor whatever is not clear, in the bar at the top of every page.</li><li>A few minutes after you stop, the Mentor writes down what was unclear and how it was solved.</li><li>Here you find it again, with one sentence to remember and a way to keep it.</li></ol>'; }
+    els.push(e);
+  }
+  if (els.length !== listEl.children.length || els.some((e, i) => e !== listEl.children[i])) listEl.replaceChildren(...els);
+  const rest = d.other.filter((o) => has(`${o.text} ${o.about || ''}`)); const box = $('other'); box.hidden = !rest.length;
+  box.querySelector('h3').innerHTML = `Everything else you said <em>${count(rest.length, 'message')} without a doubt in it</em>`;
+  box.lastElementChild.innerHTML = rest.map((o) => `<p><small>${date(o.at)}, ${esc(o.where)}</small>${esc(o.text)}</p>`).join('');
+}
+async function refresh() { const x = await api.get('/api/memory').catch(() => null); if (!x) return; d = x; for (const id of cards.keys()) if (!d.topics.some((t) => t.id === id)) cards.delete(id); draw(); }
+
+draw();
+if (wanted) { const e = $(`m-${wanted}`); if (e) { e.scrollIntoView({ block: 'start', behavior: 'instant' }); e.classList.add('here'); } }
+$('mq').oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw(); };
+const FIRST = '(First read what I asked before: GET /api/memory?brief=1)';
+const box = $('ask').querySelector('input'); const took = () => { const t = box.value.trim(); box.value = ''; return t; };
+$('ask').onsubmit = (e) => { e.preventDefault(); const t = took(); if (t) send(`${t}\n${FIRST}`, { ai: true }); else box.focus(); };
+$('quiz').onclick = () => { const t = took(); send(`Quiz me on what I asked you before (GET /api/memory?brief=1): one question at a time, those I do not know yet first. Wait for my answer.${t ? `\nMy instructions: ${t}` : ''}`, { ai: true }); };
+onPage(document, 'forge-memory', refresh); // read, written again, changed or removed, here or in another window
+if (d.waiting && !d.reading) api.post('/api/memory/read').catch(() => {}); // you came to see it: no need to wait for the end of the conversation
+</script>
+</body>
+</html>

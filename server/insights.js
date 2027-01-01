@@ -5,6 +5,7 @@ import * as REV from './revision.js';
 import { getDay } from './curriculum.js';
 import { findQuestion } from './assess.js';
 import { brief } from './pointers.js';
+import { brief as doubts } from './memory.js';
 import { statePath } from './config.js';
 import { readJSON } from './store.js';
 import { programDate, addDays, isActive } from './schedule.js';
@@ -62,7 +63,7 @@ export function insights() {
   const sessions = F.status();
   return {
     totals: { days: P.completedCount(), lessons: lessonsDone, answered, roundsPassed, firstTry, focusMinutes: Math.round((Object.values(p.focus).reduce((a, b) => a + b, 0) + (running.running ? Date.now() - running.since : 0)) / 60000), notes: notes.length },
-    focus, sessions: sessions.recent.slice(0, 8), review, door: REV.recent(), missed: recentMissed, notes, marked: brief(),
+    focus, sessions: sessions.recent.slice(0, 8), review, door: REV.recent(), missed: recentMissed, notes, marked: brief(), doubts: doubts(),
     topics: [...topics.values()].map((t) => ({ ...t, percent: Math.round((100 * t.score) / t.asked) })).sort((a, b) => a.percent - b.percent || b.asked - a.asked),
   };
 }

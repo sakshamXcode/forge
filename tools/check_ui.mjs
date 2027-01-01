@@ -1,5 +1,5 @@
 // node tools/check_ui.mjs <output folder> [scenario ...] - opens a throwaway copy of Forge in headless Edge/Chrome, walks the UI,
-// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn notes resume dark router door
+// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn notes memory resume dark router door
 import fs from 'node:fs';
 import { tmpDir } from '../tests/tmp.mjs';
 import os from 'node:os';
@@ -17,7 +17,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const EXE = process.env.BROWSER_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => fs.existsSync(p));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const state = tmpDir('forge-ui-state-');
-const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups', 'fuel.json', 'focus.json', 'revision.json', 'pointers.json', 'pointers.json.bak']);
+const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups', 'fuel.json', 'focus.json', 'revision.json', 'pointers.json', 'pointers.json.bak', 'memory.json', 'memory.json.bak']);
 for (const f of fs.readdirSync(path.join(ROOT, 'state'))) if (!SKIP.has(f)) fs.cpSync(path.join(ROOT, 'state', f), path.join(state, f), { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });
 if (want.includes('progress')) { // same sample history the tutorial uses
@@ -40,11 +40,14 @@ const door = !want.length || want.includes('door'); // the Mentor's questions be
     fs.writeFileSync(at('progress.json'), JSON.stringify({ ...p, activity: {}, srs: [{ qid: 'd01-e1', day: 1, level: 'easy', box: 1, due: old.slice(0, 10) }] }));
   }
 }
-// Notes ask Claude for an explanation. Here a stand-in writes it, so that a walk never uses the plan.
+// Notes and Memory ask Claude for an explanation. Here a stand-in writes it, so that a walk never uses the plan.
 let claude = null; const told = [];
-if (!want.length || want.includes('notes') || door) {
+if (!want.length || want.includes('notes') || want.includes('memory') || door) {
   claude = http.createServer((req, res) => { let body = ''; req.on('data', (d) => { body += d; }); req.on('end', () => setTimeout(() => {
-    told.push(body); const text = JSON.stringify({ title: '`Set` or object: which holds lists', key: 'A `Set` only remembers which values it has seen; an object puts something under a name.', works: 'A `Set` is a bag: you can add a value and ask whether it is there, but nothing can hang under it. An object has keys, and every key points to a value of its own, for example a list. That is why `{}` can hold `python: ["a", "b"]` and a `Set` cannot.', example: 'const o = {};\no["python"] ??= [];      // no list yet, so make one\no["python"].push("a");\nconsole.log(o);           // { python: ["a"] }', lang: 'javascript', why: 'You meet this every time something has to be grouped: jobs by skill, orders by customer. Ask yourself whether you need "is it there" or "what belongs to it".' });
+    // Memory: one card that is solved, one that is open, one message without a doubt. Writing one card again: the solved one.
+    const card = (settled) => ({ title: settled ? '`Set` or object' : 'Clean every word', asked: 'You asked why it does not work.', unclear: 'That a `Set` has no keys.', solved: 'An object puts a list under a name.', settled, remember: 'A `Set` holds values, an object maps names to values.', hook: 'A bag, or a cupboard with labels.', example: 'const o = {};\no.python = ["a"];\nconsole.log(o);', lang: 'javascript' });
+    const memory = body.includes('"cards"') ? { cards: [{ same_as: '', messages: [1], ...card(true) }, { same_as: '', messages: [2], ...card(false) }], other: [3], pattern: 'You reach for the container you know first. Ask what has to hang under a name.' } : body.includes('"settled"') ? card(true) : null;
+    told.push(body); const text = JSON.stringify(memory || { title: '`Set` or object: which holds lists', key: 'A `Set` only remembers which values it has seen; an object puts something under a name.', works: 'A `Set` is a bag: you can add a value and ask whether it is there, but nothing can hang under it. An object has keys, and every key points to a value of its own, for example a list. That is why `{}` can hold `python: ["a", "b"]` and a `Set` cannot.', example: 'const o = {};\no["python"] ??= [];      // no list yet, so make one\no["python"].push("a");\nconsole.log(o);           // { python: ["a"] }', lang: 'javascript', why: 'You meet this every time something has to be grouped: jobs by skill, orders by customer. Ask yourself whether you need "is it there" or "what belongs to it".' });
     res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'end_turn', stop_sequence: null, content: [{ type: 'text', text }], usage: { input_tokens: 1, output_tokens: 1 } })); }, 900)); });
   await new Promise((r) => claude.listen(0, '127.0.0.1', r)); const f = path.join(state, 'config.json'); const cfg = JSON.parse(fs.readFileSync(f, 'utf8'));
   fs.writeFileSync(f, JSON.stringify({ ...cfg, ai: { ...cfg.ai, provider: 'anthropic-api' } })); fs.writeFileSync(path.join(state, 'secrets.json'), '{"anthropicApiKey":"sk-test"}');
@@ -66,7 +69,7 @@ const open = async (p, u, ms = 1900) => { const from = p.url().replace(BASE, '')
 const say = async (p, t, ms = 900) => { await p.click('.mb-in'); await p.keyboard.type(t); await p.keyboard.press('Enter'); await sleep(ms); };
 
 const S = {
-  async pages() { await Promise.all([['/', '/learn', '/build', '/assess', '/resume', '/interview', '/commits'], ['/plan', '/notes', '/codemap', '/progress', '/settings', '/howto', '/fuel']].map(async (list) => { const p = await tab(); for (const u of list) { await open(p, u, 1700); await p.waitForNetworkIdle({ idleTime: 400, timeout: 4000 }).catch(() => {}); if (!(await p.waitForSelector('.earth.on', { timeout: 5000 }).catch(() => null))) errors.push(`${u}: the planet did not appear`); await shot(p, `page${u.replace(/\W/g, '-')}`); } })); },
+  async pages() { await Promise.all([['/', '/learn', '/build', '/assess', '/resume', '/interview', '/commits'], ['/plan', '/notes', '/memory', '/codemap', '/progress', '/settings', '/howto', '/fuel']].map(async (list) => { const p = await tab(); for (const u of list) { await open(p, u, 1700); await p.waitForNetworkIdle({ idleTime: 400, timeout: 4000 }).catch(() => {}); if (!(await p.waitForSelector('.earth.on', { timeout: 5000 }).catch(() => null))) errors.push(`${u}: the planet did not appear`); await shot(p, `page${u.replace(/\W/g, '-')}`); } })); },
   async dark() { const p = await tab({ theme: 'dark' }); for (const u of ['/', '/learn', '/resume', '/settings']) { await open(p, u, 1700); await shot(p, `dark${u.replace(/\W/g, '-')}`); } },
   async today() {
     const p = await tab(); await open(p, '/', 2600); await shot(p, 'today-1');
@@ -131,7 +134,7 @@ const S = {
       window.fetch = async (u, o) => { const r = await get(u, o); if (window.slow && /api\/(day|plan|insights)/.test(u)) await new Promise((ok) => setTimeout(ok, 700)); return r; };
     });
     // something only that page has: the address changes at the click, while the page before is still there
-    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.lesson', '/build': '#checks .chk', '/assess': '.stepper', '/resume': '#paper, .dropz', '/interview': '#mock, .empty', '/commits': '#list', '/notes': '#list .card', '/plan': '#card h2', '/progress': '.pg', '/codemap': '.cmap, main .empty-map', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
+    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.lesson', '/build': '#checks .chk', '/assess': '.stepper', '/resume': '#paper, .dropz', '/interview': '#mock, .empty', '/commits': '#list', '/notes': '#list .card', '/memory': '#list .card', '/plan': '#card h2', '/progress': '.pg', '/codemap': '.cmap, main .empty-map', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
     const nav = (u) => p.click(`.nav-item[href="${u}"]`);
     const is = async (u, how) => { // the right page is there, whole, in the same window
       await p.waitForFunction((path, sel) => location.pathname === path && document.querySelector(`main ${sel}`), { timeout: 6000 }, u, HAS[u]).catch(() => {});
@@ -281,6 +284,25 @@ const S = {
     await press('[data-know]'); await sleep(600); if (await p.$(`#${id}`)) bad('a note I know is still in the list'); await p.click('#seg [data-v="known"]'); await sleep(200); if (!(await p.$(`#${id}`))) bad('it is not under "I know these"');
     await p.click('#seg [data-v="all"]'); await p.type('#nq', 'zzz'); await sleep(200); if ((await p.$$('.nt')).length) bad('the search finds what is not there');
     await p.evaluate(() => { document.querySelector('#nq').value = ''; document.querySelector('#nq').dispatchEvent(new Event('input')); }); await p.$eval('.nt-from a[href*="/learn"]', (a) => a.click()); await sleep(1800); if (!(await lines()).length) bad('the way back to the lesson shows no line');
+  },
+  // Two conversations with the Mentor: find both in Memory, and everything a card can do there.
+  async memory() {
+    const chat = path.join(state, 'chat'); fs.mkdirSync(chat, { recursive: true }); const at = (m) => new Date(Date.now() - m * 60000).toISOString(); // as the Mentor bar keeps them
+    const q = (id, m, text, seen, reply) => [{ at: at(m), role: 'user', source: 'user', text, seen, id }, { at: at(m - 0.5), role: 'assistant', text: reply, turn: id }, { at: at(m - 0.6), role: 'result', turn: id }];
+    fs.writeFileSync(path.join(chat, 'log.jsonl'), [...q('a', 3000, 'why can I not use a Set here', { page: '/learn', day: 1, title: 'x', lesson: 'JavaScript essentials I' }, 'A **Set** has no keys.'), ...q('b', 60, 'my test still fails', { page: '/learn', day: 1, title: 'x' }, 'Look at `strip`.'), ...q('c', 50, 'thanks', null, 'You are welcome.')].map((x) => `${JSON.stringify(x)}\n`).join(''));
+    const p = await tab({ theme: process.env.THEME || 'light' }); const bad = (m) => errors.push(`memory: ${m}`); const ask = async (u) => (await fetch(`${BASE}${u}`)).json();
+    await open(p, '/memory', 0); await p.waitForSelector('#read:not([hidden])', { timeout: 6000 }); if (!/reading 3 questions/.test(await p.$eval('#read', (e) => e.innerText))) bad('it does not say that it is reading'); await shot(p, 'memory-0-reading');
+    await p.waitForFunction(() => document.querySelectorAll('.mm').length === 2, { timeout: 9000 }).catch(() => bad('the two cards did not appear by themselves')); await sleep(400); await shot(p, 'memory-1-page'); await p.screenshot({ path: path.join(OUT, 'memory-2-full.png'), fullPage: true });
+    const all = await p.$eval('main', (e) => e.innerText); for (const t of ['Day 1, Learn, JavaScript essentials I', 'What you asked', 'What was unclear', 'How it was solved', 'How far you came', 'Still open', 'So that it stays', 'What keeps coming back', 'Everything else you said']) if (!all.includes(t)) bad(`"${t}" is not on the page`);
+    const { id } = (await ask('/api/memory')).topics.find((t) => t.card.settled); const press = (s) => p.$eval(`#m-${id} ${s}`, (e) => { e.scrollIntoView({ block: 'center' }); e.click(); }); const there = async () => !!(await p.$(`#m-${id}`));
+    await press('.mm-talk summary'); await sleep(500); if (!/A Set has no keys/.test(await p.$eval(`#m-${id} .mm-said`, (e) => e.innerText))) bad('the conversation does not show the answer'); await shot(p, 'memory-3-talk');
+    await p.type(`#m-${id} textarea`, 'a bag, no labels'); await sleep(900); await press('[data-more]'); await p.keyboard.type('What about Map?'); await p.keyboard.press('Enter'); await sleep(1700); if (!told.at(-1).includes('What about Map?')) bad('"explain again" did not pass on my question');
+    if (await p.$eval(`#m-${id} textarea`, (e) => e.value) !== 'a bag, no labels' || (await ask(`/api/memory/${id}`)).mine !== 'a bag, no labels') bad('my words are gone'); if (!(await p.$eval(`#m-${id} .mm-talk`, (e) => e.open))) bad('the open conversation was closed');
+    await press('[data-del]'); await sleep(600); if (await there()) bad('a card I took out is still there'); await p.$$eval('.tst button', (b) => b.find((x) => x.textContent === 'Undo').click()); await sleep(600); if (!(await there())) bad('undo did not bring it back');
+    await press('[data-know]'); await sleep(600); if (await there()) bad('a card I know is still in the list'); await p.click('#seg [data-v="known"]'); await sleep(200); if (!(await there())) bad('it is not under "I know these"'); await p.click('#seg [data-v="open"]'); await sleep(200); if ((await p.$$('.mm')).length !== 1) bad('"still open" does not show the one that is open');
+    await p.click('#seg [data-v="all"]'); await p.type('#mq', 'zzz'); await sleep(200); if ((await p.$$('.mm')).length) bad('the search finds what is not there'); await p.evaluate(() => { const i = document.querySelector('#mq'); i.value = ''; i.dispatchEvent(new Event('input')); });
+    await p.type('#ask input', 'start with Python'); await p.click('#quiz'); await sleep(1600); const last = fs.readFileSync(path.join(chat, 'log.jsonl'), 'utf8').split('\n').filter((l) => l.includes('"role":"user"')).at(-1); if (!/Quiz me on what I asked/.test(last) || !/My instructions: start with Python/.test(last) || !/"seen":\{"page":"\/memory"/.test(last)) bad(`the quiz did not reach the Mentor with my words: ${last.slice(0, 200)}`); await shot(p, 'memory-4-quiz');
+    await p.keyboard.press('Escape'); await sleep(400); await p.$eval('.nt-from a[href*="/learn"]', (a) => a.click()); await sleep(1500); if (!p.url().includes('/learn?day=1')) bad('the way back to the lesson does not work'); await say(p, 'open my memory', 1500); if (!p.url().includes('/memory')) bad('"open my memory" does not open it');
   },
   async learn() {
     const p = await tab(); await open(p, '/learn', 2200);
