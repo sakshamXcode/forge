@@ -172,7 +172,7 @@ const panes = {
       ${row('On GitHub', g.remote ? `<a href="${esc(g.remote.replace(/\.git$/, ''))}" target="_blank" rel="noopener">${esc(g.remote.replace(/^https:\/\/|\.git$/g, ''))}</a>` : 'not connected yet')}
       ${row('Branch', esc(g.branch || 'none yet'))}
       ${row('To push', g.ahead ? count(g.ahead, 'commit') : 'nothing')}
-      ${row('Changes', g.dirty ? `${count(g.changedFiles, 'file')} not committed` : 'all committed')}
+      ${row('Changes', !g.isRepo ? 'the folder does not use Git yet' : g.dirty ? `${count(g.changedFiles, 'file')} not committed` : 'all committed')}
       ${row('Today', count(g.commitsToday ?? 0, 'commit'))}</div>
       <label class="check"><input type="checkbox" class="switch" id="auto" ${cfg.github.autoSync ? 'checked' : ''}> Commit and push every night at ${cfg.schedule.times.sync}</label>
       <button class="btn" id="syncNow" style="justify-self:start">Commit and push now</button>

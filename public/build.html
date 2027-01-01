@@ -181,6 +181,7 @@ async function refreshGit() {
   try {
     const gs = await api.get('/api/git');
     if (!gs.exists) { card.innerHTML = `<h3>Git and GitHub</h3><p class="muted">There is no repository at <code>${esc(gs.repo)}</code> yet. Step 1 creates it.</p>`; return; }
+    if (!gs.isRepo) { card.innerHTML = `<h3>Git and GitHub</h3><p class="muted">The folder <code>${esc(gs.repo)}</code> does not use Git yet. Run <code>git init</code> in it, or ask the Mentor to do it. Then your commits show up here.</p>`; return; }
     const web = (gs.remote || '').replace(/\.git$/, '');
     const told = (c) => `/commits?c=${encodeURIComponent(gs.repo.split(/[\\/]/).filter(Boolean).pop())}/${esc(c.hash)}`;
     const row = (k, v) => `<div class="gitrow"><span>${k}</span><span>${v}</span></div>`;
