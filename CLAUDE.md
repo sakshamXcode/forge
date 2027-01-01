@@ -231,7 +231,8 @@ Never run several content writers at once - it burns the plan's usage fast.
 
 ## Publishing Forge (public copy)
 `node tools/export-public.mjs` builds a clean copy in `..\forge-public` (no `state/`, paths and names replaced,
-resume-based days and reference solutions left out) and fails if personal data remains; markers live in
+new lessons, resume-based days and reference solutions left out) and fails if personal data remains; markers live in
 `state/export-markers.json`. Pushing that copy to GitHub (a new public repo) only happens when the user says so.
+Lessons: only the days listed in `tools/public-files.mjs` belong to the public sample programme. Every new lesson stays on this computer, as the user decided; do not add days to that list.
 The learner's details belong in `state/profile.md` only - never write them into tracked files.
 

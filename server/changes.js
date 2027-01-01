@@ -9,6 +9,7 @@ import { readJSON, writeJSON } from './store.js';
 import * as git from './git.js';
 import { run } from './proc.js';
 import { log } from './log.js';
+import { staysHere } from '../tools/public-files.mjs';
 
 const FILE = statePath('publish.json');
 export const PUBLIC_DIR = path.join(ROOT, '..', 'forge-public');
@@ -30,14 +31,25 @@ async function commitNow(request) {
   return h.out;
 }
 
-/** Commits made since the last publish (oldest first). A merged branch counts as one step: each commit is replayed as a whole snapshot. */
+/**
+ * Commits made since the last publish (oldest first). A merged branch counts as one step: each commit is replayed as a whole snapshot.
+ * A commit that only has files that stay on this computer, such as a new lesson, is not waiting for anything.
+ */
 export async function queue() {
   const s = load();
   if (!git.isRepo(ROOT)) return { items: [], lastPublished: null, publicDir: PUBLIC_DIR, ready: false };
   const range = s.lastPublished ? `${s.lastPublished}..HEAD` : 'HEAD';
-  const r = await git.git(ROOT, ['log', '--first-parent', '--reverse', '--format=%h%x1f%s%x1f%cI', range]);
-  const items = r.out ? r.out.split('\n').map((l) => { const [hash, subject, date] = l.split('\x1f'); return { hash, subject, date, snapshot: /^forge snapshot/.test(subject) }; }) : [];
+  const r = await git.git(ROOT, ['-c', 'core.quotepath=off', 'log', '--first-parent', '-m', '--reverse', '--name-only', '--format=%x1e%h%x1f%s%x1f%cI', range]);
+  const items = waiting(r.out);
   return { items: s.lastPublished ? items : [], lastPublished: s.lastPublished, publicDir: PUBLIC_DIR, ready: fs.existsSync(path.join(PUBLIC_DIR, '.git')), history: s.history.slice(-10) };
+}
+
+/** The answer of `git log --name-only` as a list, without the commits that have nothing for the public copy. */
+export function waiting(out) {
+  return String(out || '').split('\x1e').filter((x) => x.trim()).map((x) => {
+    const [head, ...files] = x.trim().split('\n'); const [hash, subject, date] = head.split('\x1f'); const list = files.filter(Boolean);
+    return { hash, subject, date, snapshot: /^forge snapshot/.test(subject), stays: list.length > 0 && list.every((f) => staysHere(f.trim())) };
+  }).filter((x) => !x.stays).map(({ stays, ...x }) => x);
 }
 
 export function markPublished(hash) {

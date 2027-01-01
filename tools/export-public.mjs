@@ -4,6 +4,7 @@
 // - copies only files git tracks (state/, node_modules etc. are never included)
 // - replaces local paths and the learner's name with placeholders
 // - leaves out day packs built from the learner's resume, or linking to their own stories (they are regenerated from state/profile.md)
+// - leaves out every lesson that is not part of the sample programme (tools/public-files.mjs): new lessons stay on this computer
 // - leaves out curriculum/overrides (follow-ups written from the learner's own mistakes)
 // - leaves out curriculum/reference (solutions) unless --with-reference
 // - swaps the learner's own facts for neutral examples ("subs") and leaves out a lesson that still has one afterwards ("facts")
@@ -12,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { staysHere } from './public-files.mjs';
 
 const FORGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -40,7 +42,7 @@ const skipped = [];
 const personalDays = new Set();
 for (const f of files) {
   const m = f.match(/^curriculum\/(?:days\/day-|src\/day_)(\d{2,3})\.(json|py)$/);
-  if (!m) continue;
+  if (!m || staysHere(f)) continue;
   const s = fs.readFileSync(path.join(ROOT, f), 'utf8');
   if (PERSONAL_DAY.test(s) || FACTS?.test(neutral(s))) personalDays.add(m[1]);
 }
@@ -51,9 +53,7 @@ for (const e of fs.readdirSync(DEST)) if (e !== '.git' && e !== 'node_modules') 
 let copied = 0;
 for (const f of files) {
   if (f === 'README.md' || f === 'README.public.md') continue;
-  if (f.startsWith('curriculum/days/_rejected/')) continue;
-  if (f.startsWith('curriculum/overrides/')) { skipped.push(f); continue; } // the learner's own follow-ups: what they got wrong
-  if (!WITH_REF && f.startsWith('curriculum/reference/')) { skipped.push(f); continue; }
+  if (staysHere(f, { withReference: WITH_REF })) { skipped.push(f); continue; }
   const day = f.match(/^curriculum\/(?:days\/day-|src\/day_)(\d{2,3})\./);
   if (day && personalDays.has(day[1])) { skipped.push(f); continue; }
   const src = path.join(ROOT, f);
@@ -88,5 +88,6 @@ if (hits.length) {
   process.exit(1);
 }
 console.log(`Exported ${copied + 1} files to ${DEST}`);
-console.log(`Left out ${skipped.length} files: ${personalDays.size ? `resume-based days ${[...personalDays].join(', ')}; ` : ''}${WITH_REF ? '' : 'reference solutions'}`);
+const own = [...new Set(skipped.map((f) => f.match(/^curriculum\/days\/day-(\d+)\./)?.[1]).filter((d) => d && !personalDays.has(d)))].sort();
+console.log(`Left out ${skipped.length} files: ${own.length ? `lessons that are not in the sample: days ${own.join(', ')}; ` : ''}${personalDays.size ? `resume-based days ${[...personalDays].join(', ')}; ` : ''}${WITH_REF ? '' : 'reference solutions'}`);
 console.log('Personal-data check: clean');
