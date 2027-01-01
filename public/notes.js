@@ -213,7 +213,7 @@ export async function removeNote(p) {
 let card = null;
 const closeCard = () => { const c = card; card = null; if (c) { c.classList.remove('on'); setTimeout(() => c.remove(), 160); } };
 function openCard(p, rect, from) {
-  if (!p) return; closeCard();
+  if (!p) return; closeCard(); document.getElementById('toasts')?.replaceChildren(); // the messages would lie on top of the note
   card = document.createElement('div'); card.className = 'nk'; card.dataset.id = p.id; card.tabIndex = -1; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Your note'); card.at = [rect, from.closest('.card')?.getBoundingClientRect().right];
   document.body.append(card); fill(p); void card.offsetWidth; card.classList.add('on'); card.focus({ preventScroll: true });
 }

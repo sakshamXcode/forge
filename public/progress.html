@@ -52,7 +52,7 @@ app.innerHTML = `
     ${cv.ready ? `<section class="card wide" id="resume"><div class="row between"><h3>Your resume <em>${cv.totals.ready} of ${cv.totals.stories} lines ready to explain</em></h3><a class="btn sm" href="/interview">Practise</a></div>
       <div class="muted" style="margin-bottom:16px">${cv.totals.seen ? `${count(cv.totals.seen, 'question')} tried, ${cv.totals.got} answered well.${cv.totals.due ? ` ${cv.totals.due} due today.` : ''}` : 'Not started yet. Five questions a day are enough.'}${cv.mocks.find((m) => m.score != null) ? ` Last mock interview: ${cv.mocks.find((m) => m.score != null).score} of 5.` : ''}</div>
       <div class="gbar c3">${cv.stories.map((x) => `<a href="/resume?line=${x.id}" title="${esc(readyLine(x.ready))}"><span>${esc(x.title)}</span><span>${Math.round(x.ready.part * 100)}%</span><div class="bar"><i style="--v:${x.ready.part}"></i></div></a>`).join('')}</div></section>` : ''}
-    <section class="card wide" id="notes"><div class="row between"><h3>My notes</h3>${d.notes.length ? '<input id="nq" type="search" placeholder="Search my notes" style="width:260px">' : ''}</div><div class="nb" id="nb"></div></section>
+    <section class="card wide" id="notes"><div class="row between"><h3>My notes</h3><span class="row">${d.notes.length ? '<input id="nq" type="search" placeholder="Search my notes" style="width:260px">' : ''}<a class="btn sm" href="/notes">What you marked</a></span></div><div class="nb" id="nb"></div></section>
   </div><div class="tipbox" role="status"></div>`;
 
 const nb = document.getElementById('nb');

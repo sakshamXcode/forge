@@ -51,17 +51,17 @@ test('a tick with nothing to do does not touch the disk', async () => {
 
 test('a brief that was cut off before it was sent goes out; one that was sent does not go out twice', async () => {
   const cut = (iso) => (s) => { s.done['2026-12-04'].morning = iso; s.open = { morning: { date: '2026-12-04', at: iso, tries: 1, run: 'an earlier start' } }; };
-  const n = briefs();
-  edit(cut(new Date(Date.now() - 1000).toISOString().replace(/^\d{4}/, '2027'))); // started after the last brief we know of
+  const n = briefs(); const later = new Date(Date.now() + 86400000).toISOString();
+  edit(cut(later)); // started after the last brief we know of
   await tick(at(4, 11, 2));
   assert.equal(briefs(), n + 1);
   edit(cut('2026-01-01T00:00:00.000Z')); // the history shows a brief sent after this start
   await tick(at(4, 11, 3));
   assert.equal(briefs(), n + 1);
-  edit((s) => { cut('2027-12-31T00:00:00.000Z')(s); s.open.morning.tries = 3; });
+  edit((s) => { cut(later)(s); s.open.morning.tries = 3; });
   await tick(at(4, 11, 4));
   assert.equal(briefs(), n + 1, 'a job that takes Forge down every time is not started for ever');
-  edit(cut('2027-12-31T00:00:00.000Z'));
+  edit(cut(later));
   await tick(at(4, 21)); // back only in the evening: the morning brief is no longer useful
   assert.equal(briefs(), n + 1);
   assert.deepEqual(J.schedState().open, {});

@@ -57,6 +57,7 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - **Run the code in the lesson:** Python and JavaScript examples have a **Run** button. Click the code to change it and run it again;
   **Reset** brings the original back.
 - **On your resume** at the end of a lesson shows where you used this yourself, and up to three questions an interviewer would ask about it.
+- **Did not get something at once, or sure you will forget it?** Select it and press **Add to notes**. More under **Notes** below.
 - **My notes** under each lesson saves as you type.
 - **Mark as done. Next lesson** at the end of each lesson ticks it off and takes you on. The list at the right shows your progress,
   and **Continue** at the top jumps to the first unfinished lesson.
@@ -89,6 +90,19 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
   Up to three looks per question. An answer the Mentor accepted is right from then on, also in Review and at the door.
 - **Review** brings back questions you missed after 1, 3, 7 and 14 days, one at a time. It is not graded.
 - Passing all three rounds plus the build checks qualifies you for the next day.
+
+## Notes
+- **Select any text** in Forge (a lesson, code, a step on Build, a question, an interview answer, an answer of the Mentor) and press
+  **Add to notes** in the small box beside it. If you like, write first why you keep it.
+- At the same moment the Mentor writes down **how it works**: the key sentence, underlined, then the explanation, a small example you can run,
+  and **why you saved it**. It takes a little while, so keep reading. A message tells you when it is there.
+- The passage stays **underlined in gold** in the lesson. Click it to read the note right there. **You marked this** at the end of a lesson lists them.
+- **Notes** in the menu has all of them, with a search. Add your own words, press **Explain it again** (with your own question, if you want),
+  or **I know this now** to move a note out of the way. **Remove** has an Undo.
+- Want to be asked about them? Press **Quiz me on my notes** in the Mentor bar on that page.
+- It also works at the questions before you come in, and by telling the Mentor "add this to my notes" with something selected.
+- While a round on Assess is open, a note on one of its questions explains the idea but does not give the answer away.
+- Your passage is saved at once, also when your Claude session is used up. The explanation then follows by itself as soon as there is room again.
 
 ## Resume
 - **Resume** shows your resume the way others see it. **Click any line**: beside it you get the one-minute answer, and **Open the full story** has
@@ -131,6 +145,7 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 ## Progress
 - **Progress** shows your focused minutes for the last two weeks, how you score by topic (from your real answers, weakest
   first), the questions coming back for review, and **every note you have written**, searchable, with a link to its lesson.
+  What you marked in the text is on **Notes**.
 - **Your resume** shows how ready you are for each line. Click one to open its story.
 - Ask the Mentor bar "what should I revise first" on this page: it reads the same data and your notes.
 
@@ -154,7 +169,7 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - **Anything else goes to Claude**, who sees the page you are on: "explain this simpler", "why is my check failing",
   "make a realistic plan with me", "add five practice questions on closures", "make the plan page show weekends in grey".
 - **Select any text** on a page and a small box opens beside it. Write your own question about it and press Enter, or click
-  Explain, Example or Quiz me. Anything you wrote goes along as instructions.
+  Explain, Example or Quiz me. Anything you wrote goes along as instructions. **Add to notes** keeps it, with an explanation.
 - Buttons on the pages that ask the Mentor (a hint for a failed check, "Plan it with me") show the request in the box first.
   Press Enter to send it as it is, or add your instructions.
 - Close the bar and keep working while it thinks. It shows what it is doing, and the answer slides out under the bar.
@@ -185,7 +200,7 @@ System (start with your computer, restart, logs). You can also just tell the Men
   - Or tell the Mentor bar "I fell behind, make a realistic plan" - it proposes options and applies the one you pick.
 
 ## Shortcuts
-- **Ctrl + K** or **/** opens the Mentor bar. **Esc** closes it.
+- **Ctrl + K** or **/** opens the Mentor bar. **Esc** closes it, and also the small box beside selected text and an open note.
 - **Ctrl + Enter** runs the lesson code you are editing. In Interview it shows the answer, then the next question. **1** to **3** mark your answer.
 - **Ctrl + Alt + F** opens Forge from anywhere (desktop shortcut).
 - The theme button at the bottom of the sidebar switches Light, Dark or System.
@@ -203,6 +218,7 @@ System (start with your computer, restart, logs). You can also just tell the Men
 - **Forge only shows a question** - that is the Mentor at the door. Answer it (guessing is fine, the explanation follows) and Forge opens.
 - **"has no sections with questions that Forge can read"** when you add your notes - the file is not in the expected format. `docs/RESUME_BANK.md` in the Forge folder shows it with an example.
 - **A commit is missing on Commits** - it was made with another name or email, or the project is not followed yet. Add the repository on the Commits page.
+- **A note says it is waiting** - your Claude session is used up, or Claude did not answer. The explanation follows by itself; **Explain it again** tries at once.
 - **Telegram stopped** - Settings → Alerts → Send test; reconnect if the token changed.
 - Logs live in the Forge folder under `state/logs/forge.log`.
 - **After a power cut** - nothing to do: Forge saves every change safely, repairs a damaged file from its last good copy, and keeps
@@ -211,7 +227,7 @@ System (start with your computer, restart, logs). You can also just tell the Men
   hardware acceleration switched off. Everything else works the same.
 
 ## Privacy
-Your resume, the question bank and everything you practise stay in `state/`, which is never committed or published.
+Your resume, the question bank, your notes and everything you practise stay in `state/`, which is never committed or published.
 Everything runs locally on 127.0.0.1 - other devices can't open Forge. Your keys and tokens are stored in
 `state/secrets.json` and never shown in the pages. Only your project code (to your GitHub) and alerts (to your
 Telegram) leave the computer, plus requests to Claude for the mentor and content.

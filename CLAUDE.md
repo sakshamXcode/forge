@@ -17,7 +17,7 @@ The first sentence is often a ready-made button ("Explain this in simple words..
 added themselves. Those instructions win wherever the two differ.
 ```bash
 F=${FORGE_URL:-http://127.0.0.1:8770}; H='-H x-forge:1 -H content-type:application/json'
-curl -s -X POST $H $F/api/ui -d '{"action":"open","to":"/build?day=1"}'       # / /fuel /learn /build /assess /resume /interview /commits /plan /codemap /progress /settings#tab /howto
+curl -s -X POST $H $F/api/ui -d '{"action":"open","to":"/build?day=1"}'       # / /fuel /learn /build /assess /notes /resume /interview /commits /plan /codemap /progress /settings#tab /howto
 curl -s -X POST $H $F/api/ui -d '{"action":"highlight","target":"#gitCard","text":"Your commits are here"}'
 curl -s -X POST $H $F/api/ui -d '{"action":"focus","minutes":25,"label":"text.py"}'   # also: focus-stop, fuel {"deck":"today|Greek|..."}, theme {"value":"dark"}, tour, toast {"text"}, refresh
 curl -s -X POST $H $F/api/ui -d '{"commands":[{"action":"toast","text":"Pace is 0.75x"},{"action":"refresh"}]}'
@@ -26,7 +26,7 @@ curl -s -X POST $H $F/api/ui -d '{"commands":[{"action":"toast","text":"Pace is 
   `open` then `highlight` over describing where to click. Do not move the learner to another page if they only asked a question.
 - Simple commands ("open plan", "take tomorrow off", "pace 0.75", "focus 25") are handled by `server/command.js` without you.
 - Keep answers short: they appear in a small panel over the page. Lead with the answer. Long material goes into a file or a lesson.
-- Useful selectors: Today `.dayclock` `#flow` `#fuelCard`; Learn `#lesson-<id>` `#toc`; Build `#steps` `#checks` `#gitCard`; Assess `.stepper`; Resume `#paper`; Interview `#mock` `#find`; Commits `#list`; Plan `.tile.current` `.tile[data-day="5"]`; Settings `#pane`.
+- Useful selectors: Today `.dayclock` `#flow` `#fuelCard`; Learn `#lesson-<id>` `#toc`; Build `#steps` `#checks` `#gitCard`; Assess `.stepper`; Notes `#n-<id>`; Resume `#paper`; Interview `#mock` `#find`; Commits `#list`; Plan `.tile.current` `.tile[data-day="5"]`; Settings `#pane`.
 - **Usage:** they never want to spill into paid credits. Forge stops starting your turns at `mentor.maxFiveHourUtilization` (default 85%).
   Do not launch subagents or long multi-file jobs unless they ask; read only what you need.
 
@@ -67,9 +67,9 @@ or change a feature, update `docs/HOWTO.md` (and the tour/video script if the UI
   `assess.js`, `build.js` + `checks.js` (mission checks), `jobs.js` + `scheduler.js` (daily jobs),
   `claude.js` (this session), `notify/` (Telegram bot API - the user's chosen channel - and Windows toasts; WhatsApp was removed at the user's request), `schedule.js` (pace maths).
 - `server/store.js` - every save (temporary file, flushed, renamed; `.bak` and `state/backups/<date>/` are the nets after a power cut). Write state only through it. `server/proc.js` - every program Forge starts (time limits, clean stop). `server/files.js` - static files, caching, video ranges, the `build` value in `/api/state`.
-- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Resume, Interview, Commits, Plan, Progress, Code Map, Settings, How to; `prep.js` (shared by the interview pages, with the 60-second speaking screen), `runnable.js` (code boxes that run); `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `focus.js` (Focus mode), `fuel.js` (stories).
+- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Notes, Resume, Interview, Commits, Plan, Progress, Code Map, Settings, How to; `prep.js` (shared by the interview pages, with the 60-second speaking screen), `runnable.js` (code boxes that run); `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `notes.js` (the small box beside selected text, the gold lines, an open note), `focus.js` (Focus mode), `fuel.js` (stories).
 - `media/` - graded background scenes (`tools/media/scenes.py`) and the tutorial video; personal, never committed.
-- `state/focus.json`, `state/notes.json` (the learner's lesson notes: read them to see how they understand a topic), `state/fuel.json`.
+- `state/focus.json`, `state/notes.json` (the learner's lesson notes: read them to see how they understand a topic), `state/pointers.json` (what they marked, see Notes below), `state/fuel.json`.
 - `curriculum/roadmap.json` - the 84-day plan (titles, tracks, missions, contracts). `curriculum/days/day-NN.json`
   - full day content (built from `curriculum/src/day_NN.py`). `curriculum/AUTHORING.md` - the content format and
   quality bar. `curriculum/checkpoints/day-NN/` - Forge's tests for days 1-14. `curriculum/overrides/` - your
@@ -86,7 +86,7 @@ Use curl from Bash with the header `x-forge: 1` (required for every POST):
 F=${FORGE_URL:-http://127.0.0.1:8770}; H='-H x-forge:1 -H content-type:application/json'
 curl -s $F/api/state                                   # where the learner is, schedule status
 curl -s $F/api/config                                  # full config
-curl -s $F/api/insights                                # focus per day, score by topic (weakest first), missed questions, review queue, their notes
+curl -s $F/api/insights                                # focus per day, score by topic (weakest first), missed questions, review queue, their notes, `marked` (passages they kept)
 curl -s -X POST $H $F/api/config -d '{"schedule":{"pace":0.5}}'          # pace (0.25-3)
 curl -s -X POST $H $F/api/schedule/pause -d '{"from":"2026-12-25","to":"2026-12-25","reason":"Christmas"}'
 curl -s -X POST $H $F/api/schedule/unpause -d '{"from":"2026-12-25"}'
@@ -131,11 +131,24 @@ curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"Gi
    topics, missed target and its cost), 3 action items for today. Keep it under ~250 words.
    The last line MUST be `SUMMARY: <one sentence, max 200 chars>` - it goes into the Telegram morning brief.
 3. If questions on a topic were missed, add a short `remedial_md` (2-4 targeted exercises) to today's override
-   file (merge with existing fields, don't drop them).
+   file (merge with existing fields, don't drop them). `marked` in /api/insights shows what they did not get at first: one exercise may use a
+   passage they do not know yet (`knows_it_now: false`).
 4. If the learner is 2+ days behind, propose (do not apply) a catch-up plan in the review.
 5. If they practised for interviews that day (`/api/resume/today`, `/api/resume/practice?mode=missed`), one line about the weakest answer. Never quote the notes in the review: its
    last line goes to Telegram.
 6. Reply in chat in 2-4 lines.
+
+## Notes (what they marked)
+`server/pointers.js` + `public/notes.js` + `/notes`: the learner selects a passage anywhere, presses Add to notes, and Forge has the explanation written
+(key sentence, how it works, example, why they saved it) without this chat. These are things they did not get at first or expect to forget.
+```bash
+curl -s $F/api/pointers                                 # all of them with their explanations; ?path=/learn&day=2 for one page
+curl -s -X POST $H $F/api/pointers -d '{"quote":"the exact passage","page":"/learn","day":2,"lesson":"py","mine":"their own words, if any"}'   # only when they ask you to keep something
+curl -s -X POST $H $F/api/pointers/<id>/explain -d '{"note":"what it should go into"}'   # write the explanation again
+curl -s -X POST $H $F/api/pointers/<id> -d '{"known":true}'   # also {"mine":"..."} and {"gone":true}; ONLY if the user asks
+```
+- "Quiz me on my notes": ask about the idea, one question at a time, starting with those they do not know yet. Do not read the explanation out first.
+- `status: waiting` means Claude's limit was used up. Forge tries again by itself; do not write these explanations yourself.
 
 ## The second look
 `server/secondlook.js` + `server/gap.js`: after a round that was not passed, a separate Claude call judges the typed answers again; `gap.js` names small slips without Claude.
