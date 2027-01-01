@@ -123,12 +123,12 @@ function missed(p) {
   return [...out.values()].slice(-4);
 }
 
-const queue = []; let busy = null; // one after the other: marking five things in a row must not start five programs
+const queue = []; let busy = null; let now = null; // one after the other: marking five things in a row must not start five programs
 /** Writes (or writes again) the explanation of a note. note: what the learner wants to know this time. */
 export function explainSoon(id, note = '') {
   const again = queue.find((x) => x.id === id);
   if (again) again.note ||= note; else queue.push({ id, note });
-  busy ||= (async () => { await null; while (queue.length) { const x = queue.shift(); await write(x.id, x.note).catch((e) => log('notes', `explanation failed: ${e.message}`)); } })().finally(() => { busy = null; });
+  busy ||= (async () => { await null; while (queue.length) { const x = queue.shift(); now = x.id; await write(x.id, x.note).catch((e) => log('notes', `explanation failed: ${e.message}`)); } })().finally(() => { busy = now = null; });
   return busy;
 }
 export function explain(id, { note = '' } = {}) {
@@ -172,7 +172,7 @@ async function write(id, note) {
 /** Explanations that are still missing: after a restart, and every few minutes for those that waited for Claude's limit. */
 export function catchUp() {
   if (usageGuard().limited) return 0;
-  const open = load().filter((p) => !p.gone && !queue.some((x) => x.id === p.id) && (p.status === 'writing' ? !busy : p.status === 'waiting' && p.tries < TRIES));
+  const open = load().filter((p) => !p.gone && p.id !== now && !queue.some((x) => x.id === p.id) && (p.status === 'writing' ? !busy : p.status === 'waiting' && p.tries < TRIES));
   for (const p of open) explainSoon(p.id);
   return open.length;
 }

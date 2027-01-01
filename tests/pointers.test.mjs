@@ -76,8 +76,10 @@ test('without Claude nothing is lost: the note waits, says why, and is explained
 
 test('a fault that stays is not asked about for ever; one left open by a restart is picked up', async () => {
   fail = 'broken'; const r = N.add(SET); await settled(r.id);
-  for (let i = 0; i < 8; i++) { N.catchUp(); await new Promise((ok) => setTimeout(ok, 60)); }
-  assert.equal(asked.length, 4); fail = null;
+  const tries = () => JSON.parse(fs.readFileSync(FILE, 'utf8'))[0].tries;
+  assert.equal(N.catchUp(), 1); await null; await null; assert.equal(N.catchUp(), 0, 'the one being written right now is not asked for a second time');
+  for (let i = 0; i < 8; i++) { for (let k = 0; k < 200 && tries() === i + 1 && i < 3; k++) await new Promise((ok) => setTimeout(ok, 20)); N.catchUp(); }
+  assert.equal(tries(), 4); assert.equal(asked.length, 4); fail = null;
   const all = JSON.parse(fs.readFileSync(FILE, 'utf8')); all[0].status = 'writing'; all[0].tries = 0; fs.writeFileSync(FILE, JSON.stringify(all)); // as a power cut leaves it
   assert.equal(N.catchUp(), 1); assert.equal((await settled(r.id)).status, 'ready');
 });
