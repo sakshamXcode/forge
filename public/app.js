@@ -180,7 +180,7 @@ function fitName() {
   const text = document.createRange(); text.selectNodeContents(bar);
   bar.style.visibility = text.getBoundingClientRect().right + 12 > stat.getBoundingClientRect().left ? 'hidden' : '';
 }
-/** The same header on every page: where you are, the title, one line, the controls at the bottom left, and the learner in front of their 84 days. */
+/** The same header on every page: where you are, the title, one line, the controls at the bottom left, and the learner in front of their days. */
 export function pageHead({ eyebrow = '', title, line = '', ctl = '', name = '' }) {
   const s = shellState; const cut = s?.photos?.[location.pathname.slice(1).replace('admin', 'settings')]?.cut;
   const bar = document.querySelector('.crumbs'); if (bar) { bar.textContent = name || title; fitName(); }

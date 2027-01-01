@@ -131,3 +131,12 @@ test('a lesson pack cut off by a power failure counts as missing, so it is writt
   assert.ok(getDay(3).lessons.length, 'meanwhile the roadmap outline is shown');
   assert.equal(fs.readFileSync(path.join(prog, 'days', 'day-03.json'), 'utf8').length, 25, 'reading never touches a file its author may still be writing');
 });
+
+test('a save is read back at once, also when the one before had the same size and the same time stamp', () => {
+  const f = path.join(dir('quick'), 'quick.json');
+  const at = new Date();
+  for (let i = 0; i < 40; i++) {
+    X.writeJSON(f, { hours: i % 10 }); fs.utimesSync(f, at, at); // the clock did not move between two saves
+    assert.equal(X.readJSON(f, {}).hours, i % 10, `save ${i}`);
+  }
+});

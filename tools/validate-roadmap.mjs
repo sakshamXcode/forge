@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { curriculumDir } from '../server/config.js';
+import { MIN_DAYS, MAX_DAYS } from '../server/length.js';
 
 export function validateRoadmap(rm) {
   const errors = [];
@@ -11,7 +12,7 @@ export function validateRoadmap(rm) {
   const p = rm?.program;
   if (!p) { E('missing "program"'); return errors; }
   for (const k of ['name', 'product', 'tagline', 'daily_shape', 'product_pitch']) if (!str(p[k])) E(`program.${k} missing`);
-  if (!Number.isInteger(p.days) || p.days < 7 || p.days > 120) E('program.days must be an integer 7..120');
+  if (!Number.isInteger(p.days) || p.days < MIN_DAYS || p.days > MAX_DAYS) E(`program.days must be an integer ${MIN_DAYS}..${MAX_DAYS}`);
   if (!Array.isArray(p.problems) || p.problems.length < 2) E('program.problems needs at least 2 entries');
   if (p.track_labels && !['python', 'react', 'stack'].every((k) => str(p.track_labels[k]))) E('program.track_labels needs python, react and stack labels');
   if (!Array.isArray(rm.phases) || rm.phases.length < 2) E('phases needs at least 2 entries');

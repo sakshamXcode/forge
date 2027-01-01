@@ -39,7 +39,7 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
 const skipped = [];
 const personalDays = new Set();
 for (const f of files) {
-  const m = f.match(/^curriculum\/(?:days\/day-|src\/day_)(\d\d)\.(json|py)$/);
+  const m = f.match(/^curriculum\/(?:days\/day-|src\/day_)(\d{2,3})\.(json|py)$/);
   if (!m) continue;
   const s = fs.readFileSync(path.join(ROOT, f), 'utf8');
   if (PERSONAL_DAY.test(s) || FACTS?.test(neutral(s))) personalDays.add(m[1]);
@@ -54,7 +54,7 @@ for (const f of files) {
   if (f.startsWith('curriculum/days/_rejected/')) continue;
   if (f.startsWith('curriculum/overrides/')) { skipped.push(f); continue; } // the learner's own follow-ups: what they got wrong
   if (!WITH_REF && f.startsWith('curriculum/reference/')) { skipped.push(f); continue; }
-  const day = f.match(/^curriculum\/(?:days\/day-|src\/day_)(\d\d)\./);
+  const day = f.match(/^curriculum\/(?:days\/day-|src\/day_)(\d{2,3})\./);
   if (day && personalDays.has(day[1])) { skipped.push(f); continue; }
   const src = path.join(ROOT, f);
   if (!fs.existsSync(src)) continue;

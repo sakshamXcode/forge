@@ -21,6 +21,10 @@
   .drop { border: 2px dashed var(--line-2); border-radius: 14px; padding: 26px; text-align: center; cursor: pointer; }
   .drop.over { border-color: var(--fire); }
   .prog li { margin: 8px 0; }
+  .days-n { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 6px 0 2px; }
+  .days-n b { font-size: 3.4rem; line-height: 1; color: var(--fire); font-variant-numeric: tabular-nums; }
+  .parts { list-style: none; padding: 0; margin: 14px 0; }
+  .parts li { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 9px 0; border-top: 1px solid var(--line); }
 </style>
 <script src="/theme.js"></script>
 </head>
@@ -30,14 +34,15 @@
 <script type="module">
 import { api, esc, toast, setMd, qs } from '/app.js';
 
-const STEPS = ['Welcome', 'AI engine', 'About you', 'Resume', 'Goals', 'Product', 'Workspace', 'Build'];
+const STEPS = ['Welcome', 'AI engine', 'About you', 'Resume', 'Goals', 'Product', 'Days', 'Workspace', 'Build'];
 let v = await api.get('/api/setup');
-let step = v.run.status === 'running' || v.run.status === 'failed' ? 7 : 0;
+let step = v.run.status === 'running' || v.run.status === 'failed' ? 8 : 0;
 if (v.complete && !qs('new')) location.href = '/';
 const app = document.getElementById('app');
 const D = () => v.data;
 const save = async (patch) => { v = await api.post('/api/setup/data', patch); };
 const go = (n) => { step = n; render(); window.scrollTo(0, 0); };
+let asked = false; // the estimate starts by itself once each time the product step is left
 const busy = (btn, on, label) => { btn.disabled = on; if (label) btn.textContent = label; };
 
 function shell(title, body, { next, back = true, nextLabel = 'Continue →' } = {}) {
@@ -147,11 +152,11 @@ const views = [
     const goals = ['Startup full-stack engineer', 'Backend engineer', 'Frontend engineer', 'AI / LLM engineer', 'ML engineer', 'DevOps / platform', 'Mobile developer', 'Data engineer'];
     shell('What are you aiming for?', `<div class="chipsel">${goals.map((g) => `<label><input type="checkbox" value="${esc(g)}" ${(d.goals || []).includes(g) ? 'checked' : ''}>${esc(g)}</label>`).join('')}</div>
       <label class="field" style="margin-top:12px">Anything specific? (companies, technologies, weak spots, deadlines)<textarea id="notes" rows="3">${esc(d.goalNotes || '')}</textarea></label>
-      <label class="field">Programme length<select id="len">${[[30, '30 days - sprint'], [60, '60 days'], [84, '84 days (12 weeks) - recommended']].map(([n, l]) => `<option value="${n}" ${Number(d.length || 84) === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,
+      <p class="small faint">How many days it takes is worked out later, from what you want to build.</p>`,
     { next: async () => {
       const sel = [...app.querySelectorAll('.chipsel input:checked')].map((x) => x.value);
       if (!sel.length) throw new Error('Pick at least one goal');
-      await save({ goals: sel, goalNotes: app.querySelector('#notes').value.trim(), length: Number(app.querySelector('#len').value) });
+      await save({ goals: sel, goalNotes: app.querySelector('#notes').value.trim() });
       go(5);
     } });
   },
@@ -163,7 +168,7 @@ const views = [
     shell('What will you build?', `<p class="muted small">One real product, built a little every day - it becomes your portfolio piece. Let Forge recommend three, write your own, or use the sample programme.</p>
       <div class="row"><button class="btn teal" id="rec">${v.recs.length ? 'Recommend again' : '<i class="ic ic-sparkle"></i> Recommend 3 products for me'}</button><span id="rs" class="small"></span></div>
       <div class="stack" id="recs" style="margin-top:12px">${v.recs.map((r, i) => `<div class="opt-card ${chosen?.mode === 'recommended' && chosen.idea?.name === r.name ? 'sel' : ''}" data-i="${i}">
-        <div class="row between"><b>${esc(r.name)}</b><span class="pill">${esc(r.difficulty)}</span></div><div>${esc(r.one_liner)}</div>
+        <div class="row between"><b>${esc(r.name)}</b><span class="row"><span class="pill">${esc(r.difficulty)}</span>${r.rough_weeks ? `<span class="pill">roughly ${r.rough_weeks} weeks</span>` : ''}</span></div><div>${esc(r.one_liner)}</div>
         <div class="small muted" style="margin-top:6px"><b>Problem:</b> ${esc(r.problem)}<br><b>Users:</b> ${esc(r.users)} · <b>Why now:</b> ${esc(r.why_now)}</div>
         <div class="small" style="margin-top:6px"><b>Features:</b> ${r.core_features.map(esc).join(' · ')}</div>
         <div class="small faint" style="margin-top:6px">${r.stack_mapping.map((m) => `<b>${esc(m.skill)}</b> → ${esc(m.used_for)}`).join(' · ')}</div>
@@ -173,7 +178,7 @@ const views = [
         <textarea id="cdesc" rows="4" placeholder="What problem does it solve, for whom, and roughly how?">${esc(chosen?.mode === 'custom' ? chosen.idea.problem : '')}</textarea>
         <button class="btn sm" id="custom">Use my idea</button></details>
       <div class="opt-card ${chosen?.mode === 'sample' ? 'sel' : ''}" id="sample" style="margin-top:12px"><b>Sample programme: StackScout (84 days)</b><div class="small muted">An AI job matcher on Python/FastAPI, React/TypeScript, Postgres, Redis, Celery, MongoDB, LLMs, evals, MCP and Next.js - with ready-made lessons and tests for the first weeks.</div></div>`,
-    { next: async () => { if (!D().product) throw new Error('Choose a product'); go(6); } });
+    { next: async () => { if (!D().product) throw new Error('Choose a product'); asked = false; go(6); } });
     app.querySelector('#rec').onclick = async (ev) => {
       busy(ev.target, true); app.querySelector('#rs').innerHTML = '<span class="typing"></span> thinking about products that fit you… (1-3 minutes)';
       try { v = await api.post('/api/setup/recommend'); render(); } catch (x) { toast(x.message, 'err'); app.querySelector('#rs').textContent = ''; ev.target.disabled = false; }
@@ -187,7 +192,37 @@ const views = [
     app.querySelector('#sample').onclick = async () => { await save({ product: { mode: 'sample', idea: { name: 'StackScout', problem: 'AI job matching with evidence for every claim' } } }); render(); };
   },
 
-  // 6 workspace
+  // 6 days: the AI says how many this product needs, the learner has the last word
+  () => {
+    const d = D(); const p = v.planCurrent ? d.plan : null; const sample = d.product?.mode === 'sample';
+    const own = p && d.lengthBy === 'own' ? d.length : '';
+    shell('How many days will it take?', `<p class="muted small">As many as your product needs, at ${d.hoursPerDay || 2} hours a day. There is no fixed length: the AI cuts <b>${esc(d.product?.idea?.name)}</b> into parts and says how long each one takes you.</p>
+      <div id="est">${p ? `<div class="days-n"><b>${p.days}</b><span>days: ${p.learn} to learn and build, ${p.days - p.learn} to review</span></div><p class="small muted">You would finish around ${finish(own || p.days)}.</p>
+        <p>${esc(p.why)}</p>${p.capped ? '<p class="small">This product needs more than a year. Forge plans the first year, so the most important parts come first.</p>' : ''}
+        <ul class="parts">${p.parts.map((x) => `<li><b>${esc(x.title)}</b><span>${x.days} day${x.days === 1 ? '' : 's'}</span><span class="small muted" style="grid-column:1/-1">${esc(x.builds)}</span></li>`).join('')}</ul>
+        ${p.later ? `<p class="small"><b>Better left for later:</b> ${esc(p.later)}</p>` : ''}` : ''}</div>
+      <p id="es" class="small"></p>
+      ${sample ? '' : `<label class="field">Anything the AI should know? (optional)<textarea id="say" rows="2" placeholder="For example: I have to be ready by 15 March. Or: I already know React well.">${esc(p?.note || '')}</textarea></label>
+      <div class="row" style="margin-top:8px"><button class="btn teal" id="again" type="button">${p ? 'Work it out again' : 'Work it out'}</button></div>
+      <label class="field" style="margin-top:14px">Or choose your own number of days (${v.days.min} to ${v.days.max})<input id="own" type="number" min="${v.days.min}" max="${v.days.max}" step="1" value="${own}" placeholder="${p ? p.days : ''}" style="max-width:160px"></label>
+      <p class="small faint">Fewer days give you a smaller product that still works completely. More days give you more practice.</p>`}`,
+    { next: async () => {
+      const typed = app.querySelector('#own')?.value.trim();
+      if (!typed && !v.planCurrent) throw new Error('Let the AI work it out, or type your own number of days');
+      const n = typed ? Number(typed) : v.data.plan.days;
+      if (!Number.isInteger(n) || n < v.days.min || n > v.days.max) throw new Error(`Choose a whole number from ${v.days.min} to ${v.days.max}`);
+      await save({ length: n, lengthBy: sample ? 'sample' : typed ? 'own' : 'ai' }); go(7);
+    } });
+    const work = async () => {
+      const b = app.querySelector('#again'); const es = app.querySelector('#es'); const note = app.querySelector('#say')?.value.trim();
+      if (b) b.disabled = true; es.innerHTML = '<span class="typing"></span> Cutting your product into parts and counting the days… (about a minute)';
+      try { v = await api.post('/api/setup/length', { note }); if (step === 6) render(); } catch (x) { if (step === 6) { es.innerHTML = `<span style="color:var(--red)">${esc(x.message)}</span>`; if (b) b.disabled = false; } }
+    };
+    app.querySelector('#again')?.addEventListener('click', work);
+    if (!p && !asked) { asked = true; work(); } // without a click the first time; after an error the button is there
+  },
+
+  // 7 workspace
   () => {
     const d = D();
     const slug = String(d.product?.idea?.name || 'project').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -208,19 +243,19 @@ const views = [
       await save({ repoPath, repoName: app.querySelector('#rname').value.trim().replace(/[^\w.-]/g, '-'),
         autostart: app.querySelector('#auto').checked,
         github: { method, visibility: app.querySelector('input[name=vis]:checked').value, token: method === 'token' ? app.querySelector('#tok').value.trim() : undefined } });
-      go(7);
+      go(8);
     } });
     app.querySelectorAll('input[name=gm]').forEach((r) => r.onchange = () => app.querySelector('#tok').classList.toggle('hidden', r.value !== 'token' || !r.checked));
   },
 
-  // 7 build
+  // 8 build
   () => {
     const d = D();
     const run = v.run;
     const icons = { todo: '·', running: '◌', done: '✓', failed: '✗', skipped: '–' };
     shell(run.status === 'done' ? 'Your programme is ready' : 'Review & build', `
       ${run.status === 'idle' ? `<ul class="small"><li><b>${esc(d.name)}</b> · ${esc(d.experience || '')} · ${d.hoursPerDay} h/day from ${esc(d.startDate)}</li>
-        <li>Goals: ${esc((d.goals || []).join(', '))} · ${d.length} days</li><li>Product: <b>${esc(d.product?.idea?.name)}</b> (${esc(d.product?.mode)})</li>
+        <li>Goals: ${esc((d.goals || []).join(', '))} · ${d.length} days, about until ${finish(d.length)}</li><li>Product: <b>${esc(d.product?.idea?.name)}</b> (${esc(d.product?.mode)})</li>
         <li>Project: ${esc(d.repoPath)} · GitHub: ${esc(d.github?.method)} (${esc(d.github?.visibility || '')})</li><li>AI: ${esc(v.engine.provider)}</li></ul>
         <p class="small muted">Building takes 10-25 minutes. You can leave this page open - it shows each step.</p>` : ''}
       <ul class="prog" style="list-style:none;padding:0">${run.steps.map((s) => `<li><span class="ico ${s.status === 'done' ? 'pass' : s.status === 'failed' ? 'fail' : s.status === 'running' ? 'run' : 'todo'}" style="display:inline-grid">${icons[s.status]}</span> ${esc(s.label)} ${s.detail ? `<div class="small faint" style="margin-left:34px">${esc(s.detail)}</div>` : ''}</li>`).join('')}</ul>
@@ -234,6 +269,13 @@ function analysisHtml(a) {
   return `<div class="card tight" style="margin-top:12px"><b>${esc(a.current_role)}</b> · ${a.years_experience} yrs · ${esc(a.level)}<div class="small muted" style="margin:6px 0">${esc(a.summary)}</div>
     <div class="small"><b>Skills:</b> ${a.skills.map(esc).join(', ')}</div><div class="small"><b>Strengths:</b> ${a.strengths.map(esc).join('; ')}</div>
     <div class="small" style="color:var(--fire)"><b>Gaps for your goal:</b> ${a.gaps.map(esc).join('; ')}</div></div>`;
+}
+
+/** The day a programme of n days ends, when every day but the rest days is a study day. */
+function finish(n) {
+  const rest = D().restWeekdays || []; const day = new Date(`${D().startDate || new Date().toISOString().slice(0, 10)}T12:00`);
+  if (rest.length < 7) for (let left = n; ; day.setDate(day.getDate() + 1)) if (!rest.includes(day.getDay()) && --left < 1) break;
+  return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 let timer = null;

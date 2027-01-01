@@ -24,20 +24,21 @@ if (di !== -1 && args[di + 1]) {
 
 const roadmap = JSON.parse(fs.readFileSync(path.join(CUR, 'roadmap.json'), 'utf8'));
 const byDay = new Map(roadmap.days.map((d) => [d.day, d]));
-const files = fs.readdirSync(path.join(CUR, 'days')).filter((f) => /^day-\d{2}\.json$/.test(f)).sort();
+const dayOf = (f) => Number(f.match(/\d+/)[0]);
+const files = fs.readdirSync(path.join(CUR, 'days')).filter((f) => /^day-\d{2,3}\.json$/.test(f)).sort((a, b) => dayOf(a) - dayOf(b));
 
 let errCount = 0;
 let warnCount = 0;
 const seenIds = new Map();
 const missing = [];
 
-for (let n = 1; n <= 84; n++) {
+for (let n = 1; n <= roadmap.days.length; n++) {
   if (range && (n < range[0] || n > range[1])) continue;
   if (!files.includes(`day-${String(n).padStart(2, '0')}.json`)) missing.push(n);
 }
 
 for (const f of files) {
-  const n = Number(f.slice(4, 6));
+  const n = dayOf(f);
   if (range && (n < range[0] || n > range[1])) continue;
   const fp = path.join(CUR, 'days', f);
   let d;
@@ -98,7 +99,7 @@ for (const f of files) {
   warnCount += warnings.length;
 }
 
-console.log(`\nChecked ${files.filter((f) => !range || (Number(f.slice(4, 6)) >= range[0] && Number(f.slice(4, 6)) <= range[1])).length} day file(s): ${errCount} error(s), ${warnCount} warning(s).`);
+console.log(`\nChecked ${files.filter((f) => !range || (dayOf(f) >= range[0] && dayOf(f) <= range[1])).length} day file(s): ${errCount} error(s), ${warnCount} warning(s).`);
 if (missing.length) console.log(`Missing day files: ${compress(missing)}`);
 process.exit(errCount ? 1 : 0);
 

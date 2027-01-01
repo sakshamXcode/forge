@@ -89,8 +89,9 @@ async function pool(items, n, fn) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const files = fs.readdirSync(DAYS).filter((f) => /^day-\d{2}\.json$/.test(f)).sort()
-    .filter((f) => { const n = Number(f.slice(4, 6)); return !range || (n >= range[0] && n <= range[1]); });
+  const dayOf = (f) => Number(f.match(/\d+/)[0]);
+  const files = fs.readdirSync(DAYS).filter((f) => /^day-\d{2,3}\.json$/.test(f)).sort((a, b) => dayOf(a) - dayOf(b))
+    .filter((f) => { const n = dayOf(f); return !range || (n >= range[0] && n <= range[1]); });
   let dead = 0;
   let soft = 0;
   let fixed = 0;

@@ -427,6 +427,7 @@ route('POST', '/api/setup/engine', async (_, b) => SETUP.setEngine(b || {}));
 route('POST', '/api/setup/resume', async (_, b) => SETUP.uploadResume(b || {}));
 route('POST', '/api/setup/analyse', async () => SETUP.analyseResume());
 route('POST', '/api/setup/recommend', async () => SETUP.recommend());
+route('POST', '/api/setup/length', async (_, b) => SETUP.estimateLength(b || {}));
 route('POST', '/api/setup/generate', () => SETUP.startGenerate());
 route('POST', '/api/setup/restart', () => SETUP.restart());
 route('GET', '/api/ai', () => AI.info());

@@ -208,6 +208,9 @@ System (start with your computer, restart, logs). You can also just tell the Men
 ## Starting a new programme
 - The setup wizard (shown the first time) asks for your name, schedule, resume and goals, recommends a product
   to build that uses your whole stack, then writes the programme and creates the project repository.
+- The programme has as many days as your product needs. The AI cuts the product into parts and says how long each part
+  takes you. Tell it more ("I have to be ready by 15 March") and let it work it out again, or type your own number:
+  7 to 365 days. Forge adds the review days itself: every 7th day, and the last one.
 - To start over with a different programme, open http://127.0.0.1:8770/setup.
 
 ## Troubleshooting

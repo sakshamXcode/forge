@@ -106,6 +106,7 @@ export function writeJSON(file, data) {
   const text = `${JSON.stringify(data, null, 2)}\n`; // first: an error here must not touch the disk
   keepPrevious(file);
   writeFileAtomic(file, text);
+  seen.delete(file); // Windows stamps files in steps of 15 ms: two quick saves of the same size would look like one, and the older one would be read
   try { const st = fs.statSync(file); known.set(file, `${st.mtimeMs}:${st.size}`); } catch { known.delete(file); }
 }
 

@@ -70,7 +70,7 @@ or change a feature, update `docs/HOWTO.md` (and the tour/video script if the UI
 - `public/` - the pages: Today, Fuel, Learn, Build, Assess, Notes, Resume, Interview, Commits, Plan, Progress, Code Map, Settings, How to; `prep.js` (shared by the interview pages, with the 60-second speaking screen), `runnable.js` (code boxes that run); `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `notes.js` (the small box beside selected text, the gold lines, an open note), `focus.js` (Focus mode), `fuel.js` (stories).
 - `media/` - graded background scenes (`tools/media/scenes.py`) and the tutorial video; personal, never committed.
 - `state/focus.json`, `state/notes.json` (the learner's lesson notes: read them to see how they understand a topic), `state/pointers.json` (what they marked, see Notes below), `state/fuel.json`.
-- `curriculum/roadmap.json` - the 84-day plan (titles, tracks, missions, contracts). `curriculum/days/day-NN.json`
+- `curriculum/roadmap.json` - the 84-day plan (titles, tracks, missions, contracts). The length of a new programme is not fixed: `server/length.js` lets the AI estimate it per part (7 to 365 days). `curriculum/days/day-NN.json`
   - full day content (built from `curriculum/src/day_NN.py`). `curriculum/AUTHORING.md` - the content format and
   quality bar. `curriculum/checkpoints/day-NN/` - Forge's tests for days 1-14. `curriculum/overrides/` - your
   per-day additions. `curriculum/reference/` - reference solution (never show it to the user unasked).

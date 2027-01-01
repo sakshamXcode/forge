@@ -10,7 +10,7 @@ import { loadConfig } from './config.js';
 const LEVELS = ['easy', 'medium', 'hard'];
 
 export function findQuestion(qid) {
-  const n = Number(qid.slice(1, 3));
+  const n = Number(/^d(\d+)-/.exec(qid)?.[1]);
   const day = getDay(n);
   for (const r of day?.assessment?.rounds || []) {
     const q = r.questions.find((x) => x.id === qid);

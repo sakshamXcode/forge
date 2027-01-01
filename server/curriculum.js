@@ -20,7 +20,7 @@ function cachedJSON(file) {
   return data;
 }
 
-/** Length of the active programme (84 for the bundled sample). */
+/** Length of the active programme: whatever its roadmap says (84 is the bundled sample, when there is no roadmap to read). */
 export const totalDays = () => roadmap()?.days?.length || 84;
 const dayFile = (n) => path.join(curriculumDir(), 'days', `day-${String(n).padStart(2, '0')}.json`);
 const overrideFile = (n) => path.join(curriculumDir(), 'overrides', `day-${String(n).padStart(2, '0')}.json`);

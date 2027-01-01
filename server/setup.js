@@ -14,6 +14,7 @@ import { validateRoadmap } from '../tools/validate-roadmap.mjs';
 import { log } from './log.js';
 import * as P from './progress.js';
 import * as AUTO from './autostart.js';
+import { LENGTH_SCHEMA, MIN_DAYS, MAX_DAYS, lengthKey, lengthPrompt, lengthRules, readDays, toPlan } from './length.js';
 
 const FILE = statePath('setup.json');
 export const load = () => readJSON(FILE, { complete: false, data: {}, recs: [], run: { status: 'idle', steps: [] } });
@@ -49,7 +50,7 @@ export function view() {
   const s = load();
   const d = { ...s.data };
   if (d.resume) d.resume = { fileName: d.resume.fileName, chars: d.resume.text?.length || null, mediaType: d.resume.mediaType };
-  return { complete: s.complete, data: d, recs: s.recs || [], run: s.run || { status: 'idle', steps: [] }, engine: ai.info(), home: os.homedir(), gitUser: gitUserName() };
+  return { planCurrent: !!d.plan && d.plan.for === lengthKey(d), days: { min: MIN_DAYS, max: MAX_DAYS }, complete: s.complete, data: d, recs: s.recs || [], run: s.run || { status: 'idle', steps: [] }, engine: ai.info(), home: os.homedir(), gitUser: gitUserName() };
 }
 
 /** A pasted GitHub token goes to state/secrets.json only: set-up data is sent to the page and copied into the daily backups. */
@@ -62,6 +63,7 @@ function hideToken(data) {
 
 export function saveData(patch) {
   patch = hideToken(patch);
+  if (patch.length !== undefined && !readDays(patch.length)) throw Object.assign(new Error(`The number of days must be a whole number from ${MIN_DAYS} to ${MAX_DAYS}`), { status: 400 });
   const s = load();
   s.data = { ...s.data, ...patch };
   save(s);
@@ -150,12 +152,12 @@ const RECS_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['ideas'],
   properties: { ideas: { type: 'array', items: {
     type: 'object', additionalProperties: false,
-    required: ['name', 'one_liner', 'problem', 'users', 'why_now', 'core_features', 'stack_mapping', 'hiring_signal', 'difficulty'],
+    required: ['name', 'one_liner', 'problem', 'users', 'why_now', 'core_features', 'stack_mapping', 'hiring_signal', 'difficulty', 'rough_weeks'],
     properties: {
       name: { type: 'string' }, one_liner: { type: 'string' }, problem: { type: 'string' }, users: { type: 'string' }, why_now: { type: 'string' },
       core_features: { type: 'array', items: { type: 'string' } },
       stack_mapping: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['skill', 'used_for'], properties: { skill: { type: 'string' }, used_for: { type: 'string' } } } },
-      hiring_signal: { type: 'string' }, difficulty: { type: 'string', enum: ['ambitious', 'stretch', 'very ambitious'] },
+      hiring_signal: { type: 'string' }, difficulty: { type: 'string', enum: ['ambitious', 'stretch', 'very ambitious'] }, rough_weeks: { type: 'integer' },
     },
   } } },
 };
@@ -168,8 +170,8 @@ export async function recommend() {
     prompt: [
       `Developer: ${d.name || 'unknown'}, ${d.role || ''}, ${d.experience || ''}.`,
       d.analysis ? `Resume analysis: ${JSON.stringify(d.analysis)}` : '',
-      `Goals: ${(d.goals || []).join(', ')}. Notes: ${d.goalNotes || '-'}. Programme length: ${d.length || 84} days at ~${d.hoursPerDay || 2} h/day.`,
-      'Recommend exactly 3 distinct products that (1) solve a real, current problem people would pay for or use, (2) use EVERY skill on the resume plus the skills their goal requires (map each skill to a concrete feature), (3) are buildable incrementally by one person in the programme length, and (4) would impress a startup hiring manager. Avoid generic todo/chat clones. Prefer problems with public data sources or APIs that are allowed to use.',
+      `Goals: ${(d.goals || []).join(', ')}. Notes: ${d.goalNotes || '-'}. Time: about ${d.hoursPerDay || 2} hours a day, for as many weeks as the product needs.`,
+      'Recommend exactly 3 distinct products that (1) solve a real, current problem people would pay for or use, (2) use EVERY skill on the resume plus the skills their goal requires (map each skill to a concrete feature), (3) can be built by one person, a small working piece every day, and (4) would impress a startup hiring manager. Let the three differ in size. rough_weeks: an honest guess of how many weeks each takes this learner, never rounded to a usual course length. Avoid generic todo/chat clones. Prefer problems with public data sources or APIs that are allowed to use.',
     ].filter(Boolean).join('\n'),
     schema: RECS_SCHEMA,
   });
@@ -177,6 +179,21 @@ export async function recommend() {
   st.recs = data.ideas.slice(0, 3);
   save(st);
   return view();
+}
+
+// ---------------- how many days ----------------
+/** The AI works out how long this product takes this learner; `note` is what the learner wants it to know. The sample has its days already. */
+export async function estimateLength({ note } = {}) {
+  const d = load().data;
+  if (!d.product) throw Object.assign(new Error('Choose a product first'), { status: 400 });
+  if (d.product.mode === 'sample') {
+    const days = JSON.parse(fs.readFileSync(path.join(CURRICULUM, 'roadmap.json'), 'utf8')).days.length;
+    return saveData({ plan: { days, learn: days - Math.floor(days / 7), parts: [], why: 'This programme is already written, day by day.', later: '', note: '', for: lengthKey(d) }, length: days, lengthBy: 'sample' });
+  }
+  const own = String(note || '').trim().slice(0, 1000);
+  const { data } = await ai.generateJSON({ system: 'You plan how long it takes one person to learn and build a software product. You are honest about time: neither kind nor strict.', prompt: lengthPrompt(d, own), schema: LENGTH_SCHEMA, effort: 'medium' });
+  const plan = toPlan(data, d, own);
+  return saveData({ plan, length: plan.days, lengthBy: 'ai' });
 }
 
 // ---------------- generation pipeline ----------------
@@ -246,13 +263,14 @@ async function pipeline() {
   step(s, 'roadmap', 'running');
   if (d.product.mode !== 'sample') {
     const dir = path.join(ROOT, programDir);
+    if (!(d.lengthBy === 'own' && d.length) && !view().planCurrent) { await estimateLength({ note: d.plan?.note }); Object.assign(d, load().data); } // nobody looked at the number of days, or the product changed since
     for (const sub of ['days', 'src', 'checkpoints', 'overrides']) fs.mkdirSync(path.join(dir, sub), { recursive: true });
     fs.copyFileSync(path.join(CURRICULUM, 'src', '_build.py'), path.join(dir, 'src', '_build.py'));
-    await ai.runTask({ prompt: roadmapPrompt(d, programDir), timeoutMinutes: 40 });
-    let errors = roadmapErrors(dir);
+    await ai.runTask({ prompt: roadmapPrompt(d, programDir), timeoutMinutes: Math.max(40, Math.ceil(d.length / 2)) }); // a longer plan takes longer to write
+    let errors = roadmapErrors(dir, d.length);
     if (errors.length) {
       await ai.runTask({ prompt: `The roadmap at ${programDir}/roadmap.json has validation errors. Fix them all (keep everything else), then run: node tools/validate-roadmap.mjs ${programDir}\nErrors:\n${errors.slice(0, 40).join('\n')}`, timeoutMinutes: 20 });
-      errors = roadmapErrors(dir);
+      errors = roadmapErrors(dir, d.length);
       if (errors.length) throw new Error(`the generated roadmap is still invalid: ${errors.slice(0, 3).join('; ')}`);
     }
   }
@@ -320,8 +338,9 @@ async function pipeline() {
   log('setup', `programme ready: ${rm.program.name} in ${programDir}`);
 }
 
-function roadmapErrors(dir) {
-  try { return validateRoadmap(JSON.parse(fs.readFileSync(path.join(dir, 'roadmap.json'), 'utf8'))); } catch (e) { return [`roadmap.json missing or not JSON: ${e.message}`]; }
+/** days: how many were ordered. A plan that stops early is not finished. */
+function roadmapErrors(dir, days) {
+  try { const rm = JSON.parse(fs.readFileSync(path.join(dir, 'roadmap.json'), 'utf8')); return [...(rm.days?.length === days ? [] : [`the roadmap has ${rm.days?.length || 0} days, but ${days} were ordered`]), ...validateRoadmap(rm)]; } catch (e) { return [`roadmap.json missing or not JSON: ${e.message}`]; }
 }
 
 function archiveProgress(prevDir) {
@@ -355,20 +374,21 @@ function profileMarkdown(d) {
   ].join('\n');
 }
 
-function roadmapPrompt(d, programDir) {
+export function roadmapPrompt(d, programDir) {
   const idea = d.product.idea;
   return [
-    `Design a ${d.length || 84}-day learning programme and write it to ${programDir}/roadmap.json.`,
-    'Read state/profile.md (the learner) and curriculum/roadmap.json (the bundled sample programme - copy its exact JSON format, depth and daily rhythm).',
+    `Design a ${d.length}-day learning programme and write it to ${programDir}/roadmap.json.`,
+    lengthRules(d),
+    'Read state/profile.md (the learner) and curriculum/roadmap.json (the bundled sample programme - copy its exact JSON format, depth and daily rhythm, but not its length).',
     `The learner will build this product day by day: ${JSON.stringify(idea)}`,
     `Goals: ${(d.goals || []).join(', ')}. ${d.goalNotes || ''} About ${d.hoursPerDay || 2} hours a day.`,
-    'Rules: program.days = the number of days; every 7th day is kind "review" (recap, DSA/interview practice, resume defence, a tagged release); other days are "learn".',
+    `Rules: program.days = ${d.length}; every 7th day and the last day are kind "review" (recap, DSA/interview practice, resume defence, a tagged release); other days are "learn". ${d.length > 60 ? 'Write the file in several goes of about 30 days, so nothing gets cut off.' : ''}`.trim(),
     'Each day has exactly three tracks with keys python, react, stack (keep these keys) - use program.track_labels to name what the three slots mean for this learner (e.g. {"python":"Backend (Java)","react":"Frontend (Angular)","stack":"Stack"}).',
-    'Order topics from fundamentals to advanced, and make each day\'s mission a concrete, testable increment of the product with an exact "contract" (files, function signatures, endpoints, behaviour) on learn days. Cover every skill on the resume and the skills the goal needs; include interview preparation in the last weeks.',
+    'Order topics from fundamentals to advanced, and make each day\'s mission a concrete, testable increment of the product with an exact "contract" (files, function signatures, endpoints, behaviour) on learn days. Cover every skill on the resume and the skills the goal needs; include interview preparation near the end.',
     'Fill program: name, product, tagline, days, weeks, daily_shape, product_pitch, problems (2-4), resume_stack_map, track_labels; phases (title, weeks, goal); repo_layout; days[].',
     `When done run: node tools/validate-roadmap.mjs ${programDir}  and fix every ERROR until it prints 0 errors. Write nothing else.`,
     'Finish with one line: DONE roadmap or FAILED roadmap: <reason>.',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 function readme(rm) {
@@ -378,7 +398,7 @@ function readme(rm) {
 
 function productDoc(rm, d) {
   const idea = d.product.idea || {};
-  return `# ${rm.program.product} - product brief\n\n## Problem\n${idea.problem || rm.program.problems.join('\n')}\n\n## Users\n${idea.users || '-'}\n\n## Why now\n${idea.why_now || '-'}\n\n## Core features\n${(idea.core_features || []).map((f) => `- ${f}`).join('\n') || '-'}\n`;
+  return `# ${rm.program.product} - product brief\n\n## Problem\n${idea.problem || rm.program.problems.join('\n')}\n\n## Users\n${idea.users || '-'}\n\n## Why now\n${idea.why_now || '-'}\n\n## Core features\n${(idea.core_features || []).map((f) => `- ${f}`).join('\n') || '-'}\n${rm.program.later ? `\n## Left for later\n${rm.program.later}\n` : ''}`;
 }
 
 const GITIGNORE = `__pycache__/\n*.py[cod]\n.venv/\nvenv/\n*.egg-info/\n.pytest_cache/\n.coverage\nhtmlcov/\nnode_modules/\ndist/\nbuild/\n.next/\ncoverage/\n*.tsbuildinfo\n.env\n.env.*\n!.env.example\nfrontend/src/__forge__/\nscratch/\n.DS_Store\nThumbs.db\n.idea/\n`;

@@ -1,4 +1,4 @@
-// Around the world in 84 days: one city per study day, eastward from India and home again. Used by the pages and by the server.
+// Around the world, one city per study day, eastward from India and home again: 84 stops, and a longer programme goes round more than once. Used by the pages and by the server.
 const C = `Mumbai,19.08,72.88|Pune,18.52,73.86|Hyderabad,17.39,78.49|Bengaluru,12.97,77.59|Chennai,13.08,80.27|Varanasi,25.32,82.97|Kolkata,22.57,88.36
 Kathmandu,27.72,85.32|Thimphu,27.47,89.64|Dhaka,23.81,90.41|Yangon,16.87,96.20|Bangkok,13.76,100.50|Siem Reap,13.36,103.86|Ho Chi Minh City,10.82,106.63
 Hanoi,21.03,105.85|Kuala Lumpur,3.14,101.69|Singapore,1.35,103.82|Jakarta,-6.21,106.85|Bali,-8.65,115.22|Darwin,-12.46,130.84|Cairns,-16.92,145.77
@@ -13,10 +13,11 @@ Dublin,53.35,-6.26|London,51.51,-0.13|Paris,48.86,2.35|Amsterdam,52.37,4.90|Cope
 Prague,50.08,14.44|Rome,41.90,12.50|Athens,37.98,23.73|Istanbul,41.01,28.98|Cairo,30.04,31.24|Dubai,25.20,55.27|New Delhi,28.61,77.21`;
 const ALL = C.split(/[|\n]/).map((x) => { const [name, lat, lon] = x.split(','); return { name, lat: Number(lat), lon: Number(lon) }; });
 
-/** The stops for a programme of any length: the first and last city stay, the rest are spread evenly. */
+/** The stops for a programme of any length: the first and last city stay, the rest are spread evenly, and no city comes twice in a row. */
 export function route(total = 84) {
   if (total === ALL.length) return ALL;
-  return Array.from({ length: total }, (_, i) => ALL[Math.round((i * (ALL.length - 1)) / Math.max(1, total - 1))]);
+  const way = Array.from({ length: Math.ceil(total / ALL.length) }, () => ALL).flat();
+  return Array.from({ length: total }, (_, i) => way[Math.round((i * (way.length - 1)) / Math.max(1, total - 1))]);
 }
 export const cityOf = (day, total = 84) => route(total)[Math.min(Math.max(1, day), total) - 1];
 const R = Math.PI / 180;

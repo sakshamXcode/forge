@@ -1,4 +1,5 @@
 // Shared schema checks for curriculum day files (used by the server and tools/validate.mjs).
+import { MAX_DAYS } from './length.js';
 
 export const TRACKS = ['python', 'react', 'stack', 'career'];
 export const QUESTION_TYPES = ['mcq', 'multi', 'output', 'fill', 'code'];
@@ -28,7 +29,7 @@ export function validateDay(d, rm) {
   const W = (m) => warnings.push(m);
 
   if (!d || typeof d !== 'object') { E('day file is not an object'); return { errors, warnings }; }
-  if (!isInt(d.day) || d.day < 1 || d.day > 84) E('day must be an integer 1..84');
+  if (!isInt(d.day) || d.day < 1 || d.day > MAX_DAYS) E(`day must be an integer 1..${MAX_DAYS}`);
   if (rm && d.day !== rm.day) E(`day ${d.day} does not match roadmap day ${rm.day}`);
   if (!isInt(d.week)) E('week must be an integer');
   if (rm && d.week !== rm.week) E(`week ${d.week} != roadmap week ${rm.week}`);
@@ -86,7 +87,7 @@ export function validateDay(d, rm) {
       if (!isStr(c.label)) E(`${p}.label missing`);
       if (typeof c.required !== 'boolean') E(`${p}.required must be boolean`);
       if (c.type === 'files' && (!Array.isArray(c.paths) || !c.paths.length)) E(`${p} files check needs paths[]`);
-      if ((c.type === 'pytest' || c.type === 'vitest') && !/^day-\d{2}$/.test(c.suite || '')) E(`${p} needs suite "day-NN"`);
+      if ((c.type === 'pytest' || c.type === 'vitest') && !/^day-\d{2,3}$/.test(c.suite || '')) E(`${p} needs suite "day-NN"`);
       if (c.type === 'command' && (!isStr(c.cmd) || !isStr(c.cwd))) E(`${p} command check needs cmd and cwd`);
       if (c.type === 'git' && !GIT_RULES.includes(c.rule)) E(`${p} git rule must be one of ${GIT_RULES.join('/')}`);
       if (c.type === 'git' && (c.rule === 'tag' || c.rule === 'branch_exists' || c.rule === 'min_commits') && c.value === undefined) E(`${p} git ${c.rule} needs value`);
