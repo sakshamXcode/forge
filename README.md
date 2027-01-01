@@ -1,4 +1,4 @@
-<a href="https://sakshamxcode.github.io"><picture><source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/sakshamXcode/sakshamXcode/main/assets/forge-phone.webp"><img src="https://raw.githubusercontent.com/sakshamXcode/sakshamXcode/main/assets/forge.webp" alt="A toy hammers a day of learning into gold: Forge" width="100%"></picture></a>
+<picture><source media="(max-width: 600px) and (prefers-reduced-motion: reduce)" srcset=".github/film-phone-still.webp"><source media="(prefers-reduced-motion: reduce)" srcset=".github/film-still.webp"><source media="(max-width: 600px)" srcset=".github/film-phone.webp"><img src=".github/film.webp" width="100%" alt="Forge. What: You name something you want to build. Forge makes a day-by-day plan, you write every part yourself, and real tests check it. Why: AI can build your app in an afternoon. When it breaks you cannot fix it, because you never learned what is underneath. How: 1. Learn what today’s part needs. A short lesson with code you can run: why money is counted in whole paise. 2. Write it yourself, in your editor. No button writes it for you. First idea: just divide. 3. Forge runs real tests on your file. 10000 / 3 is not whole paise. It says what is wrong, not how to fix it. 4. Fix it, and understand why. The paisa that is left over goes to somebody. Now the same tests pass. 5. Show that you got it. Pass the questions and the next day opens. What you miss comes back later."></picture>
 
 # Forge
 
@@ -26,22 +26,51 @@ product in 84 days: **StackScout**, an AI job matcher with
 evidence for every claim (FastAPI, React 19/TypeScript, Postgres, Redis, Celery, MongoDB, SSE, LLM pipelines,
 evals, MCP, Next.js, Docker, CI).
 
+## Who it is for
+
+<picture><source media="(max-width: 600px)" srcset=".github/use-phone.svg"><img src=".github/use.svg" width="100%" alt="Who it is for. Someone who finished ten tutorials and still freezes in front of an empty file. A developer who lets AI write the code and can no longer explain it. A student with one project idea who needs to know what to build first, and what comes after."></picture>
+
 ## How it works
 
 You write the code yourself. Forge checks it, every day.
 
-<a href=".github/flow.svg"><picture><source media="(max-width: 600px)" srcset=".github/flow-phone.svg"><img src=".github/flow.svg" width="100%" alt="How Forge works: Name a project, then Writes the plan, then Learn three basics, then Write the code, then Runs your code, then Tests you, then Next day opens, then Nudges you"></picture></a>
+<picture><source media="(max-width: 600px)" srcset=".github/flow-phone.svg"><img src=".github/flow.svg" width="100%" alt="How Forge works: Name a project, then Writes the plan, then Learn three basics, then Write the code, then Runs your code, then Tests you, then Next day opens, then Nudges you. One example, Somebody builds an app that splits a bill: 1. “An app that splits a restaurant bill. I know a little Python, two hours a day.” 2. Claude cuts the idea into small parts and works out how many days you need for them. 3. Today: count money in whole paise, because 0.1 + 0.2 is not exactly 0.3 in a computer. 4. You write it yourself. First idea: just divide the total by the people. 5. Test failed. ₹100 for three is not whole paise, one paisa gets lost. Ask, and you get a hint, not the answer. 6. You give the paisa that is left over to somebody. 7. 3334 + 3333 + 3333 = 10000. All three tests pass. 8. Now questions. One answer is wrong, so you meet that question again tomorrow. 9. Day 2 is there, with the next small part of your app. 10. At night your work is saved to GitHub."></picture>
 
 <details><summary>The same steps in words, with the files that do them</summary>
 
-1. **Name a project.** Your level, your hours, your deadline. <sub>you</sub> [`setup.js`](server/setup.js)
+1. **Name a project.** Your level, your hours, your goal. <sub>you</sub> [`setup.js`](server/setup.js)
 2. **Writes the plan.** Claude works out how many days your project needs, 7 to 365, and you can change it. <sub>AI</sub> [`length.js`](server/length.js)
 3. **Learn three basics.** Short lessons, code you can run. <sub>you</sub> [`curriculum.js`](server/curriculum.js)
 4. **Write the code.** In your own editor, for your own project. <sub>you</sub> [`build.js`](server/build.js)
-5. **Runs your code.** Pytest, Vitest and git checks. <sub>check</sub> [`checks.js`](server/checks.js) → step 4 (not yet: a hint)
+5. **Runs your code.** Pytest, Vitest and git checks. <sub>check</sub> [`checks.js`](server/checks.js) → step 4 (not yet: fix it)
 6. **Tests you.** Easy, medium, hard, also with code to write. <sub>check</sub> [`assess.js`](server/assess.js)
 7. **Next day opens.** Misses come back after 1, 3, 7, 14 days. <sub>data</sub> [`progress.js`](server/progress.js) → step 3 (tomorrow)
 8. **Nudges you.** Desktop and Telegram, saves to GitHub nightly. <sub>server</sub> [`scheduler.js`](server/scheduler.js)
+
+</details>
+
+<details><summary>Why it is built this way, and what happens when something goes wrong</summary>
+
+**What was chosen, and what it costs**
+
+- **Real tests** instead of asking the AI if the code is right: a test gives the same answer twice, and it cannot be talked round. *The price:* Somebody has to trust the tests. So before a code question is used, its solution must pass and its starting code must fail.
+- **Plain JSON files** instead of a database: there is one learner on one computer, and files can be read, copied and repaired by hand. *The price:* No queries, and a half-written file would be a disaster. So every save goes to a new file first and then takes the old one's place.
+- **Lessons written a few days ahead** instead of all lessons on day one: writing them all at once uses up the AI limit, and the plan can still change. *The price:* It depends on the AI being available. Eight days are kept ready, so a bad day does not stop you.
+- **Node without a web framework** instead of Express or Next.js: it is a small program for one computer, and every package is one more thing to keep safe. *The price:* Routing and the security checks are written by hand, and they need their own tests.
+
+**When something goes wrong**
+
+- **The power goes out while it is saving.** The old file is still whole. There is also a second copy and a daily backup, and a damaged file is never read as an empty one. [`store.js`](server/store.js)
+- **The computer slept through the backup or the nightly review.** It catches up when it wakes, and gives up after three tries. A reminder that is too late is skipped. [`scheduler.js`](server/scheduler.js)
+- **The AI writes a bad lesson.** The lesson is thrown out before you see it, the plan's outline is used for that day, and it is written again. [`contentgen.js`](server/contentgen.js)
+- **The AI limit is nearly used up.** Lesson writing stops at 60% of the five-hour limit and the mentor at 85%, before it could cost extra money. [`guard.js`](server/guard.js)
+- **Another website tries to talk to it.** It refuses. It only listens on your own computer and checks where every request comes from. [`index.js`](server/index.js)
+
+**Tests.** Automated tests for the server and the plan, plus a walk through every page in a real browser.
+
+**Limits.** One learner for each installation. There are no accounts and there is no online version. The mentor and the lessons need a Claude subscription or an Anthropic API key. Automatic checks exist for Python and JavaScript projects. The number of days is the AI's estimate. You can change it. Made and tested on Windows 10 and 11.
+
+**One request, followed step by step through the code.** [Forge with the lid off](https://the-saksham-world.vercel.app/how/#forge)
 
 </details>
 
