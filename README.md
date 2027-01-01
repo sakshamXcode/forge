@@ -4,7 +4,7 @@
 
 **Learn to code by writing the code yourself.** AI can build your app in an afternoon. Then it breaks, and you cannot
 fix it, because you never learned what is underneath. Forge is for that moment. You name something you want to build,
-and for 30 to 84 days it teaches you the basics while **you** write it, one real part a day.
+and for as many days as that takes it teaches you the basics while **you** write it, one real part a day.
 
 **A day with Forge**
 
@@ -35,7 +35,7 @@ You write the code yourself. Forge checks it, every day.
 <details><summary>The same steps in words, with the files that do them</summary>
 
 1. **Name a project.** Your level, your hours, your deadline. <sub>you</sub> [`setup.js`](server/setup.js)
-2. **Writes the plan.** Claude, 30 to 84 days, in one roadmap file. <sub>AI</sub> [`contentgen.js`](server/contentgen.js)
+2. **Writes the plan.** Claude works out how many days your project needs, 7 to 365, and you can change it. <sub>AI</sub> [`length.js`](server/length.js)
 3. **Learn three basics.** Short lessons, code you can run. <sub>you</sub> [`curriculum.js`](server/curriculum.js)
 4. **Write the code.** In your own editor, for your own project. <sub>you</sub> [`build.js`](server/build.js)
 5. **Runs your code.** Pytest, Vitest and git checks. <sub>check</sub> [`checks.js`](server/checks.js) → step 4 (not yet: a hint)
@@ -54,7 +54,7 @@ You write the code yourself. Forge checks it, every day.
 | **Build** | The day's mission: steps, exact interface contract, **Run the checks** (pytest/Vitest suites, your own tests, files, git, mentor review), commit & push |
 | **Assess** | Three gated rounds: MCQ, predict-the-output, fill-in, and code questions run against tests; answers survive a crash, missed questions come back after 1, 3, 7 and 14 days |
 | **Notes** | Select any passage and keep it: how it works and why you saved it are written down at once, and it stays underlined in the lesson |
-| **Plan** | The 84 days as a trip around a globe you can spin, one city for every day |
+| **Plan** | Your days as a trip around a globe you can spin, one city for every day |
 | **Progress** | Focus time, score by topic, missed questions and a searchable notebook |
 | **Code Map** | How the files of your project use each other |
 | **Settings** | Schedule, alerts, AI and usage limits, GitHub, daily jobs |
@@ -86,10 +86,12 @@ The first visit opens the **set-up wizard**, which asks for everything Forge nee
    connection before you continue.
 2. **About you** - name, experience, hours per day, start date, when your day ends, rest days.
 3. **Resume** - PDF, DOCX or text; Claude summarises strengths and the gaps for your goal.
-4. **Goals** - target roles, notes, programme length (30 / 60 / 84 days).
+4. **Goals** - target roles and notes.
 5. **Product** - three AI-recommended products that use your whole stack, your own idea, or the bundled sample.
-6. **Workspace** - project folder and GitHub (reuse Git's stored login, paste a fine-grained token, or skip).
-7. **Build** - Forge writes your profile, designs the roadmap, creates and pushes the repo and writes day 1;
+6. **Days** - the AI cuts the product into parts and works out how many days you need, 7 to 365. Tell it more, or type
+   your own number.
+7. **Workspace** - project folder and GitHub (reuse Git's stored login, paste a fine-grained token, or skip).
+8. **Build** - Forge writes your profile, designs the roadmap, creates and pushes the repo and writes day 1;
    later days are written each morning, a few days ahead, within a usage/cost cap.
 
 Run it in the background and at logon:
