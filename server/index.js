@@ -1,6 +1,7 @@
 // Forge local server: pages + JSON API + SSE. Binds to 127.0.0.1 only.
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { ROOT, PUBLIC, STATE, loadConfig, checkPatch, patchConfig, saveConfig, publicConfig, migrateSecrets, readSecrets, writeSecrets } from './config.js';
 import { roadmap, getDay, hasDayFile, totalDays } from './curriculum.js';
@@ -34,6 +35,10 @@ import { usageGuard } from './guard.js';
 import { insights, ownNotes } from './insights.js';
 import * as PTR from './pointers.js';
 import * as MEM from './memory.js';
+import * as REPO from './repo.js';
+import * as TERM from './terminal.js';
+import * as LANG from './lang.js';
+import * as GUIDE from './guide.js';
 import { CACHE, SAFE, sendFile, inside, buildId } from './files.js';
 import { backupState, sweepTemp, incidents, onIncident } from './store.js';
 import { stopAll } from './proc.js';
@@ -83,15 +88,21 @@ function readBody(req, limit) {
 const VENDOR = {
   '/vendor/marked.js': path.join(ROOT, 'node_modules', 'marked', 'lib', 'marked.esm.js'),
   '/vendor/hljs.js': path.join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'highlight.min.js'),
+  '/vendor/xterm.js': path.join(ROOT, 'node_modules', '@xterm', 'xterm', 'lib', 'xterm.mjs'),
+  '/vendor/xterm.css': path.join(ROOT, 'node_modules', '@xterm', 'xterm', 'css', 'xterm.css'),
+  '/vendor/xterm-fit.js': path.join(ROOT, 'node_modules', '@xterm', 'addon-fit', 'lib', 'addon-fit.mjs'),
   '/fonts/cinzel.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'cinzel', 'files', 'cinzel-latin-wght-normal.woff2'),
   '/fonts/inter.woff2': path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-opsz-normal.woff2'),
   '/fonts/jbmono-400.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-400-normal.woff2'),
   '/fonts/jbmono-600.woff2': path.join(ROOT, 'node_modules', '@fontsource', 'jetbrains-mono', 'files', 'jetbrains-mono-latin-600-normal.woff2'),
 };
-const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'learn.html', '/build': 'build.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html', '/progress': 'progress.html', '/resume': 'resume.html', '/interview': 'interview.html', '/commits': 'commits.html', '/notes': 'notes.html', '/memory': 'memory.html' };
+const PAGES = { '/codemap': 'codemap.html', '/setup': 'setup.html', '/': 'index.html', '/learn': 'study.html', '/build': 'study.html', '/assess': 'assess.html', '/plan': 'plan.html', '/settings': 'settings.html', '/admin': 'settings.html', '/howto': 'howto.html', '/fuel': 'fuel.html', '/progress': 'progress.html', '/resume': 'resume.html', '/interview': 'interview.html', '/commits': 'commits.html', '/notes': 'notes.html', '/memory': 'memory.html' };
+
+const EDITOR = path.join(ROOT, 'node_modules', 'monaco-editor', 'min', 'vs'); // the editor of VS Code, in many small files
 
 function serveStatic(req, res, pathname, versioned) {
   const page = PAGES[pathname];
+  if (pathname.startsWith('/vendor/vs/')) return sendFile(req, res, inside(EDITOR, pathname.slice(11)), CACHE.library);
   const file = VENDOR[pathname] || (page ? path.join(PUBLIC, page) : inside(PUBLIC, pathname));
   if (!file) return send(res, 403, 'forbidden');
   const library = VENDOR[pathname] && !file.startsWith(PUBLIC);
@@ -247,6 +258,28 @@ route('POST', '/api/git/sync', async (_, b) => {
   P.touch('git');
   return git.commitAndPush(cfg.repo, msg);
 });
+
+// ---------------- the project inside Forge: files, terminals, Python help, and every step explained ----------------
+route('GET', '/api/repo', () => REPO.tree());
+route('GET', '/api/repo/file', (_, __, req) => { const q = asked(req); return REPO.read(q.path, { head: q.head === '1' }); });
+route('GET', '/api/repo/stamps', (_, __, req) => REPO.stamps(asked(req).paths));
+route('GET', '/api/repo/search', (_, __, req) => REPO.search(asked(req).q));
+route('GET', '/api/repo/run', (_, __, req) => REPO.howToRun(asked(req).path) || {});
+route('POST', '/api/repo/:what', ({ what }, b) => {
+  const f = { save: REPO.save, new: REPO.make, move: REPO.move, remove: REPO.remove, restore: REPO.restore, discard: REPO.discard, pull: REPO.pull }[what];
+  if (!f) throw Object.assign(new Error('unknown action'), { status: 404 });
+  return f(b);
+});
+route('GET', '/api/terminal', () => TERM.list());
+route('POST', '/api/terminal', (_, b) => TERM.open(b));
+route('POST', '/api/terminal/:id', ({ id }, b) => (b.close ? TERM.close(id) : TERM.write(id, b)));
+route('POST', '/api/lang/look', (_, b) => LANG.look(b));
+route('POST', '/api/lang/forget', (_, b) => LANG.forget(b));
+route('POST', '/api/lang/:what', ({ what }, b) => LANG.ask(what, b));
+LANG.onProblems((p) => broadcast({ kind: 'problems', ...p }));
+route('GET', '/api/guide/:n', ({ n }) => GUIDE.view(Number(n)));
+route('POST', '/api/guide/:n', ({ n }, b) => GUIDE.rewrite(Number(n), b));
+GUIDE.onChange((g) => broadcast({ kind: 'guide', ...g }));
 
 route('GET', '/api/config', () => publicConfig());
 route('POST', '/api/config', (_, b) => {
@@ -524,6 +557,7 @@ const server = http.createServer(async (req, res) => {
       req.on('close', () => sseClients.delete(res));
       return;
     }
+    if (/^\/api\/terminal\/\d+\/stream$/.test(pathname)) return REV.locked() ? send(res, 423, { error: 'Answer the Mentor\u2019s questions first' }) : TERM.stream(pathname.split('/')[3], req, res);
     if (pathname.startsWith('/api/')) {
       // until the Mentor's questions are answered a Forge window gets nothing else; scripts and the Mentor itself (no sec-fetch-site) still work
       if (site && !AT_THE_DOOR.has(pathname) && !(pathname === '/api/pointers' && req.method === 'POST') && REV.locked()) return send(res, 423, { error: 'Answer the Mentor\u2019s questions first' });
@@ -570,6 +604,7 @@ async function shutdown(code = 0) {
     if (code === 75) for (let i = 0; i < 80 && mentor.status().busy; i++) await sleep(250);
     server.close();
     for (const res of sseClients) res.end();
+    TERM.stopAll(); LANG.stop();
     try { mentor.release('shutdown'); mentor.kill(); } catch { /* ignore */ }
     const left = await stopAll(8000);
     if (left) log('server', `programs that did not end in time: ${left}`);
@@ -595,6 +630,8 @@ const tellIncident = (x) => {
 const backupToday = () => { try { if (backupState(STATE, S.programDate())) log('state', 'daily backup saved'); } catch (e) { log('state', `backup failed: ${e.message}`); } };
 // Only the process that owns the port may repair and change state: a second copy started by mistake stops at "listen" and touches nothing.
 server.listen(PORT, '127.0.0.1', () => {
+  // Windows starts a scheduled task below normal priority. The editor, the terminal and Git would then wait for every busy program.
+  try { if (os.getPriority() > 0) os.setPriority(os.constants.priority.PRIORITY_NORMAL); } catch { /* stays as it is */ }
   for (const [what, job] of Object.entries({
     'damaged files': () => onIncident(tellIncident),
     'temporary files': () => sweepTemp(STATE),
@@ -605,7 +642,7 @@ server.listen(PORT, '127.0.0.1', () => {
     backup: backupToday,
   })) { try { job(); } catch (e) { log('server', `start-up, ${what}: ${e.stack || e.message}`); } }
   setInterval(backupToday, 3600000);
-  if (!process.env.FORGE_NO_SCHEDULER) { const open = () => { PTR.catchUp(); MEM.catchUp(); }; setTimeout(open, 20000); setInterval(open, 600000); } // explanations a restart or Claude's limit left open, and conversations that are over
+  if (!process.env.FORGE_NO_SCHEDULER) { const open = () => { PTR.catchUp(); MEM.catchUp(); GUIDE.catchUp(); }; setTimeout(open, 20000); setInterval(open, 600000); } // explanations a restart or Claude's limit left open, and conversations that are over
   log('server', `Forge ${VERSION} listening on http://127.0.0.1:${PORT} (pid ${process.pid})`);
   console.log(`Forge listening on http://127.0.0.1:${PORT}`);
   if (!process.env.FORGE_NO_SCHEDULER) { startScheduler(); setTimeout(() => COMMITS.overview().catch((e) => log('commits', e.message)), 15000); } // reads the history once, so that the Commits page opens at once

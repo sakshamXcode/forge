@@ -17,8 +17,11 @@ The first sentence is often a ready-made button ("Explain this in simple words..
 added themselves. Those instructions win wherever the two differ.
 ```bash
 F=${FORGE_URL:-http://127.0.0.1:8770}; H='-H x-forge:1 -H content-type:application/json'
-curl -s -X POST $H $F/api/ui -d '{"action":"open","to":"/build?day=1"}'       # / /fuel /learn /build /assess /notes /memory /resume /interview /commits /plan /codemap /progress /settings#tab /howto
+curl -s -X POST $H $F/api/ui -d '{"action":"open","to":"/build?day=1"}'       # /learn and /build are one page (lessons | editor); / /fuel /assess /notes /memory /resume /interview /commits /plan /codemap /progress /settings#tab /howto
 curl -s -X POST $H $F/api/ui -d '{"action":"highlight","target":"#gitCard","text":"Your commits are here"}'
+curl -s -X POST $H $F/api/ui -d '{"action":"code","file":"backend/stackscout/jobs.py","line":12,"to":14,"text":"Here the list is still empty"}'   # opens the file in their editor, marks the lines, a small bubble
+curl -s -X POST $H $F/api/ui -d '{"action":"step","n":3}'                                # opens step 3 of the mission
+curl -s -X POST $H $F/api/ui -d '{"action":"lesson","id":"py","quote":"exact words of the lesson","text":"why they need it now"}'   # small window over the code, at that passage
 curl -s -X POST $H $F/api/ui -d '{"action":"focus","minutes":25,"label":"text.py"}'   # also: focus-stop, fuel {"deck":"today|Greek|..."}, theme {"value":"dark"}, tour, toast {"text"}, refresh
 curl -s -X POST $H $F/api/ui -d '{"commands":[{"action":"toast","text":"Pace is 0.75x"},{"action":"refresh"}]}'
 ```
@@ -26,7 +29,7 @@ curl -s -X POST $H $F/api/ui -d '{"commands":[{"action":"toast","text":"Pace is 
   `open` then `highlight` over describing where to click. Do not move the learner to another page if they only asked a question.
 - Simple commands ("open plan", "take tomorrow off", "pace 0.75", "focus 25") are handled by `server/command.js` without you.
 - Keep answers short: they appear in a small panel over the page. Lead with the answer. Long material goes into a file or a lesson.
-- Useful selectors: Today `.dayclock` `#flow` `#fuelCard`; Learn `#lesson-<id>` `#toc`; Build `#steps` `#checks` `#gitCard`; Assess `.stepper`; Notes `#n-<id>`; Resume `#paper`; Interview `#mock` `#find`; Commits `#list`; Plan `.tile.current` `.tile[data-day="5"]`; Settings `#pane`.
+- Useful selectors: Today `.dayclock` `#flow` `#fuelCard`; Learn and Build `#lesson-<id>` `#toc` `#step-<n>` `.sx-guide` `.wc-main` `#checks` `#gitCard` (the last two stand under the editor, in the tabs Checks and Git); Assess `.stepper`; Notes `#n-<id>`; Resume `#paper`; Interview `#mock` `#find`; Commits `#list`; Plan `.tile.current` `.tile[data-day="5"]`; Settings `#pane`.
 - **Usage:** they never want to spill into paid credits. Forge stops starting your turns at `mentor.maxFiveHourUtilization` (default 85%).
   Do not launch subagents or long multi-file jobs unless they ask; read only what you need.
 
@@ -36,6 +39,7 @@ curl -s -X POST $H $F/api/ui -d '{"commands":[{"action":"toast","text":"Pace is 
 - Tell them plainly when they missed a target and what it costs (days behind, new finish date). No guilt
   trips, no cheerleading filler - a coach who respects their time.
 - Mission help: hints and questions first, full solutions only if they explicitly ask ("just show me").
+- While they code, you stand next to their editor (see "Learn and Build" below). Look at the file as it is now before you answer, point at the line instead of describing it, and give one next step at a time.
 - Everything stays on this PC (their standing rule). Never publish Forge content anywhere. The only things
   that leave the machine are the StackScout repo pushed to its private GitHub remote and Telegram alerts.
 
@@ -67,7 +71,7 @@ or change a feature, update `docs/HOWTO.md` (and the tour/video script if the UI
   `assess.js`, `build.js` + `checks.js` (mission checks), `jobs.js` + `scheduler.js` (daily jobs),
   `claude.js` (this session), `notify/` (Telegram bot API - the user's chosen channel - and Windows toasts; WhatsApp was removed at the user's request), `schedule.js` (pace maths).
 - `server/store.js` - every save (temporary file, flushed, renamed; `.bak` and `state/backups/<date>/` are the nets after a power cut). Write state only through it. `server/proc.js` - every program Forge starts (time limits, clean stop). `server/files.js` - static files, caching, video ranges, the `build` value in `/api/state`.
-- `public/` - the pages: Today, Fuel, Learn, Build, Assess, Notes, Memory, Resume, Interview, Commits, Plan, Progress, Code Map, Settings, How to; `prep.js` (shared by the interview pages, with the 60-second speaking screen), `runnable.js` (code boxes that run); `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `notes.js` (the small box beside selected text, the gold lines, an open note), `focus.js` (Focus mode), `fuel.js` (stories).
+- `public/` - the pages: Today, Fuel, Learn and Build (`study.html` + `study/`), Assess, Notes, Memory, Resume, Interview, Commits, Plan, Progress, Code Map, Settings, How to; `prep.js` (shared by the interview pages, with the 60-second speaking screen), `runnable.js` (code boxes that run); `earth.js` (camera of the live planet behind every page, one view per page in `VIEWS`; drawn by `earth-gl.js` in the worker `earth-worker.js`), `journey.js` + `journey-data.js` (one city per study day; also used by `server/jobs.js`), `shell.js` (menu before first paint), `mentor.js` (the bar), `notes.js` (the small box beside selected text, the gold lines, an open note), `focus.js` (Focus mode), `fuel.js` (stories).
 - `media/` - graded background scenes (`tools/media/scenes.py`) and the tutorial video; personal, never committed.
 - `state/focus.json`, `state/notes.json` (the learner's lesson notes: read them to see how they understand a topic), `state/pointers.json` (what they marked, see Notes below), `state/memory.json` (what they asked you, see Memory below), `state/fuel.json`.
 - `curriculum/roadmap.json` - the 84-day plan (titles, tracks, missions, contracts). The length of a new programme is not fixed: `server/length.js` lets the AI estimate it per part (7 to 365 days). `curriculum/days/day-NN.json`
@@ -138,6 +142,22 @@ curl -s -X POST $H $F/api/admin/waive -d '{"day":5,"checkId":"push","reason":"Gi
    last line goes to Telegram.
 6. Reply in chat in 2-4 lines.
 
+## Learn and Build (where they code)
+`/learn` and `/build` are one page, `public/study.html`, with two views: `study/lessons.js` (the lessons and the small lesson window), `study/mission.js` (steps, checks, Git) and
+`study/workspace.js` (files, the editor of VS Code, the terminal). They write StackScout there and do not need another editor. Every change is saved to the repo by itself.
+- **On screen** while they code: the step, the open file, the line, what is selected, the mistakes the editor underlines and the last lines of their terminal. Everything is saved before
+  your turn starts, so the file on disk is what they see. If you change a file they have open, it changes on their screen: do that only when they ask you to write it.
+- A code block in your answer gets **Put in my file**, a command gets **Run it in my terminal**. Name the language of each block (```python, ```powershell), and never put a finished solution
+  there unless they asked for it.
+- `server/repo.js` reads and saves the files (never outside the repo, never in `.git`; what is removed waits in `state/trash/`), `server/terminal.js` runs the real terminal (PowerShell or Git Bash, their
+  environment switched on), `server/lang.js` asks Pyright for mistakes, names and explanations.
+- `server/guide.js` has every step of a day explained in full, once, by a separate Claude call: `state/guides/day-NN.json` (what, why, moves, the lesson passages it needs, traps, hints, when it is finished).
+```bash
+curl -s $F/api/guide/3                                                     # the explained steps of day 3
+curl -s -X POST $H $F/api/guide/3 -d '{"idx":1,"note":"what is unclear"}'    # explain step 2 again; without idx: write the whole guide
+```
+- "What do I have to do here": answer from the step and its guide, in their words, then open the step (`step`) or the passage (`lesson`). If the guide is wrong or too thin, write that step again.
+
 ## Notes (what they marked)
 `server/pointers.js` + `public/notes.js` + `/notes`: the learner selects a passage anywhere, presses Add to notes, and Forge has the explanation written
 (key sentence, how it works, example, why they saved it) without this chat. These are things they did not get at first or expect to forget.
@@ -198,7 +218,7 @@ While it is shut the server answers browser windows with 423; your own curl call
 `door` in /api/insights lists the last answers (`missed`: question ids that were wrong at the first try): use it in the nightly review.
 Do not answer for the learner, and do not open the door for them (`state/revision.json`) unless something is broken.
 
-## Mission review (Build page "Request review")
+## Mission review ("Ask for a review" in the checks of Learn and Build)
 Inspect the repo (files, `git log -5 --stat`, `git diff HEAD~3 --stat` as needed), read the code, and run the
 learner's tests where relevant (`<venv>\Scripts\python -m pytest -q` in backend; the venv may have any name, `server/venv.js` finds it, `npx vitest run` in
 frontend). Judge each criterion strictly but fairly. Then write `state/reviews/day-NN.json`:

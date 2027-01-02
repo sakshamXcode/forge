@@ -56,6 +56,13 @@ test('a passage is saved at once and explained right after, with what was around
   assert.deepEqual(told.map((e) => e.status), ['writing', 'ready']); assert.ok(told.every((e) => Object.keys(e).length === 2), 'events say that something changed, not what');
 });
 
+test('Learn and Build are one page: what was marked next to the code also stands in the lesson', async () => {
+  const a = N.add({ ...SET, page: '/build' }); const b = N.add({ ...SET, page: '/build', quote: 'Create the function', lesson: null, title: 'The mission' }); await settled(a.id); await settled(b.id);
+  for (const path of ['/learn', '/build']) assert.equal(N.list({ path, day: 2 }).length, 2, path);
+  assert.equal(N.list({ path: '/assess', day: 2 }).length, 0); assert.equal(N.list({ path: '/learn', day: 3 }).length, 0);
+  assert.equal(N.one(a.id).link, '/learn?day=2#lesson-react', 'a passage of a lesson opens in the lesson'); assert.equal(N.one(b.id).link, '/build?day=2');
+});
+
 test('the same passage twice is one note; new words for it are added and explained again', async () => {
   const a = N.add(SET); await settled(a.id);
   const b = N.add({ ...SET, quote: ' A Set can   never\nlook like that ' }); assert.equal(b.id, a.id); assert.equal(b.twin, true); assert.equal(asked.length, 1, 'nothing to write again');

@@ -9,8 +9,9 @@ and for as many days as that takes it teaches you the basics while **you** write
 **A day with Forge**
 
 1. **Learn.** Three short lessons on what today's part needs, with code you can run and change.
-2. **Build.** You write that part in your own editor, in your own project. Forge runs real tests on your files
-   (pytest, Vitest, git) and tells you what is still wrong. The mentor gives hints before it gives solutions.
+2. **Build.** You write that part yourself, in your own project, right next to the lesson: VS Code's editor and a real
+   terminal are part of the page. Every step is explained, and the mentor sees the line you are on and gives hints
+   before it gives solutions. Forge runs real tests on your files (pytest, Vitest, git) and tells you what is still wrong.
 3. **Prove it.** Three rounds of questions, from easy to hard, also with code to write. Pass, and the next day opens.
    What you missed comes back after 1, 3, 7 and 14 days, until it sticks.
 
@@ -41,7 +42,7 @@ You write the code yourself. Forge checks it, every day.
 1. **Name a project.** Your level, your hours, your goal. <sub>you</sub> [`setup.js`](server/setup.js)
 2. **Writes the plan.** Claude works out how many days your project needs, 7 to 365, and you can change it. <sub>AI</sub> [`length.js`](server/length.js)
 3. **Learn three basics.** Short lessons, code you can run. <sub>you</sub> [`curriculum.js`](server/curriculum.js)
-4. **Write the code.** In your own editor, for your own project. <sub>you</sub> [`build.js`](server/build.js)
+4. **Write the code.** Next to the lesson, with every step explained, in your own project. <sub>you</sub> [`repo.js`](server/repo.js) [`guide.js`](server/guide.js)
 5. **Runs your code.** Pytest, Vitest and git checks. <sub>check</sub> [`checks.js`](server/checks.js) → step 4 (not yet: fix it)
 6. **Tests you.** Easy, medium, hard, also with code to write. <sub>check</sub> [`assess.js`](server/assess.js)
 7. **Next day opens.** Misses come back after 1, 3, 7, 14 days. <sub>data</sub> [`progress.js`](server/progress.js) → step 3 (tomorrow)
@@ -56,6 +57,7 @@ You write the code yourself. Forge checks it, every day.
 - **Real tests** instead of asking the AI if the code is right: a test gives the same answer twice, and it cannot be talked round. *The price:* Somebody has to trust the tests. So before a code question is used, its solution must pass and its starting code must fail.
 - **Plain JSON files** instead of a database: there is one learner on one computer, and files can be read, copied and repaired by hand. *The price:* No queries, and a half-written file would be a disaster. So every save goes to a new file first and then takes the old one's place.
 - **Lessons written a few days ahead** instead of all lessons on day one: writing them all at once uses up the AI limit, and the plan can still change. *The price:* It depends on the AI being available. Eight days are kept ready, so a bad day does not stop you.
+- **VS Code's editor inside the page** instead of a link to your own one: the step, the lesson, the code and the mentor are in one place, and the mentor knows which line you mean. *The price:* A few more packages, and a file can change in two places at once. So every save says which version it started from, and Forge asks when they differ.
 - **Node without a web framework** instead of Express or Next.js: it is a small program for one computer, and every package is one more thing to keep safe. *The price:* Routing and the security checks are written by hand, and they need their own tests.
 
 **When something goes wrong**
@@ -64,6 +66,7 @@ You write the code yourself. Forge checks it, every day.
 - **The computer slept through the backup or the nightly review.** It catches up when it wakes, and gives up after three tries. A reminder that is too late is skipped. [`scheduler.js`](server/scheduler.js)
 - **The AI writes a bad lesson.** The lesson is thrown out before you see it, the plan's outline is used for that day, and it is written again. [`contentgen.js`](server/contentgen.js)
 - **The AI limit is nearly used up.** Lesson writing stops at 60% of the five-hour limit and the mentor at 85%, before it could cost extra money. [`guard.js`](server/guard.js)
+- **You change a file in another editor at the same time.** Forge notices, shows both versions and asks which one to keep. A removed file waits in a bin. [`repo.js`](server/repo.js)
 - **Another website tries to talk to it.** It refuses. It only listens on your own computer and checks where every request comes from. [`index.js`](server/index.js)
 
 **Tests.** Automated tests for the server and the plan, plus a walk through every page in a real browser.
@@ -79,8 +82,7 @@ You write the code yourself. Forge checks it, every day.
 |---|---|
 | **Today** | Time left, what is still open, and whether you are on track, behind or ahead |
 | **Fuel** | Two minutes of short stories before you start: Greek and Hindu mythology, your own photos if you add some |
-| **Learn** | 3 lessons a day (Python · React/TS · stack) with runnable code, notes, verified videos and practice; select any text to have it explained |
-| **Build** | The day's mission: steps, exact interface contract, **Run the checks** (pytest/Vitest suites, your own tests, files, git, mentor review), commit & push |
+| **Learn and Build** | One page, two views. **Read:** 3 lessons a day (Python · React/TS · stack) with runnable code, notes, verified videos and practice; select any text to have it explained. **Code:** every step of the mission explained in full, your project in VS Code's editor, a real terminal, Git, the mentor beside it, and a small window that opens the exact passage of the lesson a step needs. **Run the checks** runs pytest/Vitest suites, your own tests, files, git and a mentor review |
 | **Assess** | Three gated rounds: MCQ, predict-the-output, fill-in, and code questions run against tests; answers survive a crash, missed questions come back after 1, 3, 7 and 14 days |
 | **Notes** | Select any passage and keep it: how it works and why you saved it are written down at once, and it stays underlined in the lesson |
 | **Memory** | Everything you asked the Mentor, one card per doubt: where it came up, what was unclear, how it was solved and how to remember it. It writes itself |

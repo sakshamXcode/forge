@@ -1,11 +1,11 @@
 // node tools/check_ui.mjs <output folder> [scenario ...] - opens a throwaway copy of Forge in headless Edge/Chrome, walks the UI,
-// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn notes memory resume dark router door
+// saves screenshots and fails on any script error. Never touches the real state. Scenarios: pages today tour plan bar focus fuel learn study notes memory resume dark router door
 import fs from 'node:fs';
 import { tmpDir } from '../tests/tmp.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
@@ -16,7 +16,7 @@ const PORT = 8600 + Math.floor(Math.random() * 150); // several parts may run si
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXE = process.env.BROWSER_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => fs.existsSync(p));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const state = tmpDir('forge-ui-state-');
+const state = tmpDir('forge-ui-state-'); const project = tmpDir('forge-ui-repo-');
 const SKIP = new Set(['secrets.json', 'mentor.json', 'chat', 'logs', 'launcher.pid', 'STOP', 'backups', 'fuel.json', 'focus.json', 'revision.json', 'pointers.json', 'pointers.json.bak', 'memory.json', 'memory.json.bak']);
 for (const f of fs.readdirSync(path.join(ROOT, 'state'))) if (!SKIP.has(f)) fs.cpSync(path.join(ROOT, 'state', f), path.join(state, f), { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });
@@ -32,6 +32,11 @@ if (want.includes('resume') && !fs.existsSync(path.join(state, 'resume', 'bank.m
 const door = !want.length || want.includes('door'); // the Mentor's questions before Forge opens: only that scenario switches them on
 {
   const at = (f) => path.join(state, f); const read = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8')); const cfg = read('config.json');
+  // their project is only looked at in a copy, without the packages: the editor and its terminal work in there
+  const mine = path.join(project, path.basename(cfg.repo || 'product') || 'product'); const HEAVY = /(^|[\\/])(node_modules|\.?my?env|\.venv|venv|dist|\.next|__pycache__)$/;
+  if (cfg.repo && fs.existsSync(path.join(cfg.repo, '.git'))) { const from = fs.realpathSync(cfg.repo); fs.cpSync(from, mine, { recursive: true, filter: (f) => !HEAVY.test(path.relative(from, f)) }); } else { fs.mkdirSync(mine, { recursive: true }); execFileSync('git', ['init', '-q', '-b', 'main', mine]); }
+  try { execFileSync('git', ['-C', mine, 'remote', 'remove', 'origin'], { stdio: 'ignore' }); } catch { /* it has none */ }
+  fs.mkdirSync(path.join(mine, 'walk'), { recursive: true }); fs.writeFileSync(path.join(mine, 'walk', 'cakes.py'), 'import json\n\n\ndef read_cakes(path: int) -> list[dict]:\n    cakes = json.loads(path)\n    return cakes\n'); cfg.repo = mine;
   fs.writeFileSync(at('config.json'), JSON.stringify({ ...cfg, revision: { everyDays: 0 } }));
   if (door) {
     const old = new Date(Date.now() - 5 * 86400000).toISOString(); const p = read('progress.json');
@@ -59,7 +64,7 @@ async function tab({ theme = 'light', fuel = false } = {}) {
   const ctx = await browser.createBrowserContext();
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`${new URL(p.url()).pathname}: ${e.message}`));
-  p.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url().replace(BASE, '')}`); });
+  p.on('response', (r) => { if (r.status() >= 400 && !(r.status() === 409 && errors.allow409 && r.url().endsWith('/api/repo/save'))) errors.push(`${r.status()} ${r.url().replace(BASE, '')}`); });
   await p.evaluateOnNewDocument((t) => { localStorage.setItem('forge.theme', t); localStorage.setItem('forge.tour.seen', '1'); }, theme);
   if (!fuel) await fetch(`${BASE}/api/fuel`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: '{"auto":false}' });
   return p;
@@ -128,18 +133,18 @@ const S = {
     const p = await tab(); const bad = (m) => errors.push(`router: ${m}`);
     await p.evaluateOnNewDocument(() => { // count what must stay constant, and let some answers come late when asked to
       const C = window.count = { Worker: 0, EventSource: 0, timers: new Set() };
-      for (const k of ['Worker', 'EventSource']) { const Real = window[k]; window[k] = class extends Real { constructor(...a) { super(...a); C[k] += 1; } }; }
+      for (const k of ['Worker', 'EventSource']) { const Real = window[k]; window[k] = class extends Real { constructor(...a) { super(...a); if (/earth|chat\/stream/.test(String(a[0]))) C[k] += 1; } }; } // the planet and the news; the editor and a terminal have their own
       const { setInterval: on, clearInterval: off, fetch: get } = window;
-      window.setInterval = (f, ms) => { const t = on(f, ms); C.timers.add(t); return t; }; window.clearInterval = (t) => { C.timers.delete(t); off(t); };
+      window.setInterval = (f, ms) => { const t = on(f, ms); if (!new Error().stack.includes('/vendor/')) C.timers.add(t); return t; }; window.clearInterval = (t) => { C.timers.delete(t); off(t); };
       window.fetch = async (u, o) => { const r = await get(u, o); if (window.slow && /api\/(day|plan|insights)/.test(u)) await new Promise((ok) => setTimeout(ok, 700)); return r; };
     });
     // something only that page has: the address changes at the click, while the page before is still there
-    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.lesson', '/build': '#checks .chk', '/assess': '.stepper', '/resume': '#paper, .dropz', '/interview': '#mock, .empty', '/commits': '#list', '/notes': '#list .card', '/memory': '#list .card', '/plan': '#card h2', '/progress': '.pg', '/codemap': '.cmap, main .empty-map', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
-    const nav = (u) => p.click(`.nav-item[href="${u}"]`);
+    const HAS = { '/': '.stage .clock', '/fuel': '#grid .fuel-tile', '/learn': '.sr .lesson', '/build': ':is(html.coding .wc-tabs)', '/assess': '.stepper, .q', '/resume': '#paper, .dropz', '/interview': '#mock, .empty', '/commits': '#list', '/notes': '#list .card', '/memory': '#list .card', '/plan': '#card h2', '/progress': '.pg', '/codemap': '.cmap, main .empty-map', '/settings': '#pane .stack', '/howto': '#guide .gsec' };
+    const nav = (u) => (['/learn', '/build'].includes(u) ? p.evaluate((to) => { import('/router.js').then((m) => m.go(to)); }, u) : p.click(`.nav-item[href="${u}"]`)); // one menu entry for both, it opens where the evening goes on
     const is = async (u, how) => { // the right page is there, whole, in the same window
-      await p.waitForFunction((path, sel) => location.pathname === path && document.querySelector(`main ${sel}`), { timeout: 6000 }, u, HAS[u]).catch(() => {});
-      const s = await p.evaluate((sel) => ({ at: location.pathname, on: document.querySelector('.nav-item.active')?.getAttribute('href'), has: !!document.querySelector(`main ${sel}`), whole: window.whole === 1, shells: ['.sidebar', '.mb', 'main', '.world canvas'].map((x) => document.querySelectorAll(x).length).join(), title: document.title }), HAS[u]);
-      if (s.at !== u || s.on !== u || !s.has || s.shells !== '1,1,1,1' || !s.title.startsWith('Forge')) bad(`${how}: expected ${u}, got ${JSON.stringify(s)}`); else if (!s.whole) bad(`${how}: ${u} was a full page load`);
+      await p.waitForFunction((path, sel) => location.pathname === path && document.querySelector(`main ${sel}`), { timeout: 12000 }, u, HAS[u]).catch(() => {}); // a busy computer may need a while
+      const s = await p.evaluate((sel) => ({ at: location.pathname, on: document.querySelector('.nav-item.active')?.dataset.page, has: !!document.querySelector(`main ${sel}`), whole: window.whole === 1, shells: ['.sidebar', '.mb', 'main', '.world canvas'].map((x) => document.querySelectorAll(x).length).join(), title: document.title }), HAS[u]);
+      if (s.at !== u || s.on !== (u === '/build' ? '/learn' : u) || !s.has || s.shells !== '1,1,1,1' || !s.title.startsWith('Forge')) bad(`${how}: expected ${u}, got ${JSON.stringify(s)}`); else if (!s.whole) bad(`${how}: ${u} was a full page load`);
     };
     const timers = () => p.evaluate(() => window.count.timers.size);
     await open(p, '/', 2500); await p.evaluate(() => { window.whole = 1; }); const before = await timers();
@@ -151,9 +156,9 @@ const S = {
     await p.goBack(); await is('/learn', 'back'); await sleep(500); const y = await p.evaluate(() => scrollY); if (Math.abs(y - 1400) > 3) bad(`back returned to ${y}px instead of 1400px`);
     await p.goForward(); await is('/build', 'forward');
     // three clicks in a row: only the last page may show; then pages left while their answers are on the way
-    await p.evaluate(() => ['/learn', '/plan', '/fuel'].forEach((u) => document.querySelector(`.nav-item[href="${u}"]`).click())); await is('/fuel', 'quick clicks');
+    await p.evaluate(() => ['/learn', '/plan', '/fuel'].forEach((u) => document.querySelector(`.nav-item[data-page="${u}"]`).click())); await is('/fuel', 'quick clicks');
     await p.evaluate(() => { window.slow = true; }); for (const u of ['/learn', '/plan', '/progress', '/build', '/settings']) { await nav(u); await sleep(120); }
-    await is('/settings', 'leaving early'); await sleep(1300); const rest = await p.evaluate(() => ({ at: location.pathname, left: document.querySelectorAll('.lesson, .voyage, .pg, #checks').length })); if (rest.left || rest.at !== '/settings') bad(`a page that was left came back: ${JSON.stringify(rest)}`);
+    await is('/settings', 'leaving early'); await sleep(1300); const rest = await p.evaluate(() => ({ at: location.pathname, left: document.querySelectorAll('.lesson, .voyage, .pg, #checks, .monaco-editor').length + (document.documentElement.classList.contains('coding') ? 1 : 0) })); if (rest.left || rest.at !== '/settings') bad(`a page that was left came back: ${JSON.stringify(rest)}`);
     await p.evaluate(() => { window.slow = false; }); await shot(p, 'router-1-settings');
     // places inside a page that appear late
     const go = (u) => p.evaluate((to) => import('/router.js').then((m) => m.go(to)), u);
@@ -309,12 +314,35 @@ const S = {
     const run = await p.$('.runbox [data-run]');
     if (!run) errors.push('learn: no runnable code block'); else { await run.evaluate((b) => b.scrollIntoView({ block: 'center' })); await sleep(400); await run.click(); await sleep(2600); await shot(p, 'learn-run'); const out = await p.$eval('.runbox .run-out', (e) => e.textContent); if (!out.trim()) errors.push('learn: run printed nothing'); }
   },
+  async study() { // the two views of Learn and Build: the steps, the editor on the real files, the terminal, the lesson window, the Mentor beside the code
+    const day = (await (await fetch(`${BASE}/api/state`)).json()).currentDay; const { day: d } = await (await fetch(`${BASE}/api/day/${day}`)).json(); const repo = JSON.parse(fs.readFileSync(path.join(state, 'config.json'), 'utf8')).repo; const file = path.join(repo, 'walk', 'cakes.py'); const was = fs.readFileSync(file, 'utf8');
+    const bad = (m) => errors.push(`study: ${m}`); const quote = d.lessons[0].body_md.split('\n').find((l) => l.length > 40 && !/^[#|`>-]/.test(l)).slice(0, 60);
+    const guide = d.mission.steps.map((x, i) => ({ what: `You write \`read_cakes\` in \`walk/cakes.py\`. This is part ${i + 1}.`, why: 'Everything after this uses it.', shows: 'in  -> "cakes.json"\nout -> [{"name": "Sacher"}]', moves: [{ do: 'Open `walk/cakes.py`.', look: 'It is there already.' }, { do: 'Read the text of the file first.', look: '' }], lesson: [{ id: d.lessons[0].id, quote, need: 'How it starts' }], example: { about: 'Birds instead of cakes', code: 'print("owl")', lang: 'python' }, hints: ['What does `loads` want?', 'A text.', 'Read the text before.'], traps: ['A path is not a text.'], done: 'It prints a list.', run: { folder: 'walk', command: 'python --version' }, file: 'walk/cakes.py', minutes: 10 }));
+    fs.mkdirSync(path.join(state, 'guides'), { recursive: true }); fs.writeFileSync(path.join(state, 'guides', `day-${String(day).padStart(2, '0')}.json`), JSON.stringify({ status: 'ready', tries: 0, steps: guide, of: d.mission.steps.map((x) => `${x.title}|${x.detail_md.length}`).join(';') }));
+    const p = await tab(); await p.setViewport({ width: 1720, height: 940 }); const E = (f, ...a) => p.evaluate(f, ...a); const ok = async (m, f, ms = 6000) => { if (!(await p.waitForFunction(f, { timeout: ms }).catch(() => null))) bad(m); }; const disk = async (m, f) => { for (let i = 0; i < 50; i++) { if (f(fs.readFileSync(file, 'utf8'))) return; await sleep(100); } bad(m); };
+    const ui = (c) => fetch(`${BASE}/api/ui`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: JSON.stringify(c) });
+    await open(p, '/learn', 1800); await shot(p, 'study-1-read'); await E(() => { window.top1 = document.querySelector('.sx-top'); document.querySelector('#openCode').click(); });
+    await ok('the code view did not open', () => location.pathname === '/build' && document.documentElement.classList.contains('coding') && window.top1.isConnected); await ok('no explained step', () => document.querySelector('.step details[open] .gd-moves li'));
+    await E(() => document.querySelector('.step details[open] .gd-file').click()); await ok('the step did not open its file', () => document.querySelector('.wc-tab.on')?.textContent.includes('cakes.py') && document.querySelector('.monaco-editor .view-line'), 15000); await ok('no terminal', () => document.querySelector('.wc-t .xterm-rows')?.textContent.trim(), 12000);
+    await ok('the mistake is not underlined', () => !document.querySelector('.wc-note').hidden, 20000); await shot(p, 'study-2-code');
+    await p.click('.wc-host .view-lines'); await p.keyboard.down('Control'); await p.keyboard.press('End'); await p.keyboard.up('Control'); await p.keyboard.type('# typed / here'); await disk('what was typed is not on the disk', (t) => t.includes('# typed / here')); if (await E(() => document.activeElement?.className.includes?.('mb-in'))) bad('typing "/" left the editor');
+    fs.writeFileSync(file, was.replace('return cakes', 'return cakes  # changed by another program')); await ok('a change from outside does not show', () => window.monaco.editor.getModels().some((m) => m.getValue().includes('another program')), 9000);
+    await E(() => { const m = window.monaco.editor.getModels().find((x) => x.uri.path.endsWith('cakes.py')); m.applyEdits([{ range: new window.monaco.Range(1, 1, 1, 1), text: '# mine\n' }]); }); fs.writeFileSync(file, `# theirs\n${was}`); errors.allow409 = true; await ok('two changes at once are not asked about', () => !document.querySelector('.wc-bar').hidden); await shot(p, 'study-3-clash'); if (!fs.readFileSync(file, 'utf8').startsWith('# theirs')) bad('the other change was overwritten'); await p.click('.wc-bar [data-b]'); await ok('the other version was not taken', () => window.monaco.editor.getModels().some((m) => m.getValue().startsWith('# theirs')));
+    await E(() => document.querySelector('.step details[open] [data-l]').click()); await ok('the lesson window has no marked passage', () => document.querySelector('.lw.on') && CSS.highlights.has('shown')); await sleep(300); await shot(p, 'study-4-lesson'); await p.keyboard.press('Escape'); await ok('Escape does not close the lesson window', () => !document.querySelector('.lw'));
+    await E(() => document.querySelector('.step details[open] .gd-done [data-run]').click()); await ok('the command of the step did not run', () => /Python \d/.test(document.querySelector('.wc-t:not([hidden]) .xterm-rows')?.textContent || ''), 9000);
+    await ui({ action: 'code', file: 'cakes.py', line: 5, text: 'Look at **this** line.' }); await ok('the Mentor cannot mark a line', () => document.querySelector('.wc-says')); await sleep(300); await shot(p, 'study-5-mentor'); await ui({ action: 'step', n: 3 }); await ok('the Mentor cannot open a step', () => document.querySelector('#step-3 details').open);
+    await E(() => document.dispatchEvent(new CustomEvent('forge-insert', { detail: '    x = 1\n    y = 2' }))); await disk('code of the Mentor is not put in as whole lines', (t) => /\n {4}x = 1\r?\n {4}y = 2\r?\n/.test(t));
+    await p.click('.wc-host .view-lines'); await p.keyboard.down('Control'); await p.keyboard.press('k'); await p.keyboard.up('Control'); await ok('Ctrl K does not go to the Mentor', () => document.activeElement?.classList.contains('mb-in')); await say(p, 'open cakes.py', 700); await p.click('[data-tab="git"]'); await ok('the changed file is not in the Git part', () => [...document.querySelectorAll('.gt-files .fref')].some((x) => x.textContent.includes('cakes.py'))); await E(() => [...document.querySelectorAll('[data-diff]')].find((x) => x.textContent.includes('cakes.py')).click()); await sleep(1200); await shot(p, 'study-6-diff');
+    await p.click('.sx-top [data-v="read"]'); await ok('back to reading', () => location.pathname === '/learn' && !document.documentElement.classList.contains('coding') && !document.querySelector('.mb').classList.contains('docked') && document.querySelector('.sr #mission')); await E(() => document.querySelector('.nav-item[data-page="/notes"]').click()); await ok('the page after it is not clean', () => location.pathname === '/notes' && !document.querySelector('.monaco-editor'));
+    for (const t of (await (await fetch(`${BASE}/api/terminal`)).json()).terminals) await fetch(`${BASE}/api/terminal/${t.id}`, { method: 'POST', headers: { 'x-forge': '1', 'content-type': 'application/json' }, body: '{"close":true}' });
+    const m = await tab({ theme: 'dark' }); await m.setViewport({ width: 390, height: 844 }); await open(m, '/build', 2600); await shot(m, 'study-7-phone'); await m.click('[data-t="code"]'); await sleep(900); await shot(m, 'study-8-phone-code'); await m.click('[data-t="mentor"]'); await sleep(700); await shot(m, 'study-9-phone-mentor'); if (await m.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad('the phone view is wider than the screen');
+  },
 };
 try {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* starting */ } await sleep(250); }
   for (const f of ['/api/state', '/api/plan', '/app.css', '/img/marble.webp']) await fetch(BASE + f).then((r) => r.arrayBuffer()).catch(() => {}); // warm up before timing anything
   const names = want.length ? want : Object.keys(S).filter((n) => !['mentor', 'progress'].includes(n));
-  const ALONE = ['fuel', 'memory', 'door']; const serial = names.filter((n) => ALONE.includes(n)); // they change a setting or the chat that every window sees
+  const ALONE = ['fuel', 'memory', 'study', 'door']; const serial = names.filter((n) => ALONE.includes(n)); // they change a setting or the chat that every window sees
   const broke = (n) => (e) => errors.push(`${n}: ${e.message.split('\n')[0]}${/check_ui\.mjs:\d+:\d+/.test(e.stack) ? ` (${e.stack.match(/check_ui\.mjs:\d+:\d+/g).join(' < ')})` : ''}`);
   await Promise.all(names.filter((n) => !ALONE.includes(n)).map((n) => S[n]().catch(broke(n))));
   for (const n of serial) await S[n]().catch(broke(n));

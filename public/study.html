@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · Learn and Build</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+<script src="/vendor/hljs.js"></script>
+<script src="/theme.js"></script>
+<script type="module" src="/shell.js" blocking="render"></script>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+// Learn and Build are one page with two views. "Read": the lessons, and the mission below them. "Code": the same lessons and steps in a
+// column next to the editor, with the Mentor on the other side. /learn opens the first view, /build the second.
+import { page, esc, toast, daySelector, pageHead, count, qs, ICONS } from '/app.js';
+import { lessons, openLesson, closeLesson, showPassage } from '/study/lessons.js';
+import { mission } from '/study/mission.js';
+import { workspace } from '/study/workspace.js';
+import { dock, ask, repaint } from '/mentor.js';
+
+const { api, renderNav, every, wait, onLeave, onPage } = page();
+const s = await renderNav(location.pathname);
+const app = document.getElementById('app'); const html = document.documentElement;
+let n = Number(qs('day')) || s.currentDay;
+let view = location.pathname === '/build' ? 'code' : 'read'; let part = 'mission'; let wanted = view === 'code' ? qs('file') : null; // ?file= : the Code Map opens a file here
+const put = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private */ } }; const got = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const slim = () => innerWidth < 1000;
+
+const box = (cls, id) => { const d = document.createElement('div'); d.className = cls; if (id) d.id = id; return d; };
+let day = null; let les = null; let mis = null; let ws = null; let text = () => {}; let over = null; // text(): writes the lessons, once; over: ends what belongs to the day that was on screen before
+
+async function load(first = false) {
+  over?.abort(); over = new AbortController(); const end = over.signal; const bye = (f) => end.addEventListener('abort', f, { once: true });
+  const r = await api.get(`/api/day/${n}`); const notes = r.locked && !r.peek ? {} : await api.get(`/api/notes/${n}`).catch(() => ({})); const d = r.day; day = d; closeLesson();
+  ws = null; app.forge = null; // both made below, once per day on screen
+  if (r.locked && !r.peek) {
+    leaveCode(); view = 'read'; address();
+    app.innerHTML = pageHead({ eyebrow: `Day ${n}, week ${d.week}`, title: d.title, line: d.tagline || '', name: `Day ${n}: ${d.title}` }); app.querySelector('.ctl').append(daySelector(s.currentDay, n, pick));
+    app.insertAdjacentHTML('beforeend', `<div class="card lock-screen"><div class="big"><i class="ic ic-lock"></i></div><h2>Day ${n} is locked</h2><p class="muted">Finish day ${r.current} first. Days open one at a time, so each lesson builds on the last.</p><a class="btn primary" href="/learn">Go to day ${r.current}</a></div>`);
+    return;
+  }
+  app.innerHTML = `<div class="sr"></div>
+    <div class="sx-top"><div class="seg" role="group" aria-label="View"><button type="button" data-v="read">Read</button><button type="button" data-v="code" class="on">Code</button></div><span class="sx-day"></span><h1></h1><span class="sx-sp"></span><button type="button" class="btn sm sx-ck" data-checks></button><button type="button" class="btn primary sm" data-run>Run the checks</button><button type="button" class="btn sm sx-mb" data-mentor>${ICONS.memory}<span>Mentor</span></button></div>
+    <div class="sx"><section class="sx-guide" aria-label="Mission and lessons"><div class="sx-head"><div class="seg" role="group" aria-label="What to show"><button type="button" data-p="mission">Mission</button><button type="button" data-p="lesson">Lesson</button></div><span class="sx-steps"></span></div><div class="sx-scroll"></div></section>
+      <div class="sx-grip" data-g="g" role="separator" aria-orientation="vertical" title="Drag to change the width"></div><section class="sx-code wc" aria-label="Code"></section>
+      <div class="sx-grip" data-g="m" role="separator" aria-orientation="vertical" title="Drag to change the width"></div><div class="sx-mentor"></div></div>
+    <nav class="sx-tabs" aria-label="Parts"><button type="button" data-t="guide">Guide</button><button type="button" data-t="code">Code</button><button type="button" data-t="mentor">Mentor</button></nav>`;
+  const E = { lessons: box('stack', 'lessons'), mission: box('stack', 'mission'), checks: box('card ck'), git: box('card gc', 'gitCard') };
+  // read view
+  const sr = app.querySelector('.sr');
+  sr.innerHTML = pageHead({ eyebrow: `Learn and build. Day ${n}, week ${d.week}${d.lessons ? `. ${count(d.lessons.length, 'lesson')}, ${d.lessons.filter((l) => !l.optional).reduce((t, l) => t + l.minutes, 0)} min` : ''}`, title: d.title, line: d.tagline || '', name: `Day ${n}: ${d.title}` });
+  sr.querySelector('.ctl').append(daySelector(s.currentDay, n, pick)); sr.querySelector('.ctl').insertAdjacentHTML('beforeend', '<a class="btn primary" id="cont" href="#"></a>');
+  sr.insertAdjacentHTML('beforeend', `<div class="grid side"><div class="stack sr-col"></div><div class="stack rail"><div class="card"><div class="row between"><h3>Lessons</h3><span class="small muted" id="lcount"></span></div><div class="bar" style="margin-bottom:12px"><i id="lbar"></i></div><nav id="toc" class="toc" aria-label="Lessons"></nav>
+      <div class="row between" style="margin-top:18px"><h3>Then build it</h3><span class="small muted" id="mcount"></span></div><nav id="stoc" class="toc" aria-label="Steps of the mission"></nav><button type="button" class="btn" id="openCode" style="margin-top:14px;width:100%">Open the editor</button></div>
+      ${s.currentDay <= 3 ? '<div class="card note small"><b>How a day works.</b> Read the lesson, run and change its code, do the short practice, then mark it done. Then build: every step is explained, and you write the code right here. Three rounds of questions open the next day.</div>' : ''}</div></div>`);
+  app.querySelector('.sx-day').append(daySelector(s.currentDay, n, pick)); app.querySelector('.sx-top h1').textContent = d.mission?.title || d.title;
+
+  const hooks = { onLeave: bye };
+  const go2 = { // what a step can open
+    knows: (p) => ws?.knows(p), file: (p, o) => { code(); pane('code'); return ws.begin().then(() => ws.file(p, o)); }, insert: (t) => { code(); pane('code'); ws.insert(t); }, run: (c, o) => { code(); pane('code'); return ws.begin().then(() => ws.run(c, o)); },
+    lesson: (id, quote, need) => { if (slim() && view === 'code') pane('guide'); openLesson({ day: d, id, quote, need, api, host: view === 'code' && !slim() ? app.querySelector('.sx-code') : app, whole }); },
+    ask: (prompt, label) => { if (view === 'code') pane('mentor'); ask(prompt, label); }, checks: () => { if (view === 'code') { pane('code'); ws.panel('checks'); } }, code: () => code(), saved: () => (view === 'code' ? ws.saved() : Promise.resolve()),
+    diff: (p) => { code(); ws.begin().then(() => ws.diff(p)); }, discard: (p) => { code(); ws.begin().then(() => ws.discard(p)); },
+  };
+  ws = workspace({ root: app.querySelector('.sx-code'), api, every: (f, ms) => { const t = every(() => { if (view === 'code') f(); }, ms); bye(() => clearInterval(t)); return t; }, onLeave: bye, say: () => repaint(), lineUp: () => mis?.reconnect() });
+  les = null; text = () => { les ||= lessons(E.lessons, { api, n, r, notes, ...hooks, onDone: () => paintRead(), onEnd: () => code(), onSeen: (id) => app.querySelectorAll('#toc a').forEach((a) => a.classList.toggle('on', a.hash === `#${id}`)) }); }; if (view === 'read') text(); // next to the code they are written when you ask for them: the editor is there sooner
+  mis = d.mission?.steps?.length ? mission({ root: E.mission, checksBox: E.checks, gitBox: E.git, api, every, wait, ...hooks, n, r, s, to: go2, onChange: () => { paintTop(); paintRead(); repaint(); } }) : null;
+  Object.assign(app, { parts: E });
+
+  app.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => (b.dataset.v === 'code' ? code() : read()); });
+  app.querySelectorAll('[data-p]').forEach((b) => { if (b.closest('.sx-head')) b.onclick = () => show(b.dataset.p); });
+  app.querySelectorAll('.sx-tabs [data-t]').forEach((b) => { b.onclick = () => pane(b.dataset.t); });
+  app.querySelector('.sx-top [data-run]').onclick = () => { const x = mis?.now(); if (x?.ready) document.getElementById('toRound')?.click(); else mis?.runChecks(); };
+  app.querySelector('[data-checks]').onclick = () => { pane('code'); ws.panel('checks'); };
+  app.querySelector('[data-mentor]').onclick = () => { if (slim()) pane('mentor'); else dock(true, mentorMoved, { open: !html.classList.contains('with-mentor') }); };
+  app.querySelector('#openCode').onclick = () => code(); grips();
+  paintRead(); place(); if (view === 'code') code(true); else address(); app.forge = mis ? can : null;
+  if (first && location.hash) requestAnimationFrame(() => document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({ behavior: 'instant' }));
+}
+const pick = (k) => { n = k; address(); load().catch(fail); };
+
+// ---------------- the two views ----------------
+function address() { const at = view === 'code' ? '/build' : '/learn'; const to = `${at}${n === s.currentDay ? '' : `?day=${n}`}${view === 'read' && location.pathname === '/learn' ? location.hash : ''}`; if (location.pathname + location.search + location.hash !== to) history.replaceState(history.state, '', to); }
+/** The same lessons, steps, checks and Git stand in the view that is on screen. */
+function place() {
+  const E = app.parts; if (!E) return; const col = app.querySelector('.sr-col');
+  if (view === 'code') { app.querySelector('.sx-scroll').append(E.mission, E.lessons); ws.slot('checks').append(E.checks); ws.slot('git').append(E.git); E.mission.hidden = part !== 'mission'; E.lessons.hidden = part !== 'lesson'; } else { col.append(E.lessons, E.mission, ...(mis ? [E.checks, E.git] : [])); E.mission.hidden = !mis; E.lessons.hidden = false; }
+  app.querySelectorAll('.sx-head [data-p]').forEach((b) => b.classList.toggle('on', b.dataset.p === part));
+}
+function code(first = false) {
+  if (!ws || !mis) return; if (view === 'code' && !first && html.classList.contains('coding')) return;
+  closeLesson(); view = 'code'; html.classList.add('coding'); address(); place(); pane(app.dataset.pane || 'guide'); dock(true, mentorMoved, { open: !slim() && (got('forge.ws.mentor') ?? (innerWidth >= 1400 ? '1' : '0')) === '1' });
+  scrollTo(0, 0); paintTop(); repaint(); const at = mis.now().i; mis.step(at, true); requestAnimationFrame(() => { const el = document.getElementById(`step-${at + 1}`); const sc = app.querySelector('.sx-scroll'); if (el && at > 0) sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 14; ws.fit(); });
+  const f = wanted; wanted = null; ws.begin(fileOfStep()).then(() => (f ? ws.file(f) : null)).then(() => mis.refreshGit()).catch((e) => toast(e.message, 'err'));
+}
+function read() { if (view === 'read') return; ws.saved(); leaveCode(); view = 'read'; text(); address(); place(); paintRead(); repaint(); scrollTo(0, 0); }
+function leaveCode() { html.classList.remove('coding', 'with-mentor'); dock(false); closeLesson(); }
+const fileOfStep = () => { const m = day.mission; const i = mis.now().i; const text = [m.steps[i]?.detail_md, m.contracts_md].join('\n'); return [...text.matchAll(/`([\w./-]+\/[\w.-]+\.(?:py|tsx?|jsx?|mjs|css|html|json|md))`/g)].map((x) => x[1])[0] || null; };
+function show(p) { part = p; if (p === 'lesson') text(); place(); const sc = app.querySelector('.sx-scroll'); sc.scrollTop = 0; if (p === 'mission') mis?.step(mis.now().i); repaint(); }
+/** The whole lesson, at the passage the small window showed. */
+function whole(id, quote) { if (view === 'code') { part = 'lesson'; text(); place(); } requestAnimationFrame(() => showPassage(document.getElementById(`lesson-${id}`), quote)); }
+/** On a small screen one part at a time. */
+function pane(p) { app.dataset.pane = p; app.querySelectorAll('.sx-tabs [data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === p)); if (view === 'code' && slim()) dock(true, mentorMoved, { open: p === 'mentor' }); ws?.fit(); }
+function mentorMoved(open, byHand) { html.classList.toggle('with-mentor', open); app.querySelector('[data-mentor]')?.classList.toggle('on', open); if (byHand && !slim()) put('forge.ws.mentor', open ? '1' : '0'); if (!open && slim() && app.dataset.pane === 'mentor') pane('code'); requestAnimationFrame(() => ws?.fit()); }
+
+// ---------------- what the bars say ----------------
+function paintTop() {
+  const x = mis?.now(); if (!x) return; const sp = app.querySelector('.sx-steps'); if (!sp) return;
+  sp.innerHTML = `<button type="button" class="btn sm icon" data-b aria-label="The step before" ${x.i ? '' : 'disabled'}>\u2039</button><b>Step ${x.i + 1} of ${mis.total}</b><button type="button" class="btn sm icon" data-n aria-label="The next step" ${x.i < mis.total - 1 ? '' : 'disabled'}>\u203a</button>`;
+  sp.querySelector('[data-b]').onclick = () => { if (part !== 'mission') show('mission'); mis.step(x.i - 1); }; sp.querySelector('[data-n]').onclick = () => { if (part !== 'mission') show('mission'); mis.step(x.i + 1); };
+  app.querySelector('[data-checks]').innerHTML = `<i style="--v:${x.checks ? x.passed / x.checks : 0}"></i>${x.passed} of ${x.checks} checks`; const b = app.querySelector('.sx-top [data-run]'); b.textContent = mis.running() ? 'Running' : x.ready ? 'Take the next round' : 'Run the checks'; b.disabled = mis.running() || mis.locked; // a day you only look into ahead cannot be checked
+}
+function paintRead() {
+  if (!les || !app.querySelector('#toc')) return; const d = day; const c = les.count(); const done = les.done; const q = (x) => app.querySelector(x);
+  q('#lbar').style.setProperty('--v', c.total ? c.passed / c.total : 0); q('#lcount').textContent = `${c.passed} of ${c.total} done`;
+  q('#toc').innerHTML = d.lessons.map((l) => `<a href="#lesson-${esc(l.id)}"><span class="ico ${done[l.id] ? 'pass' : ''}">${done[l.id] ? '\u2713' : ''}</span><span>${esc(l.title)}</span><span class="tiny">${l.minutes} min</span></a>`).join('');
+  const st = mis?.names() || []; q('#mcount').textContent = st.length ? `${st.filter((x) => x.done).length} of ${st.length} steps` : ''; q('#stoc').innerHTML = st.map((x, i) => `<a href="#step-${i + 1}" data-s="${i}"><span class="ico ${x.done ? 'pass' : ''}">${x.done ? '\u2713' : ''}</span><span>${esc(x.title.replace(/`/g, ''))}</span></a>`).join('');
+  q('#stoc').querySelectorAll('a').forEach((a) => { a.onclick = (e) => { e.preventDefault(); mis.step(Number(a.dataset.s), true); code(); }; }); q('#openCode').hidden = !mis;
+  const next = d.lessons.find((l) => !done[l.id] && !l.optional); const go = q('#cont'); go.textContent = next ? (Object.keys(done).length ? 'Continue' : 'Start reading') : 'Build it'; go.href = next ? `#lesson-${next.id}` : '/build'; go.hidden = !next && !mis; go.onclick = next ? null : (e) => { e.preventDefault(); code(); };
+}
+/** The widths of the columns, kept for next time. */
+function grips() {
+  for (const k of ['g', 'm']) { const v = got(`forge.ws.${k}`); if (v) app.style.setProperty(`--${k}w`, `${v}px`); }
+  app.querySelectorAll('.sx-grip').forEach((g) => { g.onpointerdown = (e) => {
+    e.preventDefault(); g.setPointerCapture(e.pointerId); const k = g.dataset.g; const b = app.querySelector('.sx').getBoundingClientRect(); let w = 0; html.classList.add('dragging');
+    g.onpointermove = (m) => { w = Math.round(Math.max(300, Math.min(b.width - 620, k === 'g' ? m.clientX - b.left : b.right - m.clientX))); app.style.setProperty(`--${k}w`, `${w}px`); html.style.setProperty(`--${k}w`, `${w}px`); };
+    g.onpointerup = () => { g.onpointermove = g.onpointerup = null; html.classList.remove('dragging'); if (w) put(`forge.ws.${k}`, String(w)); ws?.fit(); };
+  }; });
+  if (got('forge.ws.m')) html.style.setProperty('--mw', `${got('forge.ws.m')}px`);
+}
+
+// ---------------- the Mentor ----------------
+onPage(document, 'forge-screen', ({ detail: x }) => { // what is on screen, for a question
+  if (view !== 'code' || !mis) return; const now = mis.now(); x.title = `${day.mission.title}`; x.code = { step: `${now.i + 1} of ${mis.total}: ${now.title}`, ...ws.context() }; (x.wait ||= []).push(ws.saved());
+});
+onPage(document, 'forge-insert', ({ detail: t }) => { pane('code'); ws?.insert(t); });
+onPage(document, 'forge-run', ({ detail: x }) => { pane('code'); ws?.run(x.command, { shell: x.shell }); });
+onPage(document, 'forge-git', () => mis?.refreshGit());
+onPage(document, 'forge-turn', () => { if (view === 'code') { ws.refresh(); mis?.refreshGit(); } });
+let was = innerWidth; onPage(window, 'resize', () => { if (view === 'code' && (was < 1000) !== slim()) pane(app.dataset.pane || 'guide'); was = innerWidth; });
+const can = { // what the Mentor may do here (POST /api/ui)
+  async code(c) { code(); pane('code'); await ws.begin(); await ws.point(c); }, step(c) { part = 'mission'; code(); place(); pane('guide'); mis?.step(c.n - 1); },
+  lesson(c) { const l = day.lessons.find((x) => x.id === c.id); if (l) openLesson({ day, id: c.id, quote: c.quote, need: c.text, api, host: view === 'code' && !slim() ? app.querySelector('.sx-code') : app, whole }); },
+};
+onPage(document, 'keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !e.target.closest?.('.monaco-editor, .wc-term, .mb')) closeLesson(); });
+onLeave(() => { over?.abort(); leaveCode(); });
+const fail = (e) => { app.innerHTML = `<div class="card warn">${esc(e.message)}</div>`; };
+load(true).catch(fail);
+</script>
+</body>
+</html>

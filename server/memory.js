@@ -64,8 +64,8 @@ const BY_DAY = new Set(['/learn', '/build', '/assess']);
 /** { where, link, track } of a question: the lesson when it is known, otherwise the page. */
 function place(a) {
   const path = a.page?.split('?')[0]; if (!path) return { where: 'The Mentor bar', link: null, track: null };
-  const lesson = path === '/learn' ? getDay(a.day)?.lessons?.find((l) => l.title === a.lesson) : null;
-  return { where: [BY_DAY.has(path) && a.day ? `Day ${a.day}` : '', PAGES[path], lesson?.title || (path === '/build' ? a.title : '')].filter(Boolean).join(', '), link: BY_DAY.has(path) && a.day ? `${path}?day=${a.day}${lesson ? `#lesson-${lesson.id}` : ''}` : a.page, track: lesson?.track || null };
+  const lesson = path === '/learn' || path === '/build' ? getDay(a.day)?.lessons?.find((l) => l.title === a.lesson) : null;
+  return { where: [BY_DAY.has(path) && a.day ? `Day ${a.day}` : '', PAGES[path], lesson?.title || (path === '/build' ? a.title : '')].filter(Boolean).join(', '), link: BY_DAY.has(path) && a.day ? `${lesson && path === '/build' ? '/learn' : path}?day=${a.day}${lesson ? `#lesson-${lesson.id}` : ''}` : a.page, track: lesson?.track || null };
 }
 const dates = (t) => new Set(t.asks.map((a) => new Date(Date.parse(a.at) - 4 * 3600000).toDateString())).size; // a night is one occasion
 /** Left open in the conversation, but the day was finished afterwards: its checks and rounds passed, so they solved the rest themselves. */

@@ -97,6 +97,8 @@ export const ICONS = {
   mentor: I('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
   search: I('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
   cal: I('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+  files: I('<path d="M3 6a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  down: I('<path d="m6 9 6 6 6-6"/>'),
   clock: I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   flame: I('<path d="M12 2s5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 1-3.5S9 11 11 11c0-4 1-9 1-9z"/>'),
   sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
@@ -116,7 +118,7 @@ export const ICONS = {
 };
 
 const NAV = [
-  [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn', 'learn'], ['/build', 'Build', 'build'], ['/assess', 'Assess', 'assess'], ['/notes', 'Notes', 'notes'], ['/memory', 'Memory', 'memory']],
+  [['/', 'Today', 'today'], ['/fuel', 'Fuel', 'flame'], ['/learn', 'Learn and Build', 'learn'], ['/assess', 'Assess', 'assess'], ['/notes', 'Notes', 'notes'], ['/memory', 'Memory', 'memory']],
   [['/resume', 'Resume', 'resume'], ['/interview', 'Interview', 'talk'], ['/commits', 'Commits', 'commit']],
   [['/plan', 'Plan', 'plan'], ['/progress', 'Progress', 'chart'], ['/codemap', 'Code Map', 'code']],
   [['/settings', 'Settings', 'gear'], ['/howto', 'How to', 'help']],
@@ -133,7 +135,7 @@ export function buildShell(active) {
   const side = document.createElement('aside');
   side.className = 'sidebar';
   side.innerHTML = `<a class="idcard" href="/" aria-label="Forge, go to Today"><span class="ph"><i></i></span><b id="meName">Forge</b><span id="meDay">&nbsp;</span></a>
-    <nav class="nav" aria-label="Pages"><span class="nav-pill"></span>${NAV.map((items) => items.map(([h, l, ic]) => `<a class="nav-item" href="${h}" title="${l}">${ICONS[ic]}<span>${l}</span></a>`).join('')).join('<hr>')}</nav>
+    <nav class="nav" aria-label="Pages"><span class="nav-pill"></span>${NAV.map((items) => items.map(([h, l, ic]) => `<a class="nav-item" href="${h}" data-page="${h}" title="${l}">${ICONS[ic]}<span>${l}</span></a>`).join('')).join('<hr>')}</nav>
     <div class="side-card" id="sideCard"></div>
     <div class="side-foot"><button class="theme-btn" id="themeBtn" title="Switch theme"></button></div>`;
   const head = document.createElement('div');
@@ -148,9 +150,9 @@ export function buildShell(active) {
   paintTheme();
   const pill = side.querySelector('.nav-pill');
   const mark = (path) => {
-    const at = path === '/admin' ? '/settings' : path;
+    const at = { '/admin': '/settings', '/build': '/learn' }[path] || path;
     side.querySelectorAll('.nav-item').forEach((a) => {
-      const on = a.getAttribute('href') === at;
+      const on = a.dataset.page === at;
       a.classList.toggle('active', on);
       if (on) { a.setAttribute('aria-current', 'page'); pill.style.transform = `translateY(${a.offsetTop}px)`; } else a.removeAttribute('aria-current');
     });
@@ -229,6 +231,8 @@ export function paintTop(s) {
   if (dy) dy.textContent = `Day ${s.currentDay} of ${s.total}`;
   const ph = document.querySelector('.idcard .ph');
   if (ph && s.photos?.avatar && !ph.querySelector('img')) ph.innerHTML = `<img src="${s.photos.avatar.src}" alt="" style="object-position:${s.photos.avatar.pos || '50% 30%'}">`;
+  const study = document.querySelector('.nav-item[data-page="/learn"]'); // one page with two views: it opens where the evening goes on
+  if (study) study.href = s.day?.eval?.learn?.ok && !s.day.eval.build.ok ? '/build' : '/learn';
   const card = document.getElementById('sideCard');
   if (card) {
     card.innerHTML = `<div class="bar" title="${s.completed} of ${s.total} days done"><i style="--v:${s.total ? s.completed / s.total : 0}"></i></div><div class="row between tiny muted" style="margin-top:8px"><span>${s.streak ? `${count(s.streak, 'day')} in a row` : `${s.completed} done`}</span>${s.today.projectedFinish ? `<span title="At today's pace">to ${new Date(`${s.today.projectedFinish}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>` : ''}</div>`;
@@ -424,8 +428,8 @@ const TOUR = [
   { page: '/', sel: null, title: 'Welcome to Forge', text: 'Every day has three parts. You <b>learn</b> something, <b>build</b> it into your project, and answer questions that open the next day. Nine short steps show you around.' },
   { page: '/', sel: '.mb-bar', title: 'The Mentor runs everything', text: 'This bar is on every page. Ask it anything in your own words, or tell it what to do (<b>open the plan</b>, <b>take tomorrow off</b>). Under the box are ready-made actions: the <b>+</b> adds your own instructions. <b>Ctrl K</b> opens it. What you ask is kept under <b>Memory</b>.' },
   { page: '/', sel: ['.stage .go', '.stage .txt'], title: 'Start here every evening', text: 'The gold button always leads to the next thing to do. Above it runs the time until the day closes.' },
-  { page: '/learn', sel: ['#lessons .lesson', 'main .card'], title: 'Learn', text: 'Read, run the code right on the page, and watch the first video if you want more. Something you did not get at once? Select it and press <b>Add to notes</b>: how it works is written down for you.' },
-  { page: '/build', sel: ['#runAll', '#checks'], card: true, title: 'Build', text: 'Follow the steps in your own editor, then press <b>Run the checks</b>. Forge tests your code and sees whether you committed and pushed it.' },
+  { page: '/learn', sel: ['#lessons .lesson', 'main .card'], title: 'Learn', text: 'Read, run the code right on the page, and watch the first video if you want more. Something you did not get at once? Select it and press <b>Add to notes</b>: how it works is written down for you. The mission of the day stands below the lessons.' },
+  { page: '/build', sel: ['.sx-guide', '#mission', 'main'], title: 'Build', text: 'The same page with your code open. Every step is explained here, and it opens the exact place in the lesson. You write in the middle, with a real terminal below. The Mentor sits beside you and sees your file. Then press <b>Run the checks</b>.' },
   { page: '/assess', sel: ['.stepper', 'main'], title: 'Assess', text: 'Three rounds, easy to hard. A question you miss comes back after a few days until you have it. Passing all three opens the next day.' },
   { page: '/resume', sel: ['#pick', 'main .card'], title: 'Ready to explain', text: 'Every line of your resume opens its story: the one-minute answer, how it was done, and what people will ask. <b>Interview</b> asks you a few questions a day, and <b>Commits</b> helps you tell the work behind it.' },
   { page: '/plan', sel: ['.voyage .txt', 'main'], title: 'Around the world', text: 'Every finished day takes you to the next city. Drag the Earth to spin it, or point at a stop to see its day.' },

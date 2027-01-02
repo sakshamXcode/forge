@@ -8,6 +8,7 @@ import { status as roundsOf } from './assess.js';
 import { count } from './words.js';
 import { duration } from './tonight.js';
 import { lookUp } from './resume/index.js';
+import { scrub } from './log.js';
 
 export const PAGES = {
   '/': 'Today', '/fuel': 'Fuel', '/learn': 'Learn', '/build': 'Build', '/assess': 'Assess', '/plan': 'Plan', '/codemap': 'Code Map', '/progress': 'Progress', '/settings': 'Settings', '/howto': 'How to', '/resume': 'Resume', '/interview': 'Interview', '/commits': 'Commits', '/notes': 'Notes', '/memory': 'Memory',
@@ -39,8 +40,14 @@ export function uiCommand(c = {}) {
     case 'fuel': return { action: 'fuel', deck: clean(c.deck || 'today', 40) };
     case 'theme': return ['light', 'dark', 'system'].includes(c.value) ? { action: 'theme', value: c.value } : fail('theme value must be light, dark or system');
     case 'toast': return { action: 'toast', text: clean(c.text) || fail('text needed') };
+    case 'code': { // open a file of the project in the editor, mark lines in it and say something about them
+      const file = clean(c.file, 300).replace(/\\/g, '/'); if (!file || /^(\/|[a-z]:)/i.test(file) || file.split('/').some((x) => x === '..' || x.toLowerCase() === '.git')) fail('"file" must be a path inside the project');
+      const line = Math.max(0, Math.round(Number(c.line)) || 0); return { action: 'code', file, line, to: Math.max(line, Math.round(Number(c.to)) || 0), text: clean(c.text, 400) };
+    }
+    case 'step': return Number(c.n) >= 1 ? { action: 'step', n: Math.round(Number(c.n)) } : fail('"n" is the number of a step, 1 for the first');
+    case 'lesson': return { action: 'lesson', id: clean(c.id, 80) || fail('"id" of the lesson needed'), quote: clean(c.quote, 400), text: clean(c.text, 200) };
     case 'highlight': return { action: 'highlight', target: clean(c.target, 120) || fail('target needed (a CSS selector)'), text: clean(c.text) };
-    default: return fail('unknown action. Use open, focus, focus-stop, fuel, theme, tour, toast, highlight or refresh');
+    default: return fail('unknown action. Use open, code, step, lesson, focus, focus-stop, fuel, theme, tour, toast, highlight or refresh');
   }
 }
 
@@ -84,6 +91,8 @@ export function instant(raw, vm, api = {}) {
     const hit = WORDS.find(([re]) => re.test(m[1]));
     if (hit) return open(hit[1]);
   }
+  if ((m = raw.trim().match(/^(?:open|show(?: me)?|go to)?\s*(?:the )?(?:file )?([\w./-]*[\w-]\.(?:py|tsx?|jsx?|mjs|json|md|css|html|toml|txt|sql|ya?ml))$/i))) return { reply: `Opening **${m[1]}**.`, ui: [{ action: 'code', file: m[1], line: 0, to: 0, text: '' }] };
+  if ((m = t.match(/^(?:open |go to |show me |show )?(?:the )?step (\d{1,2})$/))) return { reply: `Step ${Number(m[1])}.`, ui: [{ action: 'step', n: Number(m[1]) }] };
   // the resume and the interview
   if (/^(?:attack|test|check|challenge) (?:me on )?my numbers$/.test(t)) return open('/interview?mode=numbers', 'Defend your numbers. Say where each one comes from.');
   if ((m = t.match(/^(?:start |begin |do |give me |run )?(?:a |an )?(?:(\d{2}) ?(?:min(?:ute)?s?) )?mock(?: interview)?(?: (?:for |of )?(\d{2}) ?(?:min(?:ute)?s?)?)?(?: (?:for |as )?(?:a |an )?(backend|front ?end|full ?stack|ai)(?: engineer| developer| role)?)?$/))) {
@@ -174,11 +183,17 @@ export function instant(raw, vm, api = {}) {
 }
 
 /** One line telling Claude what the learner is looking at. */
-export function screenContext({ page, title, lesson, selection } = {}, recent = []) {
+export function screenContext({ page, title, lesson, selection, code } = {}, recent = []) {
   const bits = [`page ${clean(page, 60) || '/'}`];
   if (title) bits.push(`heading "${clean(title, 120)}"`);
   if (lesson) bits.push(`reading "${clean(lesson, 120)}"`);
   if (selection) bits.push(`selected text: "${clean(selection, 900)}"`);
+  if (code && typeof code === 'object') { // the editor: the file is saved before the question is sent, so read it from the project
+    if (code.step) bits.push(`mission step ${clean(code.step, 140)}`);
+    if (code.file) bits.push(`in the editor: ${clean(code.file, 200)}${Number(code.line) ? `, cursor in line ${Number(code.line)}: "${clean(code.at, 160)}"` : ''}`);
+    for (const p of (Array.isArray(code.problems) ? code.problems : []).slice(0, 5)) bits.push(`the editor underlines line ${Number(p.line) || 0}: "${clean(p.text, 220)}"`);
+    if (code.terminal) bits.push(`last lines of the terminal: "${scrub(clean(String(code.terminal).slice(-1200), 1200))}"`);
+  }
   if (recent.length) bits.push(`commands already done instantly: ${recent.map((r) => clean(r, 60)).join(' / ')}`);
   return `[On screen: ${bits.join(' | ')}]`;
 }

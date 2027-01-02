@@ -15,8 +15,8 @@ const atDoor = () => document.documentElement.classList.contains('door-open');
 // ---------------- what is selected, and where it stands ----------------
 function place(el) {
   const lesson = el.closest('.lesson[id^="lesson-"]'); const card = el.closest('.card, article, section');
-  const title = (lesson?.querySelector('h2') || card?.querySelector('h1, h2, h3') || document.querySelector('main h1'))?.textContent || document.title;
-  return { page: location.pathname + location.search, day: dayShown(), lesson: lesson?.id.slice(7) || null, title: title.trim().slice(0, 160), chat: !!el.closest('.mb-feed') };
+  const title = (lesson?.closest('.lw')?.querySelector('header b') || lesson?.querySelector('h2') || card?.querySelector('h1, h2, h3') || document.querySelector('main h1'))?.textContent || document.title;
+  return { page: lesson ? `/learn?day=${dayShown()}` : location.pathname + location.search, day: dayShown(), lesson: lesson?.id.slice(7).replace(/-window$/, '') || null, title: title.trim().slice(0, 160), chat: !!el.closest('.mb-feed') };
 }
 /** { text, rect, range, data } of the current selection, or null. data is what the server keeps. */
 export function picked() {
@@ -35,7 +35,7 @@ export function picked() {
 }
 
 // The page as one line of letters without any spaces (they differ between what is shown and what is selected), with the place of each letter.
-const NOT_TEXT = 'button, input, textarea, select, script, style, svg, .run-bar, .run-out, .notes, .marked, .phero, [aria-hidden="true"]';
+const NOT_TEXT = '.wc, button, input, textarea, select, script, style, svg, .run-bar, .run-out, .notes, .marked, .phero, [aria-hidden="true"]';
 const strip = (t) => String(t || '').replace(/\u2026$/, '').replace(/\s+/g, '');
 function letters(root) {
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (n) => (n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT : n.matches(NOT_TEXT) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP));
@@ -86,7 +86,8 @@ export const letGo = () => { held = null; };
 export const keepHeld = (mine) => { const p = held; held = null; return keep(p, mine); };
 
 // ---------------- the small menu next to a selection ----------------
-let mentor = null; let menu = null;
+let mentor = null; let menu = null; let offerBox = () => {};
+export const offer = (p) => offerBox(p);
 /** m: { actions: [[label, run(text, note)]], ask(text, note) }. Without the Mentor (at the door) only saving is offered. */
 export function withMentor(m) { mentor = m; mountNotes(); }
 export function mountNotes() {
@@ -115,13 +116,20 @@ export function mountNotes() {
       beside(box, p.rect, p.edge); box.classList.add('on');
     }, 10);
   });
+  /** The same menu for text the browser cannot select: code in the editor. */
+  offerBox = (p) => {
+    if (atDoor() || using()) return; pick = { range: null, ...p, data: { page: `/build?day=${dayShown()}`, day: dayShown(), lesson: null, chat: false, ...p.data } }; closeCard();
+    note.placeholder = 'Ask about this code'; note.setAttribute('aria-label', note.placeholder); ask.hidden = false; row.replaceChildren(); button(`${ICONS.notes}Add to notes`, keep, 'keep');
+    for (const [label, run] of mentor?.actions || []) button(esc(label), (x, n) => run(x.text, n));
+    beside(box, p.rect, p.edge); box.classList.add('on');
+  };
   note.oninput = () => { ask.disabled = !note.value.trim(); };
   box.querySelector('form').onsubmit = (e) => { e.preventDefault(); if (ask.hidden) fire(keep); else if (note.value.trim()) fire((x, n) => mentor.ask(x.text, n)); };
   // Escape closes what lies on top: first this menu, wherever the focus is, then a note, then the Mentor bar
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.classList.contains('on')) { e.stopImmediatePropagation(); e.preventDefault(); hide(); } }, true);
   box.addEventListener('mousedown', (e) => { if (e.target !== note) e.preventDefault(); });
   document.addEventListener('scroll', (e) => { if (e.target !== note && !using()) hide(); }, true);
-  document.addEventListener('keydown', (e) => { if (!using() && e.target.isContentEditable) hide(); }); // typing in a code box
+  document.addEventListener('keydown', (e) => { if (!using() && (e.target.isContentEditable || e.target.closest?.('.monaco-editor'))) hide(); }, true); // typing in a code box or in the editor
   document.addEventListener('pointerdown', (e) => { if (e.target.closest?.('.mb') && !e.target.closest('.mb-feed')) hide(); }, true); // on to the Mentor bar
   document.addEventListener('forge-page', hide);
   watch();
@@ -144,7 +152,7 @@ function aside(box, r, column) {
 // ---------------- the gold line under what was kept ----------------
 const READING = ['/learn', '/build', '/assess', '/resume', '/interview', '/commits', '/howto'];
 let list = []; let marks = []; let shown = ''; let timer = 0; let seen = null;
-const key = () => (READING.includes(location.pathname) ? `${location.pathname}?${dayShown()}` : '');
+const key = () => (READING.includes(location.pathname) ? `${location.pathname.replace('/build', '/learn')}?${dayShown()}` : ''); // Learn and Build are one page
 async function load() {
   const k = shown = key(); list = k ? list : [];
   if (k) { const r = await api.get(`/api/pointers?path=${location.pathname}&day=${dayShown()}`).catch(() => null); if (shown !== k) return; if (r) list = r.pointers; }
@@ -166,7 +174,7 @@ function paint() {
 /** A page draws itself in pieces and Learn changes its day without a new page: look again a moment after every change. */
 export function pageReady() {
   seen?.disconnect(); const main = document.querySelector('main'); if (!main) return;
-  seen = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(() => { if (key() !== shown) load(); else if (list.length) paint(); }, 250); });
+  seen = new MutationObserver((all) => { if (all.every((m) => m.target.closest?.('.wc'))) return; /* the editor and the terminal draw all the time */ clearTimeout(timer); timer = setTimeout(() => { if (key() !== shown) load(); else if (list.length) paint(); }, 250); });
   seen.observe(main, { childList: true, subtree: true }); load();
 }
 const near = (r, x, y) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 2 && y <= r.bottom + 4;

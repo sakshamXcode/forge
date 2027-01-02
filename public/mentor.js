@@ -22,6 +22,8 @@ let task = null; // {label, prompt}: an action that waits for instructions
 // ---------------- app control ----------------
 export async function runUI(commands = []) {
   for (const c of commands) {
+    if (['code', 'step', 'lesson'].includes(c.action)) { if (!['/learn', '/build'].includes(location.pathname)) await go('/build'); const at = await appear(() => document.querySelector('main')?.forge, 6000); await at?.[c.action](c); continue; }
+    if (c.action === 'open' && location.pathname === '/build' && /^\/build(\?run=1)?$/.test(c.to)) { if (c.to.includes('run')) document.getElementById('runAll')?.click(); continue; } // already there: the editor stays as it is
     if (c.action === 'open') { if (el.classList.contains('open') && innerWidth < 900) close(); await go(c.to); }
     if (c.action === 'theme') window.forgeTheme?.set(c.value);
     else if (c.action === 'fuel') { close(); (await import('/fuel.js')).playDeck(S, c.deck); }
@@ -59,8 +61,10 @@ async function spotlight(target, text) {
 // ---------------- what is on screen ----------------
 function screen() {
   let lesson = '';
-  for (const c of document.querySelectorAll('.lesson')) { const r = c.getBoundingClientRect(); if (r.top < innerHeight * 0.55 && r.bottom > 120) lesson = c.querySelector('h2')?.textContent || ''; }
-  return { page: location.pathname + location.search, title: document.querySelector('main h1')?.textContent?.trim() || document.title, lesson, selection };
+  for (const c of document.querySelectorAll('.lesson')) { const r = c.getBoundingClientRect(); const h = c.querySelector('h2'); if (h && r.top < innerHeight * 0.55 && r.bottom > 120) lesson = h.textContent; }
+  const s = { page: location.pathname + location.search, title: document.querySelector('main h1')?.textContent?.trim() || document.title, lesson, selection };
+  document.dispatchEvent(new CustomEvent('forge-screen', { detail: s })); // the page with the editor adds the file, the line, the step; wait: what has to be saved first
+  return s;
 }
 /** What is selected on the page right now. Reading it before a click into the bar matters: that click clears the selection. */
 function selected() {
@@ -71,7 +75,7 @@ const clip = (t, n) => `${esc(t.slice(0, n))}${t.length > n ? '\u2026' : ''}`;
 function paintContext() {
   const s = screen();
   ctxRow.innerHTML = selection ? `<span class="mb-ctx sel"><span>About \u201c${clip(selection, 90)}\u201d</span><button title="Forget the selected text" aria-label="Forget the selected text" data-unsel>\u2715</button></span>`
-    : `<span class="mb-ctx">${ICONS.eye || ICONS.search}<span>I can see: ${clip(s.lesson || s.title || 'this page', 70)}</span></span>`;
+    : `<span class="mb-ctx">${ICONS.eye || ICONS.search}<span>I can see: ${s.code ? clip([s.code.file && `${s.code.file.split('/').pop()}${s.code.line ? `, line ${s.code.line}` : ''}`, `step ${s.code.step.split(':')[0]}`, s.code.problems?.length && `${s.code.problems.length} underlined`].filter(Boolean).join(', '), 90) : clip(s.lesson || s.title || 'this page', 70)}</span></span>`;
   ctxRow.querySelector('[data-unsel]')?.addEventListener('click', () => { selection = ''; letGo(); paintContext(); paintActions(); input.focus(); });
 }
 
@@ -88,6 +92,7 @@ const userSays = (t, about) => { bubble('me', `${about ? `<q>${clip(about, 160)}
 function mentorSays(text, { links, undo, instant } = {}) {
   const b = bubble('bot', '<div class="md"></div>', instant ? 'fast' : '');
   setMd(b.querySelector('.md'), text);
+  for (const pre of b.querySelectorAll('pre')) { const code = pre.querySelector('code'); const shell = /language-(powershell|ps1|pwsh|bash|sh|shell|console|cmd)\b/.exec(code?.className || '')?.[1]; const x = document.createElement('button'); x.className = 'btn sm put'; x.textContent = shell ? 'Run it in my terminal' : 'Put in my file'; x.title = shell ? '' : 'Puts it into the open file, below the line you are on'; x.onclick = () => document.dispatchEvent(new CustomEvent(shell ? 'forge-run' : 'forge-insert', { detail: shell ? { command: code.textContent, shell: /^(bash|sh)$/.test(shell) ? 'bash' : '' } : code?.textContent || '' })); pre.append(x); } // only shown next to the editor
   if (links?.length || undo) {
     const r = document.createElement('div');
     r.className = 'mb-links';
@@ -141,7 +146,8 @@ async function loadHistory(all = false) {
   scroll();
 }
 function hello() {
-  bubble('hello', `<h2>I run Forge for you.</h2><p>Write anything in the box above, in your own words: a question about the lesson, a problem with your code, or something to change in your plan or in Forge itself.</p>`);
+  bubble('hello', docked ? '<h2>I sit next to your code.</h2><p>I see the file you have open, the line you are on, your step and the terminal. Ask in your own words, or select code and ask about it. I give you hints first; if you want the code itself, say so.</p>'
+    : '<h2>I run Forge for you.</h2><p>Write anything in the box above, in your own words: a question about the lesson, a problem with your code, or something to change in your plan or in Forge itself.</p>');
 }
 
 // ---------------- status, usage ----------------
@@ -211,7 +217,7 @@ function pageActions() {
   return {
     '/': [same('What\u2019s next'), same('How am I doing'), ['Plan my evening', 'Plan my evening with me: what to do first, how long each part takes, and what to leave out if I run late.'], same('Take tomorrow off')],
     '/learn': [DO.explain(), DO.example(), DO.quiz(), ['What the mission needs', 'What from this lesson do I need for today\u2019s mission?']],
-    '/build': [['Give me a hint', 'I\u2019m stuck on the mission. Look at my code and give me a hint that lets me find it myself, not the solution.'], ['Review my code', 'Review my code for today\u2019s mission: what is good, what to fix, and why.'], ['Why does it fail', 'Why is my check failing? Look at my code and the check\u2019s output.'], ['Explain the mission', 'Explain today\u2019s mission in simple words: what I am building and why.'], same('Run the checks')],
+    '/build': [['What do I do now', 'Look at the step I am on and at my file as it is now. Tell me the one next thing to do: where it goes and what it has to achieve. Two or three sentences, not the finished code.'], ['Give me a hint', 'I\u2019m stuck on the mission. Look at my code and give me a hint that lets me find it myself, not the solution.'], ['Review my code', 'Review my code for today\u2019s mission: what is good, what to fix, and why.'], ['Why does it fail', 'Something does not work. Look at my code, at what the editor underlines, at the terminal and at the last checks. Say in simple words what goes wrong and where, and show me the line in the editor.'], ['Explain this step', 'Explain the step I am on in simple words: what I am making, what goes in, what comes out, and a tiny example with other data.'], same('Run the checks')],
     '/assess': [['Explain my mistake', 'Explain my last mistake, and how to spot it next time.'], ['More practice', 'Give me more practice on my weak spot.'], same('Start the next round')],
     '/resume': [['Teach me this line', 'Teach me the resume line I have open, from zero, in small steps. Ask me one question after each step and wait.'], ['Grill me on it', 'Be the interviewer and grill me on the resume line I have open: one question at a time, then say what was missing in my answer.'], ['What must I not say', 'What must I be careful about on this line? Which wording is honest and which is not?'], same('Every line in one minute')],
     '/interview': [['Ask me one', 'Be the interviewer: ask me one question about my resume, wait for my answer, then say what was missing.'], ['Weakest line', 'Which resume line am I weakest at, and what should I do about it today?'], same('Attack my numbers'), same('Mock interview 30 minutes')],
@@ -227,6 +233,7 @@ function pageActions() {
 function paintActions() {
   const list = pageActions();
   acts.innerHTML = `<p></p>${list.map(([l], i) => `<span class="mb-act"><button data-run="${i}">${esc(l)}</button><button data-add="${i}" aria-label="Add instructions to: ${esc(l)}" title="Add your instructions">+</button></span>`).join('')}`;
+  acts.dataset.at = location.pathname + !!selection;
   acts.querySelectorAll('[data-run]').forEach((x) => { x.onclick = () => run(list[x.dataset.run]); });
   acts.querySelectorAll('[data-add]').forEach((x) => { x.onclick = () => { const [label, prompt, f] = list[x.dataset.add]; stage({ label, prompt, f }); }; });
   paintBox();
@@ -249,6 +256,7 @@ export async function send(text, { ai = false, force = false } = {}) {
   lastText = text; task = null;
   input.value = ''; paintSuggestions();
   const seen = screen(); // before anything moves: what the question is about
+  await Promise.all(seen.wait || []); delete seen.wait; // the file in the editor is on the disk before the Mentor reads it
   if (!el.classList.contains('open')) open(); else input.focus(); // ready for the next question
   await earlier(); // it redraws the conversation, so it has to be done before anything is added
   feed.querySelector('.hello')?.remove();
@@ -279,6 +287,7 @@ function onEvent(e) {
   if (e.kind === 'hello') { busy = !!e.status?.busy; paintUsage(e.status?.usage); status(busy ? 'Working' : ''); return; }
   if (e.kind === 'ui') { runUI(e.commands); return; }
   if (e.kind === 'pointer') { document.dispatchEvent(new CustomEvent('forge-pointer', { detail: e })); return; }
+  if (e.kind === 'problems' || e.kind === 'guide') { document.dispatchEvent(new CustomEvent(`forge-${e.kind}`, { detail: e })); return; }
   if (e.kind === 'memory') { document.dispatchEvent(new CustomEvent('forge-memory', { detail: e })); return; }
   if (e.kind === 'focus') { import('/focus.js').then((m) => m.onFocus(e.focus, e.done)); return; }
   if (e.kind === 'day_completed') { celebrate(e.day); return; }
@@ -293,7 +302,7 @@ function onEvent(e) {
   if (e.kind === 'text') { live?.remove(); live = null; endSteps(); steps = null; mentorSays(e.text); lastReply = e.text; return; }
   if (e.kind === 'tool_use') { live?.remove(); live = null; step(e); return; }
   if (e.kind === 'tool_result') { if (e.is_error) document.getElementById(`st-${e.id}`)?.classList.add('err'); return; }
-  if (e.kind === 'turn_end') { live?.remove(); live = null; endSteps(); steps = null; busy = false; status(''); if (!el.classList.contains('open') && lastReply) peek({ reply: lastReply, more: true }); lastReply = ''; api.get('/api/state').then((s) => { S = s; paintTop(s); }).catch(() => {}); return; }
+  if (e.kind === 'turn_end') { document.dispatchEvent(new CustomEvent('forge-turn')); live?.remove(); live = null; endSteps(); steps = null; busy = false; status(''); if (!el.classList.contains('open') && lastReply) peek({ reply: lastReply, more: true }); lastReply = ''; api.get('/api/state').then((s) => { S = s; paintTop(s); }).catch(() => {}); return; }
   if (e.kind === 'error') { busy = false; status(''); bubble('bot', `<div class="md">${esc(e.text)}</div>`, 'err'); if (!el.classList.contains('open')) peek({ reply: e.text }); scroll(); }
 }
 let lastReply = '';
@@ -316,15 +325,28 @@ function peek({ reply, links, undo, more }) {
 const hidePeek = () => peekBox.classList.remove('on');
 
 // ---------------- open / close ----------------
+/** Next to the editor the Mentor is a column of the page that stays. moved(open, byHand) tells the page whether it is there. */
+let docked = false; let moved = null; let atStart = null;
+export function dock(on, tell = null, { open: show = true } = {}) {
+  if (!el) { atStart = on ? [on, tell, { open: show }] : null; return; } // the bar is not built yet
+  if (!on) { if (docked) { docked = false; moved = null; task = null; selection = ''; el.classList.remove('docked', 'open'); sug.hidden = true; status(); } return; }
+  const byHand = docked && show !== el.classList.contains('open'); docked = true; moved = tell; store(OPEN, null); hidePeek(); el.classList.add('docked'); el.classList.toggle('open', show);
+  if (show) { paintContext(); paintActions(); earlier().then(scroll); } status(); moved?.(show, byHand);
+}
+/** Something the chips and the line under the box depend on has changed. */
+export const repaint = () => { if (el?.classList.contains('open')) { paintContext(); if (acts.dataset.at !== location.pathname + !!selection) paintActions(); } };
+/** Code that is selected in the editor: the next question is about it. */
+export function regard(text) { if (!docked || selection === text.slice(0, 900)) return; selection = text.slice(0, 900); repaint(); }
 export async function open(focusInput = true) {
   hidePeek();
-  el.classList.add('open'); store(OPEN, '1');
+  if (docked && !el.classList.contains('open')) moved?.(true, true);
+  el.classList.add('open'); if (!docked) store(OPEN, '1');
   if (!selection) selection = selected();
   paintContext(); paintActions(); status();
   if (focusInput) input.focus();
   await earlier(); scroll();
 }
-export function close() { task = null; el.classList.remove('open'); store(OPEN, null); input.blur(); sug.hidden = true; status(); }
+export function close(byHand = false) { if (docked) { sug.hidden = true; if (byHand !== true) { task = null; status(); return; } moved?.(false, true); } task = null; el.classList.remove('open'); store(OPEN, null); input.blur(); sug.hidden = true; status(); }
 /** A button on a page that asks the Mentor something: shown in the box first, so instructions can be added. */
 export async function ask(prompt, label = 'Ask', about = '') { if (about) selection = about.slice(0, 900); await open(); stage({ label, prompt }); }
 /** The bar with a passage in it, waiting for a question or one of the actions. */
@@ -370,14 +392,14 @@ export function mountMentor(state) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && el.classList.contains('open')) close(); }); // also after a click into an answer
   const mark = () => sug.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === sel));
   el.querySelector('.mb-shade').onclick = close;
-  el.querySelector('.mb-x').onclick = close;
-  el.querySelector('.mb-orb').onclick = () => (el.classList.contains('open') ? close() : open());
+  el.querySelector('.mb-x').onclick = () => close(true);
+  el.querySelector('.mb-orb').onclick = () => (el.classList.contains('open') ? close(true) : open());
   el.querySelector('.mb-live').onclick = () => open();
   el.querySelector('.mb-use').onclick = () => toast(el.querySelector('.mb-use').title);
   el.querySelector('.mb-stop').onclick = async () => { await api.post('/api/chat/interrupt'); toast('Stopping'); };
   document.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
-    if ((e.ctrlKey || e.metaKey) && (k === 'k' || k === 'j')) { e.preventDefault(); if (el.classList.contains('open')) close(); else open(); return; }
+    if ((e.ctrlKey || e.metaKey) && (k === 'k' || k === 'j')) { e.preventDefault(); if (!el.classList.contains('open') || (docked && document.activeElement !== input)) open(); else if (docked) input.blur(); else close(); return; }
     if (k === '/' && !e.target.closest('input, textarea, select, [contenteditable]') && !document.querySelector('.fuel-ov')) { e.preventDefault(); open(); }
     if (k === 'escape' && el.classList.contains('open') && !document.querySelector('.fuel-ov')) close();
   });
@@ -404,7 +426,7 @@ export function mountMentor(state) {
   document.addEventListener('visibilitychange', () => { clearTimeout(sleepTimer); if (document.hidden) sleepTimer = setTimeout(drop, 60000); else { if (!es && loaded) loadHistory(); listen(); } });
 
   const p = store(PEEK);
-  if (store(OPEN)) open(false);
+  if (atStart) { dock(...atStart); atStart = null; } else if (store(OPEN)) open(false);
   else if (p) setTimeout(() => peek(JSON.parse(p)), 700);
   store(PEEK, null);
 }

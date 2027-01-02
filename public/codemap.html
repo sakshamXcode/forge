@@ -143,7 +143,7 @@ async function select(id) {
   det.innerHTML = `<div class="row" style="gap:6px"><span class="track">${n.test ? 'Test' : n.kind === 'py' ? 'Python' : 'TypeScript'}</span>${n.mission ? '<span class="track">Today\u2019s mission</span>' : ''}</div>
     <h3 class="mono" style="margin:12px 0 2px">${esc(n.name)}</h3><div class="muted tiny">${esc(n.id)}, ${count(n.lines, 'line')}</div>
     <div class="row" style="margin:12px 0"><a class="btn primary" href="/admin?ask=${encodeURIComponent(`Explain ${n.id} in my project: what it does, how data flows into and out of it (who calls it, what it calls), and one thing I could improve. Keep it short.`)}">Explain this file</a>
-      <a class="btn" href="vscode://file/${encodeURI(`${data.repo.replace(/\\/g, '/')}/${n.id}`)}">Open in VS Code</a></div>
+      <a class="btn" href="/build?file=${encodeURIComponent(n.id)}">Open in the editor</a></div>
     ${Object.entries(groups).map(([t, list]) => `<div class="nav-label">${t[0].toUpperCase()}${t.slice(1)}s</div>${list.map((s) => `<div class="small mono" style="padding:2px 0"><a href="#" data-line="${s.line}">${esc(s.name)}</a> <span class="muted">${s.line}</span></div>`).join('')}`).join('') || '<div class="muted small">Nothing defined at the top level.</div>'}
     <div class="nav-label">Uses (${n.imports.length})</div>${n.imports.map(link).join('<br>') || '<span class="muted small">nothing of yours</span>'}
     <div class="nav-label">Used by (${n.importedBy.length})</div>${n.importedBy.map(link).join('<br>') || '<span class="muted small">nothing yet</span>'}

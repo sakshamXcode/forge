@@ -98,7 +98,7 @@ function tts(text, out) {
 const CHAPTERS = [
   { title: 'Welcome', sub: 'One day at a time', start: '/', beats: [
     { say: 'This is Forge. It runs on your own computer, and it has one job: to get you to build something real, a little every day.', act: async (t) => { await t.move('.stage .clock'); } },
-    { say: 'Each day has three parts. Learn the ideas. Build them into your project. Then assess yourself, to unlock the next day.', act: async (t) => { for (const h of ['/learn', '/build', '/assess']) { await t.ring(`.nav-item[href="${h}"]`, h.slice(1)); await sleep(1500); } await t.clear(); } },
+    { say: 'Each day has three parts. Learn the ideas. Build them into your project, on the same page. Then assess yourself, to unlock the next day.', act: async (t) => { for (const [h, l] of [['/learn', 'learn and build'], ['/assess', 'assess']]) { await t.ring(`.nav-item[data-page="${h}"]`, l); await sleep(2200); } await t.clear(); } },
     { say: 'The clock counts down to four in the morning, when the day closes. And the gold button always leads to the next thing to do.', act: async (t) => { await t.zoom('.stage .clock', 1.08); await sleep(3000); await t.unzoom(); await sleep(500); await t.ring('.stage .go .btn.primary', 'start here'); await sleep(1800); await t.clear(); } },
   ] },
   { title: 'The Mentor bar', sub: 'It runs the whole app', start: '/', beats: [
@@ -124,8 +124,9 @@ const CHAPTERS = [
     { say: 'Keep it in the corner, and the countdown runs on while you study.', act: async (t) => { await sleep(1500); await t.click('[data-min]'); await sleep(700); await t.ring('#timerBtn', 'still running'); } },
   ] },
   { title: 'Build', sub: 'A real feature, every day', start: '/learn', beats: [
-    { say: 'Build is today\u2019s mission for your real project, with clear steps, and the exact names the checks expect.', act: async (t) => { await t.nav('/build'); await sleep(700); await t.scroll(380); } },
-    { say: 'Write the code, then run the checks. Forge tests it, and makes sure you committed and pushed.', act: async (t) => { await t.scrollTo('main', 'start'); await t.ring('#runAll', 'run the checks'); } },
+    { say: 'Build is today\u2019s mission for your real project. Every step is explained, and it opens the exact place in the lesson.', act: async (t) => { await t.scrollTo('#mission'); await t.click('.ms-open'); await sleep(3200); await t.ring('.sx-guide', 'what to do'); } },
+    { say: 'You write the code right here, in the editor of VS Code, with a real terminal below. The Mentor sits beside it, and sees what you see.', act: async (t) => { await t.ring('.wc-main', 'your real files'); await sleep(2600); await t.ring('.mb-panel', 'sees your code'); } },
+    { say: 'Then run the checks. Forge tests your code, and makes sure you committed and pushed.', act: async (t) => { await t.ring('.sx-top [data-run]', 'run the checks'); } },
   ] },
   { title: 'Assess', sub: 'Three rounds to unlock tomorrow', start: '/build', beats: [
     { say: 'Assess has three rounds: easy, medium, and hard. Pass all three, and the next day opens.', act: async (t) => { await t.clear(); await t.nav('/assess'); await sleep(600); await t.ring('.stepper', 'easy, medium, hard'); } },

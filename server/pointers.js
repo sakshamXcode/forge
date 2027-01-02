@@ -27,11 +27,12 @@ export const onChange = (fn) => { tell = (p) => fn({ id: p.id, status: p.gone ? 
 const BY_DAY = new Set(['/learn', '/build', '/assess']);
 const view = (p) => {
   const path = p.page.split('?')[0]; const lesson = p.lesson && getDay(p.day)?.lessons?.find((l) => l.id === p.lesson);
-  return { ...p, tries: undefined, title: lesson?.title || p.title, track: lesson?.track || null, link: BY_DAY.has(path) ? `${path}?day=${p.day}${p.lesson ? `#lesson-${p.lesson}` : ''}` : p.page };
+  return { ...p, tries: undefined, title: lesson?.title || p.title, track: lesson?.track || null, link: BY_DAY.has(path) ? `${lesson && path === '/build' ? '/learn' : path}?day=${p.day}${p.lesson ? `#lesson-${p.lesson}` : ''}` : p.page };
 };
 /** Newest first. path and day: only what was marked on that page. */
 export function list({ path, day } = {}) {
-  return load().filter((p) => !p.gone && (!path || (p.page.split('?')[0] === path && !p.chat && (!BY_DAY.has(path) || p.day === Number(day))))).map(view).sort((a, b) => b.at.localeCompare(a.at));
+  const one = (x) => (x === '/build' ? '/learn' : x); // one page: a passage of a lesson may have been marked next to the code
+  return load().filter((p) => !p.gone && (!path || (one(p.page.split('?')[0]) === one(path) && !p.chat && (!BY_DAY.has(path) || p.day === Number(day))))).map(view).sort((a, b) => b.at.localeCompare(a.at));
 }
 export function one(id) { const p = load().find((x) => x.id === id && !x.gone); if (!p) throw bad('That note is not there any more.', 404); return view(p); }
 /** For the Mentor: what they keep forgetting, in short. */

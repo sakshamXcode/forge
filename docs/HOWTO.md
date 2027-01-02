@@ -2,7 +2,7 @@
 
 ## What Forge is
 Forge is a study system that runs on your own computer. Every day you do three things, in order:
-**Learn** (short lessons with videos), **Build** (a real feature in your project, checked automatically) and
+**Learn** (short lessons with videos), **Build** (a real feature in your project, written in Forge itself and checked automatically) and
 **Assess** (three rounds of questions, easy to hard). Finishing all three completes the day and unlocks the next one.
 A mentor (Claude) watches your progress, reviews your work every night and can change the plan for you.
 
@@ -51,9 +51,12 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 - Your photos live in `media/p` with their lines in `media/photos.json`. To add one, put the photo in the list in
   `media/portraits.spec.json` and run `python tools/media/portraits.py <folder> media/portraits.spec.json`, or ask the Mentor to do it.
 
-## Learn
-- Open **Learn** from the sidebar. Each day has about three lessons: why it matters, the explanation,
-  videos to watch, resources to read and a short practice.
+## Learn and Build
+**Learn and Build** is one page with two views. Switch between them at the top: **Read** shows the lessons with the mission below them,
+**Code** shows the mission and the lessons next to your code. You do not need another editor.
+
+### Read: the lessons
+- Each day has about three lessons: why it matters, the explanation, videos to watch, resources to read and a short practice.
 - **Run the code in the lesson:** Python and JavaScript examples have a **Run** button. Click the code to change it and run it again;
   **Reset** brings the original back.
 - **On your resume** at the end of a lesson shows where you used this yourself, and up to three questions an interviewer would ask about it.
@@ -63,18 +66,35 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
   and **Continue** at the top jumps to the first unfinished lesson.
 - Use the day selector in the page header to revisit past days or look at the next day.
 
-## Build
-- **Build** shows today's mission: the goal, numbered steps, the contract (exact names and paths the checks expect),
-  stretch goals and a demo.
-- Write the code in your project folder (shown on the page), then press **Run the checks**. Forge runs its tests,
-  checks that the files exist, and that you committed and pushed today.
+### Code: the mission, your files and the Mentor side by side
+- **Left, the steps.** Each step says what you are building and why, what goes in and what comes out, what to do one after the other, when it is finished and
+  what is **easy to get wrong**. Under **Stuck?** the hints open one at a time, from a nudge to nearly there, and **Look at my code** asks the Mentor. The Mentor writes these explanations once a day, for your own code as it is now.
+  **Explain it again** writes one step anew, with your own question if you want.
+- **From a step to the lesson.** Under **You need this from the lesson** each button opens a small window with the exact passage that the step needs, marked. Your code stays
+  where it is. **Esc** closes the window, and **Open the whole lesson** shows it in the left column.
+- **Middle, your project.** This is the editor of VS Code, working on your real project folder. It completes names, explains what is under the pointer and
+  underlines mistakes in Python and TypeScript while you type. Every change is **saved by itself**. **Ctrl + P** opens a file by its name.
+- If a file was changed somewhere else at the same moment, Forge asks which version to keep. It never throws one away without asking.
+- **Files** lists the whole project. Make, rename or remove files there. A removed file can be brought back with **Undo**.
+- **Below the code** are **Terminal** (a real one, in your project, with its Python environment switched on), **Checks** and **Git**.
+  **Run this file** above the code runs the file you are in. A line under the code says what is wrong where you are, and the Mentor can explain it.
+- **Right, the Mentor.** It sees the step you are on, your file, the line you are at, the problems in it and what the terminal said last. Ask "what do I do now" or
+  "why does this fail". It can point at a line, open a lesson passage or a step, and you get hints before you get solutions. Code in an answer has **Put in my file**,
+  commands have **Run it in my terminal**.
+- Drag the lines between the columns to make them wider. Hide the Mentor with its button at the top right.
+- On a phone or in a narrow window, **Guide**, **Code** and **Mentor** are three tabs at the bottom.
+
+### Checks, Git and the review
+- **Run the checks** runs Forge's tests, looks whether the files exist, and whether you committed and pushed today. A check that failed says why, and
+  **Ask for a hint** lets the Mentor look at it with you.
 - Your Python environment can have any name (`.venv`, `.myenv`...): Forge finds it, runs the checks with it, and keeps it out of the
   nightly commit and the Code Map. Python projects usually call it `.venv`, which this project's `.gitignore` already covers.
-- **Git and GitHub** shows your branch and recent commits. Typing the git commands yourself is better practice;
-  **Commit and push everything** is the shortcut.
-- When all checks pass, **Take round 1** appears right there.
+- **Git** shows your branch, what you changed (click a file to compare it with the last commit) and recent commits. Typing the git commands in the terminal
+  yourself is better practice; **Commit and push everything** is the shortcut.
+- When all checks pass, the button at the top becomes **Take the next round**.
 - **Explain your last commit** opens the newest commit, so you can put it into words while you still remember it.
-- **Request review** asks the mentor to read your code and judge each criterion; the verdict appears on the page.
+- **Ask for a review** in the checks lets the Mentor read your code and judge each criterion; the verdict appears there.
+- Prefer your own editor? The files are the same. Change them wherever you like, Forge notices it.
 
 ## Assess
 - **Assess** has three rounds, easy to hard: 75%, 67% and 60% to pass. Each round opens the next.
@@ -166,7 +186,7 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 
 ## Code Map
 - **Code Map** draws your project's files and how they import each other, so you can see how data flows.
-  Today's mission files are highlighted. Click a file to see its functions and code.
+  Today's mission files are highlighted. Click a file to see its functions and code. **Open in the editor** takes you to it.
 - **Your commits** beside a file shows when and why you changed it, with a link to the full story.
 - It starts empty and fills in as you build.
 
@@ -216,6 +236,7 @@ System (start with your computer, restart, logs). You can also just tell the Men
 
 ## Shortcuts
 - **Ctrl + K** or **/** opens the Mentor bar. **Esc** closes it, and also the small box beside selected text and an open note.
+- In the editor: **Ctrl + P** opens a file, **Ctrl + S** saves at once, **Ctrl + F** searches, **Ctrl + Space** suggests, **F12** goes to where a name comes from.
 - **Ctrl + Enter** runs the lesson code you are editing. In Interview it shows the answer, then the next question. **1** to **3** mark your answer.
 - **Ctrl + Alt + F** opens Forge from anywhere (desktop shortcut).
 - The theme button at the bottom of the sidebar switches Light, Dark or System.
@@ -230,6 +251,9 @@ System (start with your computer, restart, logs). You can also just tell the Men
 
 ## Troubleshooting
 - **Page says server offline** - use the desktop icon (it restarts the server), or Settings → System → Restart.
+- **The terminal does not open** - run `npm install` in the Forge folder and restart Forge. The editor works without it.
+- **A step has no explanation yet** - your Claude session was used up, or nobody opened that day yet. The task itself is there, and
+  **Write them now** above the steps writes the explanations as soon as there is room again.
 - **A check fails but you think it should pass** - open the check's details on Build; the failing test name and
   message are shown. Ask the mentor if you're stuck.
 - **No questions for a day yet** - Forge writes upcoming days every morning at 05:00; the mentor can write one now.
