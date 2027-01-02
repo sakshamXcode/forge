@@ -38,13 +38,18 @@ export async function runChecks(n, onlyId = null) {
         else if (c.type === 'command') res = await C.runCommandCheck(c.cmd, c.cwd, repo);
         else if (c.type === 'grep') res = C.runGrepCheck(c.path, c.pattern, repo);
         else if (c.type === 'git') {
-          if (c.rule === 'pushed') await git.fetch(repo);
-          res = await C.runGitCheck(c.rule, c.value, repo, since);
+          // Commit and push come after working code: while a code check of this day is red, they wait instead of failing.
+          const codeRed = day.mission.checks.some((o) => !['git', 'manual', 'mentor'].includes(o.type) && !P.checkStatus(n, o).ok);
+          if (codeRed) res = { ok: false, waiting: true, summary: 'waits for the code checks: get them green, then commit and push' };
+          else {
+            if (c.rule === 'pushed') await git.fetch(repo);
+            res = await C.runGitCheck(c.rule, c.value, repo, since);
+          }
         } else res = { ok: false, summary: `unknown check type ${c.type}` };
       } catch (e) {
         res = { ok: false, summary: `check crashed: ${e.message}` };
       }
-      const keep = { ok: !!res.ok, summary: res.summary, tests: res.tests?.slice(0, 80), output: res.output };
+      const keep = { ok: !!res.ok, summary: res.summary, tests: res.tests?.slice(0, 80), output: res.output, ...(res.waiting ? { waiting: true } : {}) };
       P.recordCheck(n, c.id, keep);
       out.push({ id: c.id, ...keep });
     }

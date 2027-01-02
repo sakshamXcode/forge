@@ -86,7 +86,8 @@ except your project's code (pushed to your GitHub) and the alerts you choose (Te
 
 ### Checks, Git and the review
 - **Run the checks** runs Forge's tests, looks whether the files exist, and whether you committed and pushed today. A check that failed says why, and
-  **Ask for a hint** lets the Mentor look at it with you.
+  **Ask for a hint** lets the Mentor look at it with you. Commit and push wait (no red cross) until the code checks are green: get the code right
+  first, then commit, push and run the checks again.
 - Your Python environment can have any name (`.venv`, `.myenv`...): Forge finds it, runs the checks with it, and keeps it out of the
   nightly commit and the Code Map. Python projects usually call it `.venv`, which this project's `.gitignore` already covers.
 - **Git** shows your branch, what you changed (click a file to compare it with the last commit) and recent commits. Typing the git commands in the terminal

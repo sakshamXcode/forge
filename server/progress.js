@@ -120,6 +120,7 @@ export function checkStatus(n, c) {
   }
   const res = r.checks[c.id];
   if (!res) return { ok: false, status: 'todo', summary: 'not run yet' };
+  if (res.waiting) return { ok: false, status: 'todo', summary: res.summary, at: res.at };
   return { ok: !!res.ok, status: res.ok ? 'pass' : 'fail', summary: res.summary, at: res.at, tests: res.tests, output: res.output };
 }
 
